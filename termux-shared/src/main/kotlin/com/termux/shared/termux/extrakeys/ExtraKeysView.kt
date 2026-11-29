@@ -305,10 +305,11 @@ class ExtraKeysView @JvmOverloads constructor(
      */
     fun createButtonBackground(): Drawable {
         val density = context.resources.displayMetrics.density
-        val cornerRadius = ExtraKeysButtonStyling.CORNER_RADIUS_DP * density
 
+        // Pressed state: flat fill, no rounded corners. A pressed key should read as a solid key cap
+        // lighting up, not as a rounded rectangle shrinking into the cell.
         val fill = GradientDrawable().apply {
-            cornerRadius = cornerRadius
+            cornerRadius = 0f
             setColor(
                 ExtraKeysButtonStyling.alphaOf(
                     buttonActiveBackgroundColor,
