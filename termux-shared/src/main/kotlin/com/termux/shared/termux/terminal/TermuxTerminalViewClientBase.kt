@@ -37,9 +37,6 @@ open class TermuxTerminalViewClientBase : TerminalViewClient {
     override fun onSelectUrl() {
     }
 
-    override fun onShareTranscript() {
-    }
-
     override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession): Boolean {
         return false
     }

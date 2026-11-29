@@ -172,10 +172,6 @@ class TermuxTerminalViewClient(
         showUrlSelection()
     }
 
-    override fun onShareTranscript() {
-        shareSessionTranscript()
-    }
-
     @SuppressLint("RtlHardcoded")
     override fun onKeyDown(keyCode: Int, e: KeyEvent, currentSession: TerminalSession): Boolean {
         if (handleVirtualKeys(keyCode, e, true)) return true
@@ -493,27 +489,6 @@ class TermuxTerminalViewClient(
         } else {
             mActivity.terminalView.setTerminalCursorBlinkerState(false, true)
         }
-    }
-
-    fun shareSessionTranscript() {
-        // Share only the text that was selected when this action was invoked.
-        // The selected text is captured by TextSelectionCursorController before
-        // selection mode is stopped.
-        var selectedText = mActivity.terminalView.storedSelectedText
-        if (DataUtils.isNullOrEmpty(selectedText)) {
-            // Fall back to the current transcript if nothing was selected.
-            val session = mActivity.currentSession ?: return
-            selectedText = ShellUtils.getTerminalSessionTranscriptText(session, false, true) ?: return
-        }
-
-        val text = DataUtils.getTruncatedCommandOutput(
-            selectedText, DataUtils.TRANSACTION_SIZE_LIMIT_IN_BYTES, false, true, false
-        )?.trim() ?: return
-
-        ShareUtils.shareText(
-            mActivity, mActivity.getString(R.string.title_share_transcript),
-            text, mActivity.getString(R.string.title_share_transcript_with)
-        )
     }
 
     fun shareSelectedText() {

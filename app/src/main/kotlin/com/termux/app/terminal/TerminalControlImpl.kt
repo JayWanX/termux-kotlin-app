@@ -11,7 +11,6 @@ import com.termux.shared.terminal.TerminalKey
 import com.termux.shared.terminal.TerminalSnapshot
 import com.termux.shared.terminal.TerminalState
 import com.termux.shared.terminal.TerminalStateTracker
-import com.termux.shared.terminal.TranscriptSearch
 import com.termux.terminal.TerminalSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -447,13 +446,6 @@ class TerminalControlImpl(
         }
     }
 
-    override suspend fun searchScrollback(
-        query: String,
-        ignoreCase: Boolean,
-    ): List<TranscriptSearch.Match> {
-        if (query.isBlank()) return emptyList()
-        return TranscriptSearch.find(transcript(), query.trim(), ignoreCase)
-    }
 
     override fun selectSession(sessionId: String): Boolean {
         val target = sessionsProvider().firstOrNull {

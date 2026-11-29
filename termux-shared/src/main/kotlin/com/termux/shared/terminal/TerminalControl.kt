@@ -65,14 +65,6 @@ interface TerminalControl {
     /** The sessions currently known to the app. */
     fun sessions(): List<SessionInfo>
 
-    /**
-     * Searches the current session's scrollback.
-     *
-     * Returns an empty list when there is no session or the query is blank, rather than throwing, so a
-     * search box can call it on every keystroke.
-     */
-    suspend fun searchScrollback(query: String, ignoreCase: Boolean = true): List<TranscriptSearch.Match>
-
     /** The full transcript of the current session, or an empty string when unavailable. */
     suspend fun transcript(): String
 

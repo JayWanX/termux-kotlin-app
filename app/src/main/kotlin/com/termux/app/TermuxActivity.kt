@@ -644,12 +644,6 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         menu.add(Menu.NONE, CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON, Menu.NONE, R.string.action_toggle_keep_screen_on)
             .isCheckable = true
         menu.findItem(CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON)?.isChecked = mPreferences?.shouldKeepScreenOn() == true
-        // Search and command history live here rather than in the session panel. Both act on the terminal
-        // that is already on screen, not on the set of sessions, and the panel is the wrong place for them:
-        // it made the panel's overflow a list of unrelated things, and required opening a second surface to
-        // search the one the user is looking at.
-        menu.add(Menu.NONE, CONTEXT_MENU_SEARCH_ID, Menu.NONE, R.string.action_search)
-        menu.add(Menu.NONE, CONTEXT_MENU_COMMAND_HISTORY_ID, Menu.NONE, R.string.action_command_history)
         // The assistant entry only exists when the user has enabled and configured it. This must not
         // consult aiPanelController: that is null until the panel is first opened, so gating on it
         // would leave the entry permanently unreachable.
@@ -698,14 +692,6 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
             }
             CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON -> {
                 toggleKeepScreenOn()
-                true
-            }
-            CONTEXT_MENU_SEARCH_ID -> {
-                mTermuxTerminalSessionActivityClient?.showScrollbackSearchDialog()
-                true
-            }
-            CONTEXT_MENU_COMMAND_HISTORY_ID -> {
-                mTermuxTerminalSessionActivityClient?.showCommandHistoryDialog()
                 true
             }
             CONTEXT_MENU_SETTINGS_ID -> {
@@ -905,16 +891,6 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         )
         terminalControlBacking = terminalControlImpl
 
-        // Start recording command history once the terminal exists. Idempotent on repeated resumes.
-        if (commandHistoryRecorder == null) {
-            commandHistoryRecorder = com.termux.app.terminal.CommandHistoryRecorder(
-                historyFile = com.termux.app.terminal.CommandHistoryRecorder.defaultFile(
-                    com.termux.shared.termux.TermuxConstants.TERMUX_HOME_DIR_PATH,
-                ),
-                scope = lifecycleScope,
-            ).also { it.start(terminalControl) }
-        }
-
         val notifier = commandCompletionNotifier ?: CommandCompletionNotifier(this).also {
             commandCompletionNotifier = it
         }
@@ -933,13 +909,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     /** Thin strip above the terminal showing busy/exited state; hidden while idle. */
     private var terminalStatusView: com.termux.app.terminal.TerminalStatusView? = null
 
-    /**
-     * Records the commands the user runs, with exit status and duration.
-     *
-     * Exposed so the session menu can read it back; null until the terminal exists.
-     */
-    var commandHistoryRecorder: com.termux.app.terminal.CommandHistoryRecorder? = null
-        private set
+
 
     private var statusJob: kotlinx.coroutines.Job? = null
 
@@ -1593,8 +1563,6 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         private const val CONTEXT_MENU_SETTINGS_ID = 8
         private const val CONTEXT_MENU_ASSISTANT_ID = 9
         private const val CONTEXT_MENU_SESSIONS_ID = 12
-        private const val CONTEXT_MENU_SEARCH_ID = 13
-        private const val CONTEXT_MENU_COMMAND_HISTORY_ID = 14
 
         /**
          * Width of the strip the app keeps for itself, in dp.

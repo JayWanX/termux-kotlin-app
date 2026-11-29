@@ -49,18 +49,6 @@ sealed class TerminalLayout {
 }
 
 /**
- * Command history entry
- */
-data class CommandHistoryEntry(
-    val id: Long = 0,
-    val command: String,
-    val timestamp: Long = System.currentTimeMillis(),
-    val sessionId: String? = null,
-    val exitCode: Int? = null,
-    val duration: Long? = null
-)
-
-/**
  * SSH connection profile
  */
 data class SshProfile(

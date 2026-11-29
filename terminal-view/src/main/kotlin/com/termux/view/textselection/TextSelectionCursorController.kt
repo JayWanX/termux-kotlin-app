@@ -34,8 +34,6 @@ class TextSelectionCursorController(private val terminalView: TerminalView) : Cu
     val ACTION_COPY = 1
     val ACTION_PASTE = 2
     val ACTION_SELECT_URL = 3
-    val ACTION_SHARE_TRANSCRIPT = 4
-
     override fun show(event: MotionEvent) {
         setInitialTextSelectionPosition(event)
         mStartHandle.positionAtCursor(mSelX1, mSelY1, true)
@@ -109,8 +107,6 @@ class TextSelectionCursorController(private val terminalView: TerminalView) : Cu
                     .setEnabled(clipboard?.hasPrimaryClip() == true).setShowAsAction(show)
                 menu.add(Menu.NONE, ACTION_SELECT_URL, Menu.NONE, R.string.select_url_text)
                     .setShowAsAction(show)
-                menu.add(Menu.NONE, ACTION_SHARE_TRANSCRIPT, Menu.NONE, R.string.share_transcript_text)
-                    .setShowAsAction(show)
                 return true
             }
 
@@ -138,11 +134,6 @@ class TextSelectionCursorController(private val terminalView: TerminalView) : Cu
                         mStoredSelectedText = getSelectedText()
                         terminalView.stopTextSelectionMode()
                         terminalView.mClient?.onSelectUrl()
-                    }
-                    ACTION_SHARE_TRANSCRIPT -> {
-                        mStoredSelectedText = getSelectedText()
-                        terminalView.stopTextSelectionMode()
-                        terminalView.mClient?.onShareTranscript()
                     }
                 }
 

@@ -53,8 +53,6 @@ class AiPanelMountTest {
 
         override fun sessions() = emptyList<com.termux.shared.terminal.SessionInfo>()
         override suspend fun transcript() = ""
-        override suspend fun searchScrollback(query: String, ignoreCase: Boolean) =
-            emptyList<com.termux.shared.terminal.TranscriptSearch.Match>()
 
         override fun selectSession(sessionId: String) = false
     }

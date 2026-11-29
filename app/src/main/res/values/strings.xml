@@ -68,8 +68,6 @@
     <string name="title_select_url_none_found">No URL found in the terminal.</string>
     <string name="msg_select_url_copied_to_clipboard">URL copied to clipboard</string>
 
-    <string name="title_share_transcript">Terminal transcript</string>
-    <string name="title_share_transcript_with">Send transcript to:</string>
 
     <string name="action_share_selected_text">Share selected text</string>
     <string name="title_share_selected_text">Terminal Text</string>
@@ -288,12 +286,6 @@
     <string name="status_running">Running</string>
     <string name="status_exited">Exited</string>
 
-    <!-- Scrollback search -->
-    <string name="action_search">Search</string>
-    <string name="search_hint">Search scrollback</string>
-    <string name="search_no_matches">No matches</string>
-    <string name="search_no_session">No terminal session to search</string>
-
     <!-- Session templates -->
     <string name="action_new_from_template">New from template</string>
     <string name="action_manage_templates">Manage</string>
@@ -302,13 +294,5 @@
     <string name="template_builtin_undeletable">Built-in templates cannot be deleted</string>
     <string name="template_delete_title">Delete template?</string>
     <string name="template_delete_confirm">Delete</string>
-
-    <!-- Command history -->
-    <string name="action_command_history">Command history</string>
-    <string name="history_empty">No commands recorded yet</string>
-    <string name="history_unavailable">Command history is not available yet</string>
-    <string name="search_prev">Previous</string>
-    <string name="search_next">Next</string>
-    <string name="search_close">Close</string>
 
 </resources>
