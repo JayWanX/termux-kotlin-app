@@ -4,18 +4,16 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.termux.app.ui.compose.theme.TermuxTheme
-import com.termux.app.ui.settings.data.SettingsViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.hilt.compose.hiltViewModel
 
 /** Compose-based Settings Activity. */
 @AndroidEntryPoint
@@ -25,10 +23,11 @@ class ComposeSettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val viewModel: SettingsViewModel = hiltViewModel()
-
         setContent {
-            val theme by viewModel.activeTheme.collectAsState().value
+            // hiltViewModel() is a composable, so it has to be read inside setContent rather than in
+            // onCreate. The LocalViewModelStoreOwner set up by setContent is this activity.
+            val viewModel: SettingsViewModel = hiltViewModel()
+            val theme by viewModel.activeTheme.collectAsState()
             TermuxTheme(
                 theme = theme
             ) {

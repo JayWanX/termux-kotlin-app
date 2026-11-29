@@ -37,7 +37,6 @@ import com.termux.app.terminal.io.TerminalToolbarViewPager
 import com.termux.app.terminal.io.TermuxTerminalExtraKeys
 import com.termux.shared.activities.ReportActivity
 import com.termux.shared.activity.ActivityUtils
-import com.termux.shared.activity.media.AppCompatActivityUtils
 import com.termux.shared.android.PermissionUtils
 import com.termux.shared.data.DataUtils
 import com.termux.shared.data.IntentUtils

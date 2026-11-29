@@ -1,27 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!--
-      TermuxApp base theme. Does NOT use DayNight, so the UI never follows the
-      system light/dark toggle. All surfaces are driven by the active terminal
-      theme instead, applied dynamically from code.
+      Application theme.
+
+      Deliberately NOT a DayNight theme: the UI never follows the system light/dark toggle. Compose
+      screens take their colours from the active terminal theme at runtime (see
+      com.termux.app.ui.compose.theme.TermuxTheme); the XML screens below cannot, so they use the
+      fixed light palette.
+
+      The parent is the project's own Theme.BaseActivity.Light.NoActionBar rather than a bare
+      Theme.AppCompat.Light.NoActionBar: it supplies the neutral app bar, the on-surface text colours
+      and the alert/material dialog overlays that this theme used to inherit before the DayNight
+      themes were removed. Dropping it silently loses the dialog themes, which only fails at runtime
+      when a dialog is shown from a non-activity context.
     -->
-    <style name="Theme.TermuxApp" parent="Theme.AppCompat.Light.NoActionBar">
-        <item name="colorPrimary">@color/black</item>
-        <item name="colorPrimaryVariant">@color/black</item>
-        <item name="android:windowBackground">@color/black</item>
-        <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowTranslucentStatus">true</item>
-        <item name="android:windowTranslucentNavigation">true</item>
-        <item name="android:windowAllowReturnTransitionOverlap">true</item>
-        <item name="android:windowAllowEnterTransitionOverlap">true</item>
+    <style name="Theme.TermuxApp" parent="Theme.BaseActivity.Light.NoActionBar">
+        <item name="android:windowBackground">@color/surface_light</item>
     </style>
 
-    <!-- TermuxActivity theme. -->
+    <!--
+      TermuxActivity theme. The window is black and translucent because the terminal view paints its
+      own background: the app must show through the status/navigation bars rather than draw a surface
+      behind them.
+    -->
     <style name="Theme.TermuxActivity" parent="Theme.TermuxApp">
+        <!-- Primary brand color. -->
+        <item name="colorPrimary">@color/black</item>
+        <item name="colorPrimaryVariant">@color/black</item>
+
+        <item name="android:windowBackground">@color/black</item>
+
+        <!--
+          Avoid action mode toolbar pushing down terminal content when selecting text on pre-6.0
+          (non-floating toolbar).
+        -->
+        <item name="android:windowActionModeOverlay">true</item>
+
+        <item name="android:windowTranslucentStatus">true</item>
+        <item name="android:windowTranslucentNavigation">true</item>
+
+        <!-- https://developer.android.com/training/tv/start/start.html#transition-color -->
+        <item name="android:windowAllowReturnTransitionOverlap">true</item>
+        <item name="android:windowAllowEnterTransitionOverlap">true</item>
+
+        <!--
+          Extra-keys colours, read by ExtraKeysView through
+          ThemeUtils.getSystemAttrColor(context, ATTR_BUTTON_*, default). Without them the view falls
+          back to hardcoded cyan-on-transparent, which does not match the terminal's own palette.
+        -->
+        <item name="extraKeysButtonTextColor">@color/white</item>
+        <item name="extraKeysButtonActiveTextColor">@color/brand_accent_dark</item>
+        <item name="extraKeysButtonBackgroundColor">@color/black</item>
+        <item name="extraKeysButtonActiveBackgroundColor">@color/extra_keys_pressed_background</item>
     </style>
 
     <!-- Settings and other preference based screens. -->
     <style name="Theme.TermuxApp.Settings" parent="Theme.TermuxApp">
+        <!-- Preference XML cannot consume the runtime-derived scheme, so pin the surface. -->
+        <item name="android:windowBackground">@color/surface_light</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
     </style>
 
 </resources>

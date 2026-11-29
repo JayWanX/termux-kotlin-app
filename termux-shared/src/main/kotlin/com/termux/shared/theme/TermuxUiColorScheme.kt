@@ -1,8 +1,5 @@
 package com.termux.shared.theme
 
-import android.content.Context
-import androidx.compose.ui.graphics.Color
-
 /**
  * Derives the app's UI colour scheme from the selected [TerminalTheme], so the whole
  * interface (session panel, extra-keys row, settings, dialogs) follows the terminal theme
@@ -16,11 +13,19 @@ import androidx.compose.ui.graphics.Color
  * - surfaceVariant / onSurfaceVariant — a tone on either side of background
  * - outline                 — a low-contrast border colour
  * - error / onError         — from ANSI colour 1 (red)
+ *
+ * Everything this module returns is a plain ARGB `Int`, so `termux-shared` stays free of any Compose
+ * dependency: it is published as `com.termux:termux-shared` for the API, Float, Tasker and Widget
+ * plugins, and dragging Compose into it would bloat every one of them. Compose callers wrap these
+ * values with `Color(argb)` in the `app` module, which is where Compose already lives.
  */
 object TermuxUiColorScheme {
 
-    /** Build a Compose [Color] from an ARGB Long. */
-    private fun toColor(argb: Long): Color = Color(argb.toInt())
+    /** Opaque black, as an ARGB int. */
+    private val black = 0xFF000000.toInt()
+
+    /** Opaque white, as an ARGB int. */
+    private val white = 0xFFFFFFFF.toInt()
 
     /**
      * The complete UI colour scheme derived from [theme].
@@ -70,11 +75,11 @@ object TermuxUiColorScheme {
 
         // Primary: prefer ANSI colour 4 (blue) on dark themes, ANSI colour 6 (cyan) on light ones.
         val primary = if (isDark) theme.color4.toInt() else theme.color6.toInt()
-        val onPrimary = if (luminance(primary) > 0.5) 0xFF000000 else 0xFFFFFFFF
+        val onPrimary = contrastingOn(primary)
 
         // Surface variant: a tone one step away from background.
-        val surfaceVariant = if (isDark) shiftLuminance(bg, 0.10) else shiftLuminance(bg, -0.10)
-        val onSurfaceVariant = if (luminance(surfaceVariant) > 0.5) 0xFF000000 else 0xFFFFFFFF
+        val surfaceVariant = if (isDark) shiftLuminance(bg, 0.10f) else shiftLuminance(bg, -0.10f)
+        val onSurfaceVariant = contrastingOn(surfaceVariant)
 
         // Muted text: foreground pulled toward the surface so it reads as secondary.
         val onSurfaceMuted = blendArgb(fg, bg, 0.55f)
@@ -84,11 +89,11 @@ object TermuxUiColorScheme {
 
         // Error from ANSI colour 1.
         val error = theme.color1.toInt()
-        val onError = if (luminance(error) > 0.5) 0xFF000000 else 0xFFFFFFFF
+        val onError = contrastingOn(error)
 
         // Primary container: primary at low opacity over surface.
         val primaryContainer = blendArgb(primary, bg, 0.18f)
-        val onPrimaryContainer = if (luminance(primaryContainer) > 0.5) 0xFF000000 else 0xFFFFFFFF
+        val onPrimaryContainer = contrastingOn(primaryContainer)
 
         return Scheme(
             surface = bg,
@@ -105,6 +110,9 @@ object TermuxUiColorScheme {
             onError = onError,
         )
     }
+
+    /** Black or white, whichever contrasts with [argb]. */
+    private fun contrastingOn(argb: Int): Int = if (luminance(argb) > 0.5) black else white
 
     /** Relative luminance of an opaque ARGB colour, per WCAG. */
     private fun luminance(argb: Int): Double {
@@ -132,44 +140,10 @@ object TermuxUiColorScheme {
         val r = ((argb shr 16) and 0xFF) / 255.0
         val g = ((argb shr 8) and 0xFF) / 255.0
         val b = (argb and 0xFF) / 255.0
+        // [delta] is applied once, inside [shift]; adding it again at the call site would double it.
         fun shift(c: Double): Int = Math.round((c + delta).coerceIn(0.0, 1.0) * 255).toInt()
-        return (shift(r + delta) shl 16) or (shift(g + delta) shl 8) or shift(b + delta)
+        return (shift(r) shl 16) or (shift(g) shl 8) or shift(b)
     }
-
-    /**
-     * Compose [Color] equivalents of [Scheme], for use inside [TermuxTheme].
-     */
-    fun toCompose(scheme: Scheme): ComposeScheme =
-        ComposeScheme(
-            surface = Color(scheme.surface),
-            onSurface = Color(scheme.onSurface),
-            surfaceVariant = Color(scheme.surfaceVariant),
-            onSurfaceVariant = Color(scheme.onSurfaceVariant),
-            primary = Color(scheme.primary),
-            onPrimary = Color(scheme.onPrimary),
-            primaryContainer = Color(scheme.primaryContainer),
-            onPrimaryContainer = Color(scheme.onPrimaryContainer),
-            onSurfaceMuted = Color(scheme.onSurfaceMuted),
-            outline = Color(scheme.outline),
-            error = Color(scheme.error),
-            onError = Color(scheme.onError),
-        )
-
-    /** Compose-side mirror of [Scheme]. */
-    data class ComposeScheme(
-        val surface: Color,
-        val onSurface: Color,
-        val surfaceVariant: Color,
-        val onSurfaceVariant: Color,
-        val primary: Color,
-        val onPrimary: Color,
-        val primaryContainer: Color,
-        val onPrimaryContainer: Color,
-        val onSurfaceMuted: Color,
-        val outline: Color,
-        val error: Color,
-        val onError: Color,
-    )
 }
 
 /** Terminal theme, mirrored here so this module has no dependency on the settings feature. */

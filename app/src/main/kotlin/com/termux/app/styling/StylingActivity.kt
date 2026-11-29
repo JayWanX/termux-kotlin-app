@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,7 +53,7 @@ class StylingActivity : ComponentActivity() {
         Logger.logInfo(LOG_TAG, "StylingActivity opened")
         
         setContent {
-            val theme by remember { mutableStateOf<com.termux.app.ui.settings.data.Theme?>(null) }
+            var theme by remember { mutableStateOf<com.termux.app.ui.settings.data.Theme?>(null) }
 
             LaunchedEffect(Unit) {
                 // The styling screen itself follows the terminal theme. Read the current scheme
@@ -63,7 +62,7 @@ class StylingActivity : ComponentActivity() {
                 val resolved = com.termux.app.ui.settings.data.Theme.BUILT_IN_THEMES
                     .firstOrNull { it.name.equals(schemeName, ignoreCase = true) }
                     ?: com.termux.app.ui.settings.data.Theme.DARK_STEEL
-                theme.value = resolved
+                theme = resolved
             }
 
             TermuxTheme(
@@ -100,91 +99,89 @@ fun StylingScreen(
         currentSettings = stylingManager.getCurrentSettings()
     }
     
-    // Use the shared app theme so this screen follows the same modern palette
-    // and day/night behaviour as the rest of the app.
-    TermuxTheme {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("Terminal Styling") },
-                    navigationIcon = {
-                        IconButton(onClick = onClose) {
-                            Icon(Icons.Default.ArrowBack, "Back")
+    // The screen is already wrapped in [TermuxTheme] by the activity, which resolves the active
+    // terminal scheme; re-wrapping here with no argument would reset it to the fallback palette.
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Terminal Styling") },
+                navigationIcon = {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Default.ArrowBack, "Back")
+                    }
+                }
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            // Tabs
+            TabRow(selectedTabIndex = selectedTab) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    text = { Text("Colors") },
+                    icon = { Icon(Icons.Default.Palette, null) }
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    text = { Text("Fonts") },
+                    icon = { Icon(Icons.Default.TextFields, null) }
+                )
+                Tab(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    text = { Text("Settings") },
+                    icon = { Icon(Icons.Default.Settings, null) }
+                )
+            }
+
+            // Tab content
+            when (selectedTab) {
+                0 -> ColorSchemesTab(
+                    schemes = schemes,
+                    currentScheme = currentScheme,
+                    onSchemeSelected = { scheme ->
+                        scope.launch {
+                            stylingManager.setColorScheme(scheme)
+                            currentScheme = scheme
                         }
                     }
                 )
-            }
-        ) { paddingValues ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-            ) {
-                // Tabs
-                TabRow(selectedTabIndex = selectedTab) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        text = { Text("Colors") },
-                        icon = { Icon(Icons.Default.Palette, null) }
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        text = { Text("Fonts") },
-                        icon = { Icon(Icons.Default.TextFields, null) }
-                    )
-                    Tab(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        text = { Text("Settings") },
-                        icon = { Icon(Icons.Default.Settings, null) }
-                    )
-                }
-                
-                // Tab content
-                when (selectedTab) {
-                    0 -> ColorSchemesTab(
-                        schemes = schemes,
-                        currentScheme = currentScheme,
-                        onSchemeSelected = { scheme ->
-                            scope.launch {
-                                stylingManager.setColorScheme(scheme)
-                                currentScheme = scheme
-                            }
+                1 -> FontsTab(
+                    fonts = fonts,
+                    currentFont = currentSettings?.fontName ?: "default",
+                    currentSize = currentSettings?.fontSize ?: 14,
+                    onFontSelected = { fontName ->
+                        scope.launch {
+                            stylingManager.setFont(fontName)
+                            currentSettings = stylingManager.getCurrentSettings()
                         }
-                    )
-                    1 -> FontsTab(
-                        fonts = fonts,
-                        currentFont = currentSettings?.fontName ?: "default",
-                        currentSize = currentSettings?.fontSize ?: 14,
-                        onFontSelected = { fontName ->
-                            scope.launch {
-                                stylingManager.setFont(fontName)
-                                currentSettings = stylingManager.getCurrentSettings()
-                            }
-                        },
-                        onSizeChanged = { size ->
-                            scope.launch {
-                                stylingManager.setFontSize(size)
-                                currentSettings = stylingManager.getCurrentSettings()
-                            }
+                    },
+                    onSizeChanged = { size ->
+                        scope.launch {
+                            stylingManager.setFontSize(size)
+                            currentSettings = stylingManager.getCurrentSettings()
                         }
-                    )
-                    2 -> SettingsTab(
-                        settings = currentSettings,
-                        onSettingsChanged = { settings ->
-                            scope.launch {
-                                stylingManager.setBoldText(settings.boldText)
-                                stylingManager.setCursorBlink(settings.cursorBlink)
-                                stylingManager.setCursorStyle(settings.cursorStyle)
-                                stylingManager.setBellEnabled(settings.bellEnabled)
-                                stylingManager.setVibrateOnBell(settings.vibrateOnBell)
-                                currentSettings = stylingManager.getCurrentSettings()
-                            }
+                    }
+                )
+                2 -> SettingsTab(
+                    settings = currentSettings,
+                    onSettingsChanged = { settings ->
+                        scope.launch {
+                            stylingManager.setBoldText(settings.boldText)
+                            stylingManager.setCursorBlink(settings.cursorBlink)
+                            stylingManager.setCursorStyle(settings.cursorStyle)
+                            stylingManager.setBellEnabled(settings.bellEnabled)
+                            stylingManager.setVibrateOnBell(settings.vibrateOnBell)
+                            currentSettings = stylingManager.getCurrentSettings()
                         }
-                    )
-                }
+                    }
+                )
             }
         }
     }

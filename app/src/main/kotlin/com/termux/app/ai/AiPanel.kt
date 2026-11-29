@@ -107,7 +107,7 @@ private const val DISMISS_ARM_DELAY_MS = 250L
  * terminal, so the terminal has to stay visible while reading its replies. On narrow screens the panel
  * takes a fraction of the width for the same reason.
  *
- * Wrapped in [TermuxTheme] so it follows the app's dark/light setting instead of falling back to the
+ * Wrapped in [TermuxTheme] so it follows the active terminal theme rather than falling back to the
  * Material default, which would show a bright white sheet inside an otherwise dark app.
  */
 @Composable

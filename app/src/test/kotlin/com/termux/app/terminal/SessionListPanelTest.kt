@@ -1,5 +1,6 @@
 package com.termux.app.terminal
 
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
@@ -9,6 +10,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -78,6 +80,20 @@ class SessionListPanelTest {
 
     private fun SessionListPanelView.children(): List<View> =
         (0 until childCount).map { getChildAt(it) }
+
+    /** The button inside [row] whose content description is [description], e.g. "Refresh". */
+    private fun actionOf(row: View, description: String): View {
+        val found = collectViews(row).firstOrNull { it.contentDescription?.toString() == description }
+        assertNotNull("no control labelled \"$description\" in the row", found)
+        return found!!
+    }
+
+    private fun collectViews(view: View): List<View> = buildList {
+        add(view)
+        if (view is android.view.ViewGroup) {
+            for (i in 0 until view.childCount) addAll(collectViews(view.getChildAt(i)))
+        }
+    }
 
     // ---- structure
 
@@ -158,9 +174,10 @@ class SessionListPanelTest {
             SessionRow("b", 1, "gone", "exit 1", null, null, false, false, true),
             SessionRow("c", 2, "other", "idle", null, null, false, false, false),
         ))
-        val row0 = rowsOf(panel)[0] as LinearLayout
-        // The refresh icon is the second-to-last child: name, status, refresh, close.
-        row0.getChildAt(row0.childCount - 2).let { (it as android.widget.ImageButton).performClick() }
+        // The icons are found by their content description rather than by child index: the row's
+        // internal layout is an implementation detail, the label is what tells the user which action
+        // the button performs.
+        actionOf(rowsOf(panel)[0], "Refresh").performClick()
         assertEquals(listOf("b"), got)
     }
 
@@ -172,8 +189,7 @@ class SessionListPanelTest {
         val got = mutableListOf<String>()
         panel.onRowClose = { got.add(it) }
         panel.submit(listOf(SessionRow("b", 1, "gone", "exit 1", null, null, false, false, true)))
-        val row0 = rowsOf(panel)[0] as LinearLayout
-        row0.getChildAt(row0.childCount - 1).let { (it as android.widget.ImageButton).performClick() }
+        actionOf(rowsOf(panel)[0], "Close").performClick()
         assertEquals(listOf("b"), got)
     }
 
