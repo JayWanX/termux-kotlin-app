@@ -65,6 +65,48 @@ class EdgeSwipeTest {
     }
 
     @Test
+    fun `a diagonal drag that scrolls as much as it reaches does not open`() {
+        // The widened start zone makes this the common case rather than the exception: a scroll that
+        // begins 50dp from the edge travels sideways as well as down, and stays under the absolute
+        // drift ceiling. Horizontal dominance is what rejects it.
+        assertFalse(
+            EdgeSwipe.shouldOpen(
+                deltaX = -30f,
+                thresholdPx = threshold,
+                dyDriftPx = 25f,
+                maxDriftPx = drift,
+                minHorizontalRatio = 0.8f,
+            ),
+        )
+    }
+
+    @Test
+    fun `a flick that clearly leads horizontally still opens with the ratio check`() {
+        assertTrue(
+            EdgeSwipe.shouldOpen(
+                deltaX = -40f,
+                thresholdPx = threshold,
+                dyDriftPx = 20f,
+                maxDriftPx = drift,
+                minHorizontalRatio = 0.8f,
+            ),
+        )
+    }
+
+    @Test
+    fun `a zero ratio disables the dominance check`() {
+        assertTrue(
+            EdgeSwipe.shouldOpen(
+                deltaX = -30f,
+                thresholdPx = threshold,
+                dyDriftPx = 25f,
+                maxDriftPx = drift,
+                minHorizontalRatio = 0f,
+            ),
+        )
+    }
+
+    @Test
     fun `a degenerate threshold never opens`() {
         assertFalse(EdgeSwipe.shouldOpen(deltaX = -100f, thresholdPx = 0f))
     }
@@ -92,9 +134,20 @@ class EdgeSwipeTest {
     fun `the widened zone is wider than the system edge zone`() {
         // Guards the point of the change: if the accepted zone shrank back to the system's ~20dp, the
         // gesture would again depend on a gesture exclusion the platform only partly honours.
-        val acceptedFromEdgeDp = 44f
+        val acceptedFromEdgeDp = 56f
         val systemEdgeDp = 20f
         assertTrue(acceptedFromEdgeDp > systemEdgeDp)
+    }
+
+    @Test
+    fun `a drag starting 50dp in is accepted`() {
+        // The zone the user actually aims at. 44dp was still missed on a tablet held at arm's length.
+        assertTrue(EdgeSwipe.startsInEdgeZone(startX = 1030f, rootWidthPx = 1080, innerWidthPx = 154f))
+    }
+
+    @Test
+    fun `a drag starting beyond the widened zone is rejected`() {
+        assertFalse(EdgeSwipe.startsInEdgeZone(startX = 900f, rootWidthPx = 1080, innerWidthPx = 154f))
     }
 
     @Test

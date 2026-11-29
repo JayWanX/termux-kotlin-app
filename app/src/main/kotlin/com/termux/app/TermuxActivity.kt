@@ -1136,10 +1136,10 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     private fun installAssistantEdgeGesture() {
         val root = mTermuxActivityRootView ?: return
 
-        val edgeWidth = dp(ASSISTANT_EDGE_GESTURE_WIDTH_DP)
         val innerEdgeWidth = dp(ASSISTANT_EDGE_GESTURE_INNER_DP).toFloat()
         val threshold = dp(ASSISTANT_EDGE_GESTURE_THRESHOLD_DP).toFloat()
         val drift = dp(ASSISTANT_EDGE_GESTURE_MAX_DRIFT_DP).toFloat()
+        val minHorizontalRatio = ASSISTANT_EDGE_GESTURE_MIN_HORIZONTAL_RATIO
         val tapSlop = dp(ASSISTANT_EDGE_DOUBLE_TAP_SLOP_DP).toFloat()
 
         root.touchObserver = object : TermuxActivityRootView.TouchObserver {
@@ -1176,7 +1176,14 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
                         if (kotlin.math.abs(dx) > tapSlop || kotlin.math.abs(dy) > tapSlop) {
                             assistantGestureMoved = true
                         }
-                        if (com.termux.app.ai.EdgeSwipe.shouldOpen(dx, threshold, dy, drift)) {
+                        if (com.termux.app.ai.EdgeSwipe.shouldOpen(
+                                dx,
+                                threshold,
+                                dy,
+                                drift,
+                                minHorizontalRatio,
+                            )
+                        ) {
                             // Opening on the crossing rather than on release makes the panel appear
                             // while the finger is still moving, which is what makes it feel deliberate.
                             assistantGestureTracking = false
@@ -1197,8 +1204,9 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
                                     tap,
                                     // The double tap stays confined to the narrow edge strip. A double
                                     // tap is already a terminal gesture (word selection), so widening
-                                    // its zone would make ordinary text selection open the panel.
-                                    edgeLeftX = (rootWidth - edgeWidth).toFloat(),
+                                    // its zone would make ordinary text selection open the panel — the
+                                    // swipe zone is wide precisely because it has no such conflict.
+                                    edgeLeftX = (rootWidth - dp(ASSISTANT_EDGE_DOUBLE_TAP_WIDTH_DP)).toFloat(),
                                     slopPx = tapSlop,
                                     timeoutMs = ASSISTANT_EDGE_DOUBLE_TAP_TIMEOUT_MS,
                                 )
@@ -1343,8 +1351,16 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         private const val CONTEXT_MENU_SETTINGS_ID = 8
         private const val CONTEXT_MENU_ASSISTANT_ID = 9
 
-        /** Width of the right-edge strip that accepts the open gesture. */
-        private const val ASSISTANT_EDGE_GESTURE_WIDTH_DP = 20
+        /**
+         * Width of the strip the app keeps for itself, in dp.
+         *
+         * Equal to [ASSISTANT_EDGE_GESTURE_INNER_DP] on purpose. The exclusion is what stops the system
+         * from turning a leftward swipe into Back, so a strip narrower than the accepted start zone
+         * leaves a band where the gesture is seen by the app but the system still claims the outermost
+         * part — which is exactly the "I swiped left to open the assistant and the app exited" report.
+         * Claiming the whole zone keeps one rule instead of two that disagree.
+         */
+        private const val ASSISTANT_EDGE_GESTURE_WIDTH_DP = 56
 
         /**
          * How far from the right edge a drag may still start and count as an edge gesture.
@@ -1354,8 +1370,21 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
          * platform caps at 200dp of height — so a swipe starting at the top or bottom of the screen is
          * lost as Back. Extending the accepted start zone inwards means the gesture works everywhere,
          * without depending on an exclusion that only partially applies.
+         *
+         * 56dp rather than 44dp because the zone is also the target the user aims at: a wider band is
+         * easier to hit without looking, and the horizontal-dominance check below is what keeps the
+         * extra width from opening the panel during a scroll.
          */
-        private const val ASSISTANT_EDGE_GESTURE_INNER_DP = 44
+        private const val ASSISTANT_EDGE_GESTURE_INNER_DP = 56
+
+        /**
+         * The vertical drift must stay below this fraction of the horizontal travel.
+         *
+         * The absolute drift ceiling alone is not enough once the zone is this wide: a drag that moves
+         * 30dp across and 25dp down stays under a 40dp ceiling but is a scroll, not a reach for the
+         * edge. Requiring the horizontal component to dominate separates the two.
+         */
+        private const val ASSISTANT_EDGE_GESTURE_MIN_HORIZONTAL_RATIO = 0.8f
 
         /**
          * Horizontal distance that counts as a deliberate swipe.
@@ -1373,6 +1402,16 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
          * that happened to start near the right edge.
          */
         private const val ASSISTANT_EDGE_GESTURE_MAX_DRIFT_DP = 40
+
+        /**
+         * Width of the strip that accepts the double-tap shortcut, in dp.
+         *
+         * Kept narrow while the swipe zone grew. A double tap is already the terminal's word-selection
+         * gesture, so widening this one to match the swipe zone would make selecting a word near the
+         * right edge open the panel instead. The swipe has no such conflict, which is why only it is
+         * wide.
+         */
+        private const val ASSISTANT_EDGE_DOUBLE_TAP_WIDTH_DP = 20
 
         /** Maximum distance between the two taps of an edge double tap. */
         private const val ASSISTANT_EDGE_DOUBLE_TAP_SLOP_DP = 48

@@ -2,7 +2,7 @@ package com.termux.app.ai
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,9 +53,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -69,10 +71,30 @@ import com.termux.shared.terminal.TerminalState
  * Travel that counts as a deliberate dismiss swipe inside the panel.
  *
  * Dismissing was reported as harder than opening, which is backwards: a panel that is hard to get rid of
- * is worse than one that is hard to summon. 24dp is enough to be deliberate without needing a long drag
- * across a panel that is only a third of the screen wide.
+ * is worse than one that is hard to summon. It is still a gesture that has to be meant, though, because
+ * the panel is where the transcript is read: 32dp with the vertical-dominance check in
+ * [EdgeSwipe.shouldClose] is deliberate without needing a long drag across a panel that is only a third
+ * of the screen wide.
  */
-private val DISMISS_SWIPE_THRESHOLD = 24.dp
+private val DISMISS_SWIPE_THRESHOLD = 32.dp
+
+/**
+ * How much the vertical drift may contribute to a dismiss swipe, relative to the horizontal travel.
+ *
+ * A drag that wanders down as much as it goes right is a scroll, not a push towards the edge.
+ */
+private const val DISMISS_MAX_VERTICAL_RATIO = 0.67f
+
+/**
+ * Delay before the dismiss gesture is armed after the panel appears.
+ *
+ * The panel opens on a leftward drag that is still under the finger, and the next thing many people do
+ * is swipe again to read on. Without a pause, the tail of that second swipe — or the same gesture
+ * settling — lands on a panel that has only just mounted and closes it again, which reads as "I opened
+ * the assistant and it left immediately". A quarter second is below the time it takes to react to the
+ * panel appearing, so it costs nothing in practice.
+ */
+private const val DISMISS_ARM_DELAY_MS = 250L
 
 /**
  * The assistant panel.
@@ -99,6 +121,7 @@ fun AiPanel(
     onToggleSteps: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    openedAtMs: Long = 0L,
 ) {
     TermuxTheme(darkTheme = assistantDarkTheme()) {
         val listState = rememberLazyListState()
@@ -109,7 +132,21 @@ fun AiPanel(
         // already busy enough expressing what the model is doing.
         var confirmReset by remember { mutableStateOf(false) }
         val dismissThreshold = with(LocalDensity.current) { DISMISS_SWIPE_THRESHOLD.toPx() }
+        val touchSlopPx = LocalViewConfiguration.current.touchSlop
         var dismissDrag by remember { mutableFloatStateOf(0f) }
+        var dismissDragY by remember { mutableFloatStateOf(0f) }
+        // The panel opens under a finger that is still moving, so the dismiss gesture starts disarmed and
+        // is enabled once the opening gesture is over. Keyed on the show time rather than on first
+        // composition, because hiding the panel keeps the Compose tree alive and the second opening needs
+        // the same pause as the first. See [DISMISS_ARM_DELAY_MS].
+        var dismissArmed by remember { mutableStateOf(false) }
+        LaunchedEffect(openedAtMs) {
+            // Reset first: the state survives a hide/show because the Compose tree does, so without this
+            // the pause would only ever apply to the first opening.
+            dismissArmed = false
+            kotlinx.coroutines.delay(DISMISS_ARM_DELAY_MS)
+            dismissArmed = true
+        }
 
         // Follow the newest message as it streams in.
         LaunchedEffect(state.messages.size, state.round, state.messages.lastOrNull()?.text?.length) {
@@ -136,13 +173,27 @@ fun AiPanel(
                         .fillMaxWidth()
                         .pointerDismiss(
                             thresholdPx = dismissThreshold,
-                            onDrag = { dismissDrag += it },
+                            slopPx = touchSlopPx,
+                            onDrag = { dx, dy ->
+                                dismissDrag += dx
+                                dismissDragY += dy
+                            },
                             onEnd = {
-                                val shouldClose = EdgeSwipe.shouldClose(dismissDrag, dismissThreshold)
+                                val shouldClose = dismissArmed &&
+                                    EdgeSwipe.shouldClose(
+                                        accumulatedDx = dismissDrag,
+                                        thresholdPx = dismissThreshold,
+                                        accumulatedDy = dismissDragY,
+                                        maxVerticalRatio = DISMISS_MAX_VERTICAL_RATIO,
+                                    )
                                 dismissDrag = 0f
+                                dismissDragY = 0f
                                 if (shouldClose) onClose()
                             },
-                            onCancel = { dismissDrag = 0f },
+                            onCancel = {
+                                dismissDrag = 0f
+                                dismissDragY = 0f
+                            },
                         ),
                 ) {
                     PanelHeader(
@@ -238,20 +289,61 @@ private fun ClearConversationDialog(onDismiss: () -> Unit, onConfirm: () -> Unit
 /**
  * Adds the rightward dismiss gesture.
  *
- * [detectHorizontalDragGestures] only claims the pointer once it has moved horizontally past the touch
- * slop, so taps and vertical scrolling inside the panel still reach the children underneath.
+ * The pointer is only claimed once the drag has moved horizontally past the touch slop, so taps and
+ * vertical scrolling inside the panel still reach the children underneath. Claiming is also refused when
+ * the drag is going down as much as it is going right: that is a scroll, and taking it would freeze the
+ * transcript under the reader's finger.
+ *
+ * Written against the pointer API rather than `detectHorizontalDragGestures` because the vertical travel
+ * has to be seen to tell the two apart, and the horizontal-only helper discards it.
  */
 private fun Modifier.pointerDismiss(
     thresholdPx: Float,
-    onDrag: (Float) -> Unit,
+    slopPx: Float,
+    onDrag: (Float, Float) -> Unit,
     onEnd: () -> Unit,
     onCancel: () -> Unit,
-): Modifier = this.pointerInput(thresholdPx) {
-    detectHorizontalDragGestures(
-        onDragEnd = { onEnd() },
-        onDragCancel = { onCancel() },
-        onHorizontalDrag = { _, delta -> onDrag(delta) },
-    )
+): Modifier = this.pointerInput(thresholdPx, slopPx) {
+    awaitPointerEventScope {
+        while (true) {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val start = down.position
+            var previous = start
+            var claimed = false
+
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial)
+                    .changes
+                    .firstOrNull { it.id == down.id }
+                    ?: break
+                if (!change.pressed) {
+                    // Only a claimed drag consumes the release; consuming every tap would swallow the
+                    // header buttons and the transcript's own clicks.
+                    if (claimed) {
+                        change.consume()
+                        onEnd()
+                    }
+                    break
+                }
+
+                val totalX = change.position.x - start.x
+                val totalY = change.position.y - start.y
+                if (!claimed) {
+                    if (kotlin.math.abs(totalX) < slopPx) continue
+                    if (kotlin.math.abs(totalX) <= kotlin.math.abs(totalY)) {
+                        // Vertical or diagonal: leave it to the list and wait for the next gesture.
+                        onCancel()
+                        break
+                    }
+                    claimed = true
+                }
+
+                onDrag(change.position.x - previous.x, change.position.y - previous.y)
+                previous = change.position
+                change.consume()
+            }
+        }
+    }
 }
 
 @Composable

@@ -170,6 +170,44 @@ class EdgeDismissTest {
     }
 
     @Test
+    fun `a drag that wanders down as it goes right does not dismiss`() {
+        // The panel is where the transcript is read, so a diagonal drag is a scroll. The vertical
+        // travel is what tells the two apart, which is why the panel tracks both axes now.
+        assertFalse(
+            EdgeSwipe.shouldClose(
+                accumulatedDx = 90f,
+                thresholdPx = threshold,
+                accumulatedDy = 80f,
+                maxVerticalRatio = 0.67f,
+            ),
+        )
+    }
+
+    @Test
+    fun `a mostly horizontal push still dismisses with the ratio check`() {
+        assertTrue(
+            EdgeSwipe.shouldClose(
+                accumulatedDx = 90f,
+                thresholdPx = threshold,
+                accumulatedDy = 20f,
+                maxVerticalRatio = 0.67f,
+            ),
+        )
+    }
+
+    @Test
+    fun `a zero ratio disables the vertical check`() {
+        assertTrue(
+            EdgeSwipe.shouldClose(
+                accumulatedDx = 90f,
+                thresholdPx = threshold,
+                accumulatedDy = 80f,
+                maxVerticalRatio = 0f,
+            ),
+        )
+    }
+
+    @Test
     fun `a degenerate threshold never dismisses`() {
         // A zero threshold would close the panel on any incidental rightward movement.
         assertFalse(EdgeSwipe.shouldClose(accumulatedDx = 100f, thresholdPx = 0f))

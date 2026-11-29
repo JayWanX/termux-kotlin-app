@@ -26,6 +26,7 @@ object EdgeSwipe {
      *
      * @param startX x coordinate where the drag began.
      * @param rootWidthPx width of the container the gesture is measured in.
+     * @param innerWidthPx how far from the edge a drag may start and still count.
      */
     fun startsInEdgeZone(startX: Float, rootWidthPx: Int, innerWidthPx: Float): Boolean {
         if (rootWidthPx <= 0 || innerWidthPx <= 0f) return false
@@ -33,29 +34,41 @@ object EdgeSwipe {
     }
 
     /**
-     * Whether a drag that started on the right edge should open the panel.
+     * Whether a drag that began on the right edge should open the panel.
      *
      * Only horizontal travel is required and the bar is deliberately low. The earlier rule demanded a
      * 40dp swipe inside a 20dp strip, which meant the gesture only fired when a drag began *and* stayed
      * almost perfectly horizontal for a long distance — reasonable-looking numbers that felt unreliable
      * in the hand. A short flick from the edge is what people actually do.
      *
+     * The accepted start zone was widened to 56dp, which makes the gesture much easier to hit but also
+     * puts it in the path of ordinary terminal scrolling. [minHorizontalRatio] is what keeps the extra
+     * width from turning a diagonal scroll into an open: the vertical drift has to stay clearly smaller
+     * than the horizontal travel, not merely under an absolute ceiling. A drag that is 30dp across and
+     * 20dp down is a flick; one that is 30dp across and 25dp down is a scroll.
+     *
      * @param deltaX horizontal travel since the drag began; negative is towards the left.
      * @param thresholdPx distance that counts as deliberate.
      * @param dyDriftPx vertical travel, used to reject vertical scrolls that begin near the edge.
      * @param maxDriftPx how much vertical movement still reads as a horizontal swipe.
+     * @param minHorizontalRatio the vertical drift must be at most this fraction of the horizontal
+     *   travel; 0 disables the check.
      */
     fun shouldOpen(
         deltaX: Float,
         thresholdPx: Float,
         dyDriftPx: Float = 0f,
         maxDriftPx: Float = Float.MAX_VALUE,
+        minHorizontalRatio: Float = 0f,
     ): Boolean {
         if (thresholdPx <= 0f) return false
         if (deltaX >= -thresholdPx) return false
+        val travel = -deltaX
+        val drift = kotlin.math.abs(dyDriftPx)
         // A finger that has travelled mostly vertically is scrolling the terminal, not reaching for the
         // panel; opening in that case steals the scroll mid-gesture.
-        return kotlin.math.abs(dyDriftPx) <= maxDriftPx
+        if (drift > maxDriftPx) return false
+        return minHorizontalRatio <= 0f || drift <= travel * minHorizontalRatio
     }
 
     /**
@@ -66,9 +79,24 @@ object EdgeSwipe {
      *
      * @param accumulatedDx rightward travel accumulated since the drag began.
      * @param thresholdPx distance that counts as deliberate.
+     * @param accumulatedDy vertical travel accumulated over the same drag.
+     * @param maxVerticalRatio how many times the horizontal travel must exceed the vertical; 0 disables
+     *   the check.
      */
-    fun shouldClose(accumulatedDx: Float, thresholdPx: Float): Boolean =
-        thresholdPx > 0f && accumulatedDx > thresholdPx
+    fun shouldClose(
+        accumulatedDx: Float,
+        thresholdPx: Float,
+        accumulatedDy: Float = 0f,
+        maxVerticalRatio: Float = 0f,
+    ): Boolean {
+        if (thresholdPx <= 0f) return false
+        if (accumulatedDx <= thresholdPx) return false
+        // A drag that wanders as much vertically as it does horizontally is a scroll or a diagonal
+        // reach, not a deliberate push towards the edge. Without this the wider trigger zone and the
+        // low threshold make the panel vanish under a finger that was only reading the transcript.
+        return maxVerticalRatio <= 0f ||
+            kotlin.math.abs(accumulatedDy) <= accumulatedDx * maxVerticalRatio
+    }
 
     /** A tap that should be recognised as part of a double tap. */
     data class Tap(val x: Float, val y: Float, val atMs: Long)

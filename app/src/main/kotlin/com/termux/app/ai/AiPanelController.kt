@@ -44,6 +44,17 @@ class AiPanelController(
     @Volatile
     private var panelVisible = false
 
+    /**
+     * When the panel was last shown, in elapsed realtime milliseconds.
+     *
+     * The panel opens under a finger that is still moving, and the dismiss gesture has to stay disarmed
+     * until that gesture is over. Driving it from a value the controller resets on every show is what
+     * makes the pause apply to the second and later openings too: a `LaunchedEffect(Unit)` inside the
+     * panel would only ever run for the first one, because hiding the panel hides the container rather
+     * than disposing the Compose tree.
+     */
+    private val openedAtMs = mutableStateOf(0L)
+
     /** The assistant session backing the panel, creating it on first use. */
     fun session(): AgentSession? {
         session?.let { return it }
@@ -88,6 +99,7 @@ class AiPanelController(
         container.visibility = android.view.View.VISIBLE
         view.visibility = android.view.View.VISIBLE
         panelVisible = true
+        openedAtMs.value = android.os.SystemClock.elapsedRealtime()
 
         // A side sheet that snaps into place is hard to follow: the terminal beside it changes width
         // instantly and there is no cue about where the panel came from. Sliding it in from its own edge
@@ -186,6 +198,7 @@ class AiPanelController(
                     onClose = { hide() },
                     onToggleSteps = { messageId -> current.toggleSteps(messageId) },
                     compact = compact,
+                    openedAtMs = openedAtMs.value,
                 )
             }
         }

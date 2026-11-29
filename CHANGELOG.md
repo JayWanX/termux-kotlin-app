@@ -1,3 +1,11 @@
+## [Unreleased]
+
+### Changes
+- Widened the assistant's right-edge trigger zone to 56dp and matched the system gesture exclusion to it, so a leftward swipe that used to be claimed as Back now opens the panel
+- The panel no longer dismisses on a diagonal or mostly vertical drag, and ignores dismiss gestures for the first 250ms after it appears
+
+---
+
 ## [2026-11-21] v1.2.4
 
 ### Changes
