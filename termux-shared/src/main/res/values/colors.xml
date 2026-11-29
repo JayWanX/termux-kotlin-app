@@ -42,6 +42,15 @@
     <color name="grey_800">#424242</color>
     <color name="grey_900">#212121</color>
 
+    <!--
+      Pressed fill for the extra-keys row.
+
+      The row used to fill with grey_500 (#9E9E9E), which is lighter than the white label printed on it, so
+      the label went out and a press read as a smudge rather than as feedback. This keeps the label the
+      brightest thing in the button. It is the same in both themes because the row is black in both.
+    -->
+    <color name="extra_keys_pressed_background">#FF7A858C</color>
+
     <color name="red_error">#DC143C</color>
     <color name="red_error_link">#FC143C</color>
 

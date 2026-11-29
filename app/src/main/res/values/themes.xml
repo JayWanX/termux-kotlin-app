@@ -38,7 +38,7 @@
         <item name="extraKeysButtonTextColor">@color/white</item>
         <item name="extraKeysButtonActiveTextColor">@color/brand_accent_dark</item>
         <item name="extraKeysButtonBackgroundColor">@color/black</item>
-        <item name="extraKeysButtonActiveBackgroundColor">@color/grey_500</item>
+        <item name="extraKeysButtonActiveBackgroundColor">@color/extra_keys_pressed_background</item>
     </style>
 
     <!-- Settings and other preference based screens. -->

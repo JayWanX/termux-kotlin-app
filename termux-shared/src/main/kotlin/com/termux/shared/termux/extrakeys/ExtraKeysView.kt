@@ -2,6 +2,14 @@ package com.termux.shared.termux.extrakeys
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -126,6 +134,7 @@ class ExtraKeysView @JvmOverloads constructor(
         const val MAX_LONG_PRESS__REPEAT_DELAY = 2000
         /** Defines the default duration in milliseconds for [mLongPressRepeatDelay]. */
         const val DEFAULT_LONG_PRESS_REPEAT_DELAY = 80
+
 
         /**
          * General util function to compute the longest column length in a matrix.
@@ -275,6 +284,74 @@ class ExtraKeysView @JvmOverloads constructor(
         this.buttonActiveBackgroundColor = buttonActiveBackgroundColor
     }
 
+    /**
+     * Builds the background used for every button in the row.
+     *
+     * A ripple over an inset, rounded pressed fill, instead of the flat rectangle the row used to paint by
+     * calling `setBackgroundColor` on ACTION_DOWN. Four things were wrong with that:
+     *
+     * - it filled the whole grid cell edge to edge, so pressing a key looked like a block dropped over the
+     *   label rather than like the label being pressed, and sliding between two neighbouring keys painted
+     *   one continuous bar;
+     * - the fill was the opaque `grey_500` (#9E9E9E), which is *lighter* than the white label printed on
+     *   it — 2.6:1 against white text, below the threshold where text is readable at all. The label went
+     *   out at exactly the moment the user most needed to see which key was lit;
+     * - it applied only while the finger was down. The touch listener returns `true` from ACTION_DOWN, so
+     *   `View.onTouchEvent` never runs and the view never enters the pressed state on its own: no ripple,
+     *   no release animation, just a hard colour swap twice per tap;
+     * - a background colour is state the app maintains by hand, so anything the listener missed — a
+     *   cancel it did not see, a view recycled while pressed — left a button permanently grey.
+     *
+     * Keying the drawable on [android.R.attr.state_pressed] hands that state back to the platform, which
+     * is the only thing that can guarantee it gets cleared, and gives the press a real enter and exit.
+     */
+    fun createButtonBackground(): Drawable {
+        val density = context.resources.displayMetrics.density
+        val insetX = (ExtraKeysButtonStyling.CELL_INSET_HORIZONTAL_DP * density).toInt()
+        val insetY = (ExtraKeysButtonStyling.CELL_INSET_VERTICAL_DP * density).toInt()
+
+        val fill = InsetDrawable(
+            GradientDrawable().apply {
+                cornerRadius = ExtraKeysButtonStyling.CORNER_RADIUS_DP * density
+                setColor(
+                    ExtraKeysButtonStyling.alphaOf(
+                        buttonActiveBackgroundColor,
+                        ExtraKeysButtonStyling.PRESSED_FILL_ALPHA,
+                    ),
+                )
+            },
+            insetX, insetY, insetX, insetY,
+        )
+        val states = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), fill)
+            addState(intArrayOf(android.R.attr.state_selected), fill)
+            addState(intArrayOf(), ColorDrawable(buttonBackgroundColor))
+        }
+        // The mask is what keeps the ripple inside the rounded, inset shape. Left null it spreads over the
+        // cell's corners and re-creates the full-cell block the fill was inset to avoid.
+        val mask = InsetDrawable(
+            GradientDrawable().apply {
+                cornerRadius = ExtraKeysButtonStyling.CORNER_RADIUS_DP * density
+                setColor(Color.WHITE)
+            },
+            insetX, insetY, insetX, insetY,
+        )
+        // The ripple is a light overlay rather than a second copy of the pressed colour: the fill already
+        // shows that colour, and a darker one under it would read as the key sinking rather than lighting.
+        return RippleDrawable(ColorStateList.valueOf(ExtraKeysButtonStyling.RIPPLE_COLOR), states, mask)
+    }
+
+    /**
+     * Gives a button the row's pressed background.
+     *
+     * The tint is cleared rather than left alone: this is a MaterialButton, and its own background tint
+     * would be applied over the drawable built here, flattening the pressed state back to one colour.
+     */
+    private fun styleButtonBackground(button: MaterialButton) {
+        button.backgroundTintList = null
+        button.background = createButtonBackground()
+    }
+
     /** Set [mButtonTextAllCaps]. */
     fun setButtonTextAllCaps(buttonTextAllCaps: Boolean) {
         mButtonTextAllCaps = buttonTextAllCaps
@@ -324,6 +401,7 @@ class ExtraKeysView @JvmOverloads constructor(
 
                 button.text = buttonInfo.display
                 button.setTextColor(buttonTextColor)
+                styleButtonBackground(button)
                 button.isAllCaps = mButtonTextAllCaps
                 button.setPadding(0, 0, 0, 0)
 
@@ -332,10 +410,14 @@ class ExtraKeysView @JvmOverloads constructor(
                     onAnyExtraKeyButtonClick(view, buttonInfo, button)
                 }
 
+                // The listener consumes every event, so View.onTouchEvent never runs and the pressed state
+                // is never set on its own. Driving it here is what the ripple and the fill key off; the
+                // previous code painted the background directly instead, which is why a press had no
+                // animation and could be left stuck on.
                 button.setOnTouchListener { view, event ->
                     when (event.action) {
                         MotionEvent.ACTION_DOWN -> {
-                            view.setBackgroundColor(buttonActiveBackgroundColor)
+                            view.isPressed = true
                             // Start long press scheduled executors which will be stopped in next MotionEvent
                             startScheduledExecutors(view, buttonInfo, button)
                             true
@@ -345,23 +427,23 @@ class ExtraKeysView @JvmOverloads constructor(
                                 // Show popup on swipe up
                                 if (mPopupWindow == null && event.y < 0) {
                                     stopScheduledExecutors()
-                                    view.setBackgroundColor(buttonBackgroundColor)
+                                    view.isPressed = false
                                     showPopup(view, buttonInfo.popup)
                                 }
                                 if (mPopupWindow != null && event.y > 0) {
-                                    view.setBackgroundColor(buttonActiveBackgroundColor)
+                                    view.isPressed = true
                                     dismissPopup()
                                 }
                             }
                             true
                         }
                         MotionEvent.ACTION_CANCEL -> {
-                            view.setBackgroundColor(buttonBackgroundColor)
+                            view.isPressed = false
                             stopScheduledExecutors()
                             true
                         }
                         MotionEvent.ACTION_UP -> {
-                            view.setBackgroundColor(buttonBackgroundColor)
+                            view.isPressed = false
                             stopScheduledExecutors()
                             // If ACTION_UP up was not from a repetitive key or was with a key with a popup button
                             if (mLongPressCount == 0 || mPopupWindow != null) {
@@ -496,7 +578,18 @@ class ExtraKeysView @JvmOverloads constructor(
         button.minimumWidth = 0
         button.width = width
         button.height = height
-        button.setBackgroundColor(buttonActiveBackgroundColor)
+        // The pressed fill's own colour is translucent, and a floating window has nothing to composite it
+        // against — over a light terminal theme it would wash out. Mixing it down to the equivalent opaque
+        // colour gives the popup the same appearance it has in the row, and keeps the label legible.
+        button.background = GradientDrawable().apply {
+            cornerRadius = ExtraKeysButtonStyling.CORNER_RADIUS_DP * context.resources.displayMetrics.density
+            setColor(
+                ExtraKeysButtonStyling.overBlack(
+                    buttonActiveBackgroundColor,
+                    ExtraKeysButtonStyling.PRESSED_FILL_ALPHA,
+                ),
+            )
+        }
         mPopupWindow = PopupWindow(this)
         mPopupWindow?.width = ViewGroup.LayoutParams.WRAP_CONTENT
         mPopupWindow?.height = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -545,6 +638,7 @@ class ExtraKeysView @JvmOverloads constructor(
         state.setIsCreated(true)
         val button = MaterialButton(context, null, android.R.attr.buttonBarButtonStyle)
         button.setTextColor(if (state.isActive) buttonActiveTextColor else buttonTextColor)
+        styleButtonBackground(button)
         if (needUpdate) {
             state.buttons.add(button)
         }

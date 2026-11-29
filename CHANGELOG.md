@@ -12,6 +12,9 @@
 
 ### Session panel redesign
 - Every session row now shows a `⋮` button: rename and finish were reachable only by a long-press nothing advertised, so in practice they did not exist
+
+### Extra-keys row
+- A key press now has a real pressed state instead of a hard full-cell grey swap: a rounded, inset fill lights up under the key while the label stays bright, and the platform owns the pressed state so it can never get stuck. The old `grey_500` fill was lighter than the white label on it — the label went out exactly when it mattered most.
 - The "More" popup is gone. Its five entries spanned three scopes (one session, the set of sessions, the terminal); each now lives where it acts, and the popup's elevation shadow — which straddled the panel edge and read as a rendering defect — went with it
 - Row actions expand inline under the row, and the panel-wide actions (new from template, finish others, finish all) expand from the header, never both at once
 - "Finish other/all sessions" now asks first; they kill shells the user is not looking at
