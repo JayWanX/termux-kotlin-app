@@ -19,14 +19,11 @@ import com.termux.shared.android.AndroidUtils
 import com.termux.shared.termux.TermuxConstants
 import com.termux.shared.termux.TermuxUtils
 import com.termux.shared.activity.media.AppCompatActivityUtils
-import com.termux.shared.theme.NightMode
 
 class SettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().name, true)
 
         setContentView(R.layout.activity_settings)
         if (savedInstanceState == null) {

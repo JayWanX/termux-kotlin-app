@@ -54,10 +54,26 @@ class StylingActivity : ComponentActivity() {
         Logger.logInfo(LOG_TAG, "StylingActivity opened")
         
         setContent {
-            StylingScreen(
-                stylingManager = stylingManager,
-                onClose = { finish() }
-            )
+            val theme by remember { mutableStateOf<com.termux.app.ui.settings.data.Theme?>(null) }
+
+            LaunchedEffect(Unit) {
+                // The styling screen itself follows the terminal theme. Read the current scheme
+                // name from the StylingManager and resolve it to a Theme.
+                val schemeName = stylingManager.getCurrentScheme().name
+                val resolved = com.termux.app.ui.settings.data.Theme.BUILT_IN_THEMES
+                    .firstOrNull { it.name.equals(schemeName, ignoreCase = true) }
+                    ?: com.termux.app.ui.settings.data.Theme.DARK_STEEL
+                theme.value = resolved
+            }
+
+            TermuxTheme(
+                theme = theme
+            ) {
+                StylingScreen(
+                    stylingManager = stylingManager,
+                    onClose = { finish() }
+                )
+            }
         }
     }
 }

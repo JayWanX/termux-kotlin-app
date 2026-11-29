@@ -115,9 +115,6 @@ fun WidgetConfigureScreen(
         shortcuts = shortcutScanner.scanShortcuts()
     }
     
-    MaterialTheme(
-        colorScheme = darkColorScheme()
-    ) {
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -243,7 +240,6 @@ fun WidgetConfigureScreen(
                 }
             }
         }
-    }
 }
 
 @Composable

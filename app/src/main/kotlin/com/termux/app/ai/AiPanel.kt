@@ -65,6 +65,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.termux.app.ui.compose.theme.TermuxTheme
+import com.termux.app.ui.settings.data.Theme
 import com.termux.shared.terminal.TerminalState
 
 /**
@@ -122,8 +123,10 @@ fun AiPanel(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     openedAtMs: Long = 0L,
+    theme: Theme? = null,
 ) {
-    TermuxTheme(darkTheme = assistantDarkTheme()) {
+    val effectiveTheme = theme ?: Theme.DARK_STEEL
+    TermuxTheme(theme = effectiveTheme) {
         val listState = rememberLazyListState()
         // Saveable so a rotation or activity recreation does not discard a half-typed question.
         var input by rememberSaveable { mutableStateOf("") }

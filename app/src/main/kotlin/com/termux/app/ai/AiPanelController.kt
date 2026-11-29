@@ -199,6 +199,7 @@ class AiPanelController(
                     onToggleSteps = { messageId -> current.toggleSteps(messageId) },
                     compact = compact,
                     openedAtMs = openedAtMs.value,
+                    theme = null, // TODO: resolve from StylingManager once available in controller
                 )
             }
         }

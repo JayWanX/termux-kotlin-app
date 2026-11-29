@@ -7,29 +7,31 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.termux.app.ui.compose.theme.TermuxTheme
+import com.termux.app.ui.settings.data.SettingsViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.hilt.compose.hiltViewModel
 
-/**
- * Compose-based Settings Activity.
- * 
- * Hosts the settings navigation graph with:
- * - Main settings screen
- * - Theme gallery
- * - Profile management
- */
+/** Compose-based Settings Activity. */
 @AndroidEntryPoint
 class ComposeSettingsActivity : ComponentActivity() {
-    
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        
+
+        val viewModel: SettingsViewModel = hiltViewModel()
+
         setContent {
-            TermuxSettingsTheme {
+            val theme by viewModel.activeTheme.collectAsState().value
+            TermuxTheme(
+                theme = theme
+            ) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     SettingsNavigation(
                         onNavigateBack = { finish() }
@@ -40,15 +42,13 @@ class ComposeSettingsActivity : ComponentActivity() {
     }
 }
 
-/**
- * Settings navigation graph.
- */
+/** Settings navigation graph. */
 @Composable
 fun SettingsNavigation(
     onNavigateBack: () -> Unit
 ) {
     val navController = rememberNavController()
-    
+
     NavHost(
         navController = navController,
         startDestination = SettingsDestination.Main.route
@@ -64,13 +64,13 @@ fun SettingsNavigation(
                 }
             )
         }
-        
+
         composable(SettingsDestination.ThemeGallery.route) {
             ThemeGalleryScreen(
                 onNavigateBack = { navController.popBackStack() }
             )
         }
-        
+
         composable(SettingsDestination.Profiles.route) {
             ProfilesScreen(
                 onNavigateBack = { navController.popBackStack() }
@@ -79,9 +79,7 @@ fun SettingsNavigation(
     }
 }
 
-/**
- * Settings navigation destinations.
- */
+/** Settings navigation destinations. */
 sealed class SettingsDestination(val route: String) {
     data object Main : SettingsDestination("settings_main")
     data object ThemeGallery : SettingsDestination("settings_theme_gallery")
@@ -96,13 +94,10 @@ sealed class SettingsDestination(val route: String) {
  */
 @Composable
 fun TermuxSettingsTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
+    theme: com.termux.app.ui.settings.data.Theme?,
     content: @Composable () -> Unit
 ) {
-    TermuxTheme(
-        darkTheme = darkTheme,
-        dynamicColor = dynamicColor,
-        content = content
-    )
+    TermuxTheme(theme = theme) {
+        content()
+    }
 }

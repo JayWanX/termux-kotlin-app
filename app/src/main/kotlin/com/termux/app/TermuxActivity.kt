@@ -49,8 +49,6 @@ import com.termux.shared.termux.crash.TermuxCrashUtils
 import com.termux.shared.termux.extrakeys.ExtraKeysView
 import com.termux.shared.termux.settings.preferences.TermuxAppSharedPreferences
 import com.termux.shared.termux.settings.properties.TermuxAppSharedProperties
-import com.termux.shared.termux.theme.TermuxThemeUtils
-import com.termux.shared.theme.NightMode
 import com.termux.shared.view.ViewUtils
 import com.termux.terminal.TerminalSession
 import com.termux.view.TerminalView
@@ -425,11 +423,11 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     }
 
     private fun setActivityTheme() {
-        // Update NightMode.APP_NIGHT_MODE
-        TermuxThemeUtils.setAppNightMode(mProperties?.getNightMode())
-
-        // Set activity night mode
-        AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().name, true)
+        // The UI no longer follows the system light/dark toggle. Surfaces are driven by the
+        // active terminal theme instead, applied dynamically when the terminal renders.
+        // Keep the window translucent so the terminal's own background shows through.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
     }
 
     private fun setMargins() {
@@ -1535,8 +1533,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
                 view.reload(mTermuxTerminalExtraKeys?.getExtraKeysInfo(), mTerminalToolbarDefaultHeight)
             }
 
-            // Update NightMode.APP_NIGHT_MODE
-            TermuxThemeUtils.setAppNightMode(mProperties?.getNightMode())
+            // The UI no longer follows the system light/dark toggle.
         }
 
         setMargins()
