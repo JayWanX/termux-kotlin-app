@@ -114,6 +114,14 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     /** Container the session list panel slides in, created lazily. */
     private var sessionPanelContainer: FrameLayout? = null
 
+    /**
+     * Width of the session sheet in px, resolved once when the container is built.
+     *
+     * The controller slides the sheet by this rather than by the container's width: the container is the
+     * full-width scrim now, so translating by it would move the sheet several screens off.
+     */
+    private var sessionPanelWidthPx = 0
+
     /** True when the side panel is narrow enough that labels should be abbreviated. */
     private var aiPanelIsCompact: Boolean = false
 
@@ -636,6 +644,12 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         menu.add(Menu.NONE, CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON, Menu.NONE, R.string.action_toggle_keep_screen_on)
             .isCheckable = true
         menu.findItem(CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON)?.isChecked = mPreferences?.shouldKeepScreenOn() == true
+        // Search and command history live here rather than in the session panel. Both act on the terminal
+        // that is already on screen, not on the set of sessions, and the panel is the wrong place for them:
+        // it made the panel's overflow a list of unrelated things, and required opening a second surface to
+        // search the one the user is looking at.
+        menu.add(Menu.NONE, CONTEXT_MENU_SEARCH_ID, Menu.NONE, R.string.action_search)
+        menu.add(Menu.NONE, CONTEXT_MENU_COMMAND_HISTORY_ID, Menu.NONE, R.string.action_command_history)
         // The assistant entry only exists when the user has enabled and configured it. This must not
         // consult aiPanelController: that is null until the panel is first opened, so gating on it
         // would leave the entry permanently unreachable.
@@ -684,6 +698,14 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
             }
             CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON -> {
                 toggleKeepScreenOn()
+                true
+            }
+            CONTEXT_MENU_SEARCH_ID -> {
+                mTermuxTerminalSessionActivityClient?.showScrollbackSearchDialog()
+                true
+            }
+            CONTEXT_MENU_COMMAND_HISTORY_ID -> {
+                mTermuxTerminalSessionActivityClient?.showCommandHistoryDialog()
                 true
             }
             CONTEXT_MENU_SETTINGS_ID -> {
@@ -1361,26 +1383,37 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     }
 
     /**
-     * Re-anchors the session panel above the quick-input toolbar.
+     * Sizes the session overlay so it stops above the quick-input toolbar.
      *
-     * Same rule the assistant uses, evaluated per show rather than once at creation, because the toolbar
-     * visibility can change while the panel is mounted.
+     * Evaluated per show rather than once at creation, because the toolbar can be hidden or shown in
+     * Settings while the panel is mounted, and a scrim over it would hide the only way to type.
+     *
+     * The height is set explicitly instead of relying on an ABOVE rule. The overlay is the scrim as well as
+     * the sheet's host, so it spans the full width, and a full-width child is exactly the case where
+     * MATCH_PARENT height plus a rule is least predictable — it can be measured against the parent and end
+     * up drawn over its anchor. Asking for a pixel count removes the question, and guarantees the dim never
+     * falls on the toolbar, which is the part that actually matters.
      */
     private fun alignSessionPanelToToolbar() {
         val container = sessionPanelContainer ?: return
         val params = container.layoutParams as? android.widget.RelativeLayout.LayoutParams ?: return
         val toolbar = findViewById<View>(R.id.terminal_toolbar_view_pager)
-        val hasToolbar = toolbar != null && toolbar.visibility == View.VISIBLE
+        val root = findViewById<View>(R.id.activity_termux_root_relative_layout)
 
+        val bottom = if (toolbar != null && toolbar.visibility == View.VISIBLE && toolbar.top > 0) {
+            toolbar.top
+        } else {
+            root?.height?.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+        }
+
+        // Pinned to the top rather than the bottom: `bottom` is measured as an offset from the root's top
+        // edge (a child's View.top is parent-relative), and a bottom-aligned view of that height would land
+        // at the wrong end of the band whenever the root is not exactly as tall as the offset.
         params.removeRule(android.widget.RelativeLayout.ABOVE)
         params.removeRule(android.widget.RelativeLayout.ALIGN_PARENT_BOTTOM)
-        if (hasToolbar) {
-            params.addRule(android.widget.RelativeLayout.ABOVE, R.id.terminal_toolbar_view_pager)
-        } else {
-            params.addRule(android.widget.RelativeLayout.ALIGN_PARENT_BOTTOM)
-        }
+        params.addRule(android.widget.RelativeLayout.ALIGN_PARENT_TOP)
+        params.height = bottom
         container.layoutParams = params
-        container.requestLayout()
     }
 
     /**
@@ -1400,6 +1433,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
             context = this,
             container = container,
             side = PanelSide.LEFT,
+            panelWidthPx = sessionPanelWidthPx,
         )
         // The client owns the rows and the actions, so it is the listener; handing it the controller back
         // lets a session change refresh the panel without the activity in the loop.
@@ -1430,18 +1464,19 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
             resources.displayMetrics.density,
         )
 
+        // Full width, not the sheet's width: the container is also the scrim. A tap beside the panel means
+        // "get out of the way", and a container that stopped at the panel's edge could not see it. The
+        // sheet is mounted inside at its own measured width.
         val container = FrameLayout(this).apply {
             visibility = View.GONE
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            // The container is exactly as wide as the sheet, so the only taps it can catch are the ones
-            // landing on the rounded corner. Swallowing them keeps a tap from moving the terminal cursor
-            // to a spot hidden behind the panel.
             isClickable = true
             isFocusable = true
         }
 
+        sessionPanelWidthPx = width
+
         val params = android.widget.RelativeLayout.LayoutParams(
-            width,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
         ).apply {
             // START, not LEFT: the panel belongs on the leading edge, which is the right one in an RTL
@@ -1452,6 +1487,10 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         container.layoutParams = params
         parent.addView(container)
         sessionPanelContainer = container
+        // Adding a view puts it on top, and this one spans the screen: left above the assistant's container
+        // it would swallow every tap meant for the assistant panel and close the session panel instead. The
+        // assistant's own container is only as wide as its sheet, so raising it costs nothing.
+        aiPanelContainer?.bringToFront()
         return container
     }
 
@@ -1554,6 +1593,8 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         private const val CONTEXT_MENU_SETTINGS_ID = 8
         private const val CONTEXT_MENU_ASSISTANT_ID = 9
         private const val CONTEXT_MENU_SESSIONS_ID = 12
+        private const val CONTEXT_MENU_SEARCH_ID = 13
+        private const val CONTEXT_MENU_COMMAND_HISTORY_ID = 14
 
         /**
          * Width of the strip the app keeps for itself, in dp.

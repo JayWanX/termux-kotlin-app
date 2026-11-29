@@ -27,5 +27,9 @@
     -->
     <color name="panel_surface">#FFFAFAFA</color>
     <color name="panel_title">#FF1F2933</color>
-    <color name="popup_stroke">#FFD3DADE</color>
+    <color name="panel_scrim">#4D000000</color>
+    <color name="panel_inline">#FFF2F4F6</color>
+    <color name="panel_ripple">#1F000000</color>
+    <color name="panel_primary_text">#FFFFFFFF</color>
+    <color name="panel_stroke">#FFD3DADE</color>
 </resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Background for the inline expansion areas of the session panel (a row's actions, the header overflow).
+
+  Flat by design. A shadow cannot work here: these areas sit inside a narrow side panel, over either the
+  panel surface or the terminal, so a drop shadow reads as a smudge across the seam. A hairline border
+  separates them at any depth, which is also what keeps them legible in both themes.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/panel_inline" />
+    <corners android:radius="10dp" />
+    <stroke android:width="1dp" android:color="@color/panel_stroke" />
+</shape>

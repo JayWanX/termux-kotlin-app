@@ -8,8 +8,6 @@ import android.graphics.Typeface
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.text.TextUtils
-import android.view.Menu
-import android.view.View
 import com.termux.R
 import com.termux.app.TermuxActivity
 import com.termux.app.TermuxService
@@ -47,6 +45,15 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
      */
     private var mSessionListPanel: SessionListPanelController? = null
 
+    /**
+     * Whether the panel's hint line has been dismissed.
+     *
+     * Stored in its own preferences file rather than in the app's settings: this is UI state, not something
+     * the user configures, and [com.termux.shared.termux.settings.preferences.TermuxPreferenceConstants] is
+     * the registry of the latter.
+     */
+    private var sessionPanelHintSeen = false
+
     /** Called by the activity when it creates the panel. */
     fun attachSessionListPanel(panel: SessionListPanelController) {
         mSessionListPanel = panel
@@ -59,6 +66,9 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
     fun onCreate() {
         // Set terminal fonts and colors
         checkForFontAndColors()
+
+        sessionPanelHintSeen = mActivity.getSharedPreferences(PANEL_PREFS, android.content.Context.MODE_PRIVATE)
+            .getBoolean(PREF_HINT_SEEN, false)
     }
 
     /**
@@ -542,23 +552,99 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
         switchToSession(index)
     }
 
-    override fun onSessionLongClicked(index: Int): Boolean {
-        val termuxSession = mActivity.termuxService?.getTermuxSession(index) ?: return false
-        renameSession(termuxSession.terminalSession)
-        return true
+    /**
+     * The zero-based position of a session, looked up by the id the row was built with.
+     *
+     * The panel reports ids rather than positions because it keeps an expansion open across refreshes, and
+     * a position captured at build time is wrong by the time the button is pressed if a session was created
+     * or finished in between.
+     */
+    private fun indexOfSessionId(id: String): Int {
+        val service = mActivity.termuxService ?: return -1
+        for (i in 0 until service.termuxSessionsSize) {
+            val terminal = service.getTermuxSession(i)?.terminalSession ?: continue
+            if ((terminal.mSessionName ?: terminal.getPid().toString()) == id) return i
+        }
+        return -1
     }
 
-    override fun onAction(action: SessionListAction, anchor: View) {
+    /** The [TerminalSession] a row id refers to, or null when the session is gone. */
+    private fun sessionForId(id: String): TerminalSession? {
+        val index = indexOfSessionId(id)
+        return if (index < 0) null else mActivity.termuxService?.getTermuxSession(index)?.terminalSession
+    }
+
+    /**
+     * A button in an expanded row.
+     *
+     * No confirmation here, unlike the bulk actions: the target is named on the row the user just opened,
+     * and a dead session can be recreated with one tap.
+     */
+    override fun onRowAction(action: SessionRowAction, sessionId: String) {
+        val session = sessionForId(sessionId) ?: return
         when (action) {
-            SessionListAction.OPEN -> Unit
-            SessionListAction.NEW -> {
-                // Stays open: creating a session is usually the first of several things to do. The
-                // service reports the new session through termuxSessionListNotifyUpdated().
-                addNewSession(false, null)
+            SessionRowAction.RENAME -> renameSession(session)
+            SessionRowAction.FINISH -> session.finishIfRunning()
+            // The row is already dead, so this only drops it from the list. The action table withholds the
+            // button for the last session; this is the same rule enforced against the live service, so a row
+            // that went stale between the tap and here cannot quit the app.
+            SessionRowAction.REMOVE -> if ((mActivity.termuxService?.termuxSessionsSize ?: 0) > 1) {
+                removeFinishedSession(session)
             }
-            SessionListAction.MORE -> showSessionMoreMenu(anchor)
-            SessionListAction.CLOSE -> mSessionListPanel?.hide()
         }
+        mSessionListPanel?.refresh()
+    }
+
+    /** A button in the header overflow. */
+    override fun onPanelAction(action: SessionPanelAction) {
+        when (action) {
+            SessionPanelAction.NEW_FROM_TEMPLATE -> showSessionTemplateDialog()
+            SessionPanelAction.FINISH_OTHERS -> confirmFinishSessions(all = false)
+            SessionPanelAction.FINISH_ALL -> confirmFinishSessions(all = true)
+        }
+    }
+
+    override fun onNewSessionRequested() {
+        // Stays open: creating a session is usually the first of several things to do. The service reports
+        // the new session through termuxSessionListNotifyUpdated().
+        addNewSession(false, null)
+    }
+
+    /**
+     * Asks before killing shells the user is not looking at.
+     *
+     * Both bulk actions are unrecoverable in the sense that matters here: a running build or an ssh session
+     * with unsent input is gone, and the panel makes it one tap from a thumb. The row-level "finish" skips
+     * this because its target is named on the row.
+     */
+    private fun confirmFinishSessions(all: Boolean) {
+        val service = mActivity.termuxService ?: return
+        if (service.termuxSessionsSize < 2) return
+
+        AlertDialog.Builder(mActivity)
+            .setTitle(R.string.title_finish_sessions)
+            .setMessage(if (all) R.string.msg_finish_all_sessions else R.string.msg_finish_other_sessions)
+            .setPositiveButton(android.R.string.ok) { _, _ -> finishSessions(service, all) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun finishSessions(service: TermuxService, all: Boolean) {
+        val current = mActivity.currentSession
+        service.termuxSessions
+            .filter { all || it.terminalSession !== current }
+            .forEach { it.terminalSession.finishIfRunning() }
+        mSessionListPanel?.refresh()
+    }
+
+    /** The hint line is shown until the panel has been used once. */
+    override fun isFirstOpen(): Boolean = sessionPanelHintSeen.not()
+
+    override fun markUsed() {
+        if (sessionPanelHintSeen) return
+        sessionPanelHintSeen = true
+        mActivity.getSharedPreferences(PANEL_PREFS, android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean(PREF_HINT_SEEN, true).apply()
     }
 
     /**
@@ -569,7 +655,7 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
      * where the matches are and scrolls the terminal to them, which covers the actual need of finding
      * something in a long log.
      */
-    private fun showScrollbackSearchDialog() {
+    fun showScrollbackSearchDialog() {
         if (!mActivity.hasTerminalControl) {
             mActivity.showToast(mActivity.getString(R.string.search_no_session), true)
             return
@@ -778,7 +864,7 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
      * Selecting an entry types it into the current session rather than running it, because a recorded
      * command may well be something the user wants to adjust first.
      */
-    private fun showCommandHistoryDialog() {
+    fun showCommandHistoryDialog() {
         val recorder = mActivity.commandHistoryRecorder
         if (recorder == null) {
             mActivity.showToast(mActivity.getString(R.string.history_unavailable), true)
@@ -817,59 +903,13 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
         else -> "${millis / 60_000}m"
     }
 
-    /**
-     * Show the "More" actions anchored to the panel's More button.
-     *
-     * There used to be a sixth entry, "New system session", which called exactly the same
-     * `addNewSession(false, null)` as the list's New button — two entries for one action, which invites
-     * the reader to assume they differ. It is gone; New lives on the bar, one tap away.
-     *
-     * Rendered by [FlatPopupMenu] rather than the platform `PopupMenu`: the latter is a window with
-     * elevation, and its shadow straddles the panel edge, which reads as a rendering defect. The ids are
-     * kept as constants rather than as an enum because the actions live on this class, and the popup only
-     * needs to know which one was picked.
-     */
-    private fun showSessionMoreMenu(anchor: View) {
-        val service = mActivity.termuxService ?: return
-        val currentSession = mActivity.currentSession
-
-        val items = listOf(
-            FlatPopupMenu.Item(MENU_SEARCH_SCROLLBACK, mActivity.getString(R.string.action_search)),
-            FlatPopupMenu.Item(MENU_COMMAND_HISTORY, mActivity.getString(R.string.action_command_history)),
-            FlatPopupMenu.Item(MENU_NEW_FROM_TEMPLATE, mActivity.getString(R.string.action_new_from_template)),
-            FlatPopupMenu.Item(MENU_FINISH_OTHER_SESSIONS, mActivity.getString(R.string.action_finish_other_sessions)),
-            FlatPopupMenu.Item(MENU_FINISH_ALL_SESSIONS, mActivity.getString(R.string.action_finish_all_sessions)),
-        )
-
-        FlatPopupMenu.show(anchor, items) { item ->
-            when (item.id) {
-                MENU_SEARCH_SCROLLBACK -> showScrollbackSearchDialog()
-                MENU_COMMAND_HISTORY -> showCommandHistoryDialog()
-                MENU_NEW_FROM_TEMPLATE -> showSessionTemplateDialog()
-                MENU_FINISH_OTHER_SESSIONS -> {
-                    if (service.termuxSessionsSize > 1) {
-                        service.termuxSessions
-                            .filter { it.terminalSession != currentSession }
-                            .forEach { it.terminalSession.finishIfRunning() }
-                    }
-                }
-                MENU_FINISH_ALL_SESSIONS -> {
-                    service.termuxSessions.forEach { it.terminalSession.finishIfRunning() }
-                }
-            }
-        }
-    }
-
     companion object {
         private const val MAX_SESSIONS = 8
         private const val LOG_TAG = "TermuxTerminalSessionActivityClient"
 
-        /** Menu item ids for the session list "More" popup menu. */
-        private const val MENU_FINISH_OTHER_SESSIONS = 2
-        private const val MENU_FINISH_ALL_SESSIONS = 3
-        private const val MENU_SEARCH_SCROLLBACK = 4
-        private const val MENU_NEW_FROM_TEMPLATE = 5
-        private const val MENU_COMMAND_HISTORY = 6
+        /** Where the panel's hint-line dismissal is stored, apart from the user's settings. */
+        private const val PANEL_PREFS = "session_panel_ui"
+        private const val PREF_HINT_SEEN = "hint_seen"
 
         /** How long to wait for a new shell before typing a template's initial command. */
         private const val TEMPLATE_START_DELAY_MS: Long = 350L

@@ -7,9 +7,20 @@
 - A left-edge swipe opens the session panel, on by default and matching the assistant's right-edge gesture
 - The terminal context menu gained a "Sessions" entry; the `DRAWER` and `SESSIONS` extra keys now toggle the panel
 - Gesture exclusions for both edges are computed together, since the platform's area budget is per screen rather than per edge
-- The session panel's "More" popup draws flat (no elevation shadow), which was being clipped by the panel edge
 - Removed the Help screen entirely (`HelpActivity`, its manifest entry and the context-menu entry) - the wiki is reachable from a browser
 - Removed `SessionListDialogView` and the session list dialog tests
+
+### Session panel redesign
+- Every session row now shows a `⋮` button: rename and finish were reachable only by a long-press nothing advertised, so in practice they did not exist
+- The "More" popup is gone. Its five entries spanned three scopes (one session, the set of sessions, the terminal); each now lives where it acts, and the popup's elevation shadow — which straddled the panel edge and read as a rendering defect — went with it
+- Row actions expand inline under the row, and the panel-wide actions (new from template, finish others, finish all) expand from the header, never both at once
+- "Finish other/all sessions" now asks first; they kill shells the user is not looking at
+- A dead session offers "Remove" instead of "Finish", which was an entry that could not do anything
+- Search and command history moved to the terminal's long-press menu, beside Copy and Reset, where their target is the terminal on screen
+- The bottom bar's three equal text buttons became one filled "New session"; the ambiguous "Close" is now the header's `✕`
+- A light scrim sits behind the panel and a tap on it closes the panel; the quick-input toolbar stays undimmed and usable
+- The panel shows a one-off hint line about the inline controls, retired the first time any of them is used
+- Rows are stacked in a scroll view instead of a `ListView`: the list is capped at eight, and an inline expansion inside a recycled list needs a position map that goes stale when a session appears
 
 ---
 

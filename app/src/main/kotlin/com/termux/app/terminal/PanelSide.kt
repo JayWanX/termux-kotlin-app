@@ -37,8 +37,13 @@ object SessionPanelMetrics {
      */
     const val FLOOR_FRACTION = 0.40f
 
-    /** The floor in dp, before [FLOOR_FRACTION] clamps it. */
-    const val FLOOR_DP = 240
+    /**
+     * The floor in dp, before [FLOOR_FRACTION] clamps it.
+     *
+     * 260 rather than the 240 a name-and-status list needs: a row now carries an inline action strip with
+     * two buttons, and below this width they wrap or truncate into unreadability.
+     */
+    const val FLOOR_DP = 260
 
     /** The ceiling in dp, so the panel stays a side sheet on tablets. */
     const val CEILING_DP = 420
