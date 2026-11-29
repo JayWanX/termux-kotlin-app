@@ -225,42 +225,7 @@ Surpass Termux in reliability and usability with comprehensive package managemen
 
 ---
 
-## 8. Agent Framework ✅ COMPLETED
-
-A fully offline agent system with **Kotlin-native daemon** (v2.0.5+) and Python fallback:
-
-| Feature | Status |
-|---------|--------|
-| **Kotlin-Native AgentDaemon** | ✅ Implemented (v2.0.5) |
-| **Auto-start with App** | ✅ Implemented (v2.0.5) |
-| **45+ Capabilities System** | ✅ Implemented (v2.0.5) |
-| **Swarm Intelligence (Kotlin)** | ✅ Implemented (v2.0.5) |
-| Agent Supervisor (Python agentd) | ✅ Implemented |
-| Plugin/Skill System | ✅ Implemented |
-| Memory & Sandboxing | ✅ Implemented |
-| CLI Interface (`agent` command) | ✅ Implemented |
-| Built-in Agents (build, debug, system, repo) | ✅ Implemented |
-| Built-in Skills (pkg, git, fs, qemu, iso, apk, docker) | ✅ Implemented |
-| Bootstrap Integration | ✅ Implemented |
-| Documentation (AI.md) | ✅ Complete |
-
-**v2.0.5 Kotlin-Native Components:**
-- `AgentDaemon.kt` - Core supervisor singleton
-- `SkillExecutor.kt` - Task dispatch to skills
-- `SwarmCoordinator.kt` - Stigmergy coordination
-- `PkgSkill.kt`, `FsSkill.kt`, `GitSkill.kt`, `DiagnosticSkill.kt` - Pure Kotlin skills
-- `PythonSkillBridge.kt` - Fallback for complex Python skills
-
-**Future Enhancements:**
-- Natural language task interpretation
-- Agent-to-agent communication
-- SQLite memory backend
-- Web UI for agent management
-- Local LLM integration (Ollama/llama.cpp)
-
----
-
-## 9. Integrated Plugins ✅ COMPLETED (v2.0.5)
+## 8. Integrated Plugins ✅ COMPLETED (v2.0.5)
 
 Built-in functionality that previously required separate plugin apps:
 
@@ -307,4 +272,4 @@ We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ## License
 
-This project is licensed under the GPLv3. See [LICENSE.md](LICENSE.md) for details.
+This project is licensed under the GPLv3. See [LICENSE](LICENSE) for details.

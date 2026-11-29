@@ -2,19 +2,19 @@
 
 <div align="center">
 
-[![CI](https://github.com/reapercanuk39/termux-kotlin-app/actions/workflows/ci.yml/badge.svg)](https://github.com/reapercanuk39/termux-kotlin-app/actions/workflows/ci.yml)
-[![Release](https://github.com/reapercanuk39/termux-kotlin-app/actions/workflows/release.yml/badge.svg)](https://github.com/reapercanuk39/termux-kotlin-app/actions/workflows/release.yml)
-[![GitHub Downloads](https://img.shields.io/github/downloads/reapercanuk39/termux-kotlin-app/total?style=for-the-badge&logo=github&label=Downloads&color=success)](https://github.com/reapercanuk39/termux-kotlin-app/releases)
-[![Latest Release](https://img.shields.io/github/v/release/reapercanuk39/termux-kotlin-app?style=for-the-badge&logo=android&label=Latest&color=blue)](https://github.com/reapercanuk39/termux-kotlin-app/releases/latest)
+[![CI](https://github.com/JayWanX/termux-kotlin-app/actions/workflows/ci.yml/badge.svg)](https://github.com/JayWanX/termux-kotlin-app/actions/workflows/ci.yml)
+[![Release](https://github.com/JayWanX/termux-kotlin-app/actions/workflows/release.yml/badge.svg)](https://github.com/JayWanX/termux-kotlin-app/actions/workflows/release.yml)
+[![GitHub Downloads](https://img.shields.io/github/downloads/JayWanX/termux-kotlin-app/total?style=for-the-badge&logo=github&label=Downloads&color=success)](https://github.com/JayWanX/termux-kotlin-app/releases)
+[![Latest Release](https://img.shields.io/github/v/release/JayWanX/termux-kotlin-app?style=for-the-badge&logo=android&label=Latest&color=blue)](https://github.com/JayWanX/termux-kotlin-app/releases/latest)
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Android](https://img.shields.io/badge/Android-7.0+-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://www.android.com/)
-[![License](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](LICENSE.md)
+[![License](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](LICENSE)
 [![Fork](https://img.shields.io/badge/Fork%20of-termux%2Ftermux--app-orange?style=for-the-badge&logo=github)](https://github.com/termux/termux-app)
 
 **The official Termux Android terminal emulator, fully converted to Kotlin!**
 
-<a href="https://github.com/reapercanuk39/termux-kotlin-app/releases/latest">
+<a href="https://github.com/JayWanX/termux-kotlin-app/releases/latest">
   <img src="https://img.shields.io/badge/⬇️_Download_APK-Latest_Release-brightgreen?style=for-the-badge&logo=android" alt="Download APK">
 </a>
 
@@ -59,19 +59,6 @@ Termux Kotlin App uses the `com.termux` package name for **100% compatibility wi
 This fork focuses on:
 - 100% Kotlin codebase (converted from Java)
 - Modern Android development practices
-- AI agent integration for development assistance
-
-### 🤖 Kotlin-Native Agent Daemon (v2.0.5+)
-
-The agent framework now runs in **pure Kotlin** with zero Python dependency:
-
-| Feature | Description |
-|---------|-------------|
-| **Auto-start** | Daemon starts automatically when app launches |
-| **45+ Capabilities** | Fine-grained permission system for agents |
-| **4 Pure Kotlin Skills** | pkg, fs, git, diagnostic |
-| **Swarm Intelligence** | Stigmergy-based multi-agent coordination |
-| **Python Fallback** | Complex skills gracefully degrade if Python missing |
 
 ### 🔌 Integrated Plugins (v2.0.5+)
 
@@ -175,7 +162,6 @@ New features only available in the Kotlin version:
 | 📱 **Integrated Device API** | Built-in Termux:API - no separate APK needed |
 | 🔒 **HTTPS Support** | Proper SSL/TLS certificate configuration for secure mirrors |
 | 🖥️ **Full Terminal Support** | TERMINFO configured for clear, tput, ncurses apps |
-| 🤖 **Agent Framework** | Offline Python-based agent system with skills & capabilities |
 
 ### 📱 Integrated Device API (No Separate APK!)
 
@@ -279,53 +265,11 @@ termuxctl pkg doctor
 termuxctl pkg doctor --auto-repair
 ```
 
-### 🤖 Agent Framework
-
-The Termux-Kotlin Agent Framework is a **fully offline**, Python-based agent system:
-
-```bash
-# Install Python (required)
-pkg install python
-pip install pyyaml
-
-# List available agents
-agent list
-
-# Run a task through an agent
-agent run debug_agent "apk.analyze" apk_path=/path/to/app.apk
-
-# Show agent info and capabilities
-agent info build_agent
-
-# List available skills
-agent skills
-```
-
-**Built-in Agents:**
-
-| Agent | Purpose |
-|-------|---------|
-| `build_agent` | Package building, CI scripts, build log analysis |
-| `debug_agent` | APK/ISO analysis, QEMU tests, binwalk |
-| `system_agent` | Storage check, bootstrap validation, environment repair |
-| `repo_agent` | Package repo sync, Packages.gz generation |
-
-**Built-in Skills:** `pkg`, `git`, `fs`, `qemu`, `iso`, `apk`, `docker`
-
-**Key Features:**
-- 🔒 **Offline-only** - No external API calls, runs entirely locally
-- 🛡️ **Capability system** - Fine-grained permissions (filesystem, network, exec)
-- 📦 **Plugin architecture** - Easy to add new skills
-- 💾 **Per-agent memory** - JSON-based persistent storage
-- 📁 **Sandboxing** - Isolated directories per agent
-
-See [AI.md](AI.md#-agent-framework-v100) for complete documentation.
-
 ## 📥 Installation
 
 ### Download APK
 
-Download the latest release APK from the [Releases](https://github.com/reapercanuk39/termux-kotlin-app/releases) page.
+Download the latest release APK from the [Releases](https://github.com/JayWanX/termux-kotlin-app/releases) page.
 
 Choose the appropriate variant for your device:
 - `arm64-v8a` - Modern 64-bit phones (most devices)
@@ -350,7 +294,7 @@ See [Building](#building) section below.
 
 ```bash
 # Clone the repository
-git clone https://github.com/reapercanuk39/termux-kotlin-app.git
+git clone https://github.com/JayWanX/termux-kotlin-app.git
 cd termux-kotlin-app
 
 # Build debug APK
@@ -391,7 +335,7 @@ Pre-built packages are available in the `repo/` directory.
 | Repository | Description |
 |------------|-------------|
 | [termux/termux-app](https://github.com/termux/termux-app) | 🏠 Original Termux app (Java) |
-| [reapercanuk39/termux-app](https://github.com/reapercanuk39/termux-app) | 🍴 My fork of official repo |
+| [JayWanX/termux-kotlin-app](https://github.com/JayWanX/termux-kotlin-app) | 🍴 This fork (of reapercanuk39/termux-kotlin-app) |
 | [termux/termux-packages](https://github.com/termux/termux-packages) | 📦 Package build scripts |
 | [termux/termux-api](https://github.com/termux/termux-api) | 🔌 Android API access plugin |
 
@@ -418,7 +362,7 @@ This is a Kotlin conversion of the official **Termux** project:
 
 - **Original Repository**: [github.com/termux/termux-app](https://github.com/termux/termux-app)
 - **Original Authors**: [Termux Developers](https://github.com/termux)
-- **License**: [GPLv3](LICENSE.md)
+- **License**: [GPLv3](LICENSE)
 
 All credit for the original implementation goes to the Termux team. This conversion aims to modernize the codebase while maintaining full compatibility.
 
@@ -445,7 +389,7 @@ GNU General Public License for more details.
 
 **Keywords**: `termux` `termux-app` `termux-kotlin` `android-terminal` `terminal-emulator` `linux-android` `kotlin-android` `android-app` `terminal` `shell` `bash` `linux` `android-terminal-emulator` `termux-android` `kotlin-conversion`
 
-Made with ❤️ by [reapercanuk39](https://github.com/reapercanuk39)
+Made with ❤️ by [JayWanX](https://github.com/JayWanX)
 
 ⭐ **Star this repo** if you find it useful!
 

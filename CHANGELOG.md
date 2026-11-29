@@ -1,3 +1,13 @@
+## [2026-11-21] v1.2.4
+
+### Changes
+- Removed the `agents/` Python agent framework (daemon, skills and capability system) - it is no longer part of the app and is no longer referenced in the docs
+- Added the assistant side panel with streaming responses, gesture handling and collapsible steps
+- Removed the offline command documentation browser (`assets/cmd`, `ui/compose/docs`) - the help screen opens the Termux wiki again
+- Fixed CI: the JaCoCo coverage check reported a false 0% coverage and failed the build
+
+---
+
 ## [2026-01-27] Build #228
 
 ### Changes

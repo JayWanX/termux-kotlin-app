@@ -64,39 +64,6 @@ termux-kotlin-app/
 │
 └── .github/workflows/            # CI/CD workflows
 
-### Agent Framework (v2.0.5+)
-
-```
-app/src/main/kotlin/com/termux/app/agents/
-├── cli/
-│   └── CliBridge.kt              # File-based IPC for shell access
-├── daemon/
-│   ├── AgentDaemon.kt            # Core supervisor singleton
-│   ├── AgentRegistry.kt          # Agent discovery and lifecycle
-│   └── AgentWorker.kt            # Periodic health checks
-├── di/
-│   └── AgentModule.kt            # Hilt DI module
-├── models/
-│   ├── Agent.kt                  # Agent data model
-│   ├── Capability.kt             # 45+ capability definitions
-│   └── TaskResult.kt             # Sealed result types
-├── runtime/
-│   ├── AgentMemory.kt            # Persistent key-value storage
-│   ├── AgentSandbox.kt           # Execution isolation
-│   ├── CommandRunner.kt          # Process execution
-│   └── SkillExecutor.kt          # Task dispatch to skills
-├── skills/
-│   ├── DiagnosticSkill.kt        # System diagnostics
-│   ├── FsSkill.kt                # Filesystem operations
-│   ├── GitSkill.kt               # Git operations
-│   ├── PkgSkill.kt               # Package management
-│   ├── PythonSkillBridge.kt      # Python skill fallback
-│   └── SkillProvider.kt          # Skill registry
-└── swarm/
-    ├── Signal.kt                 # 13 signal types for stigmergy
-    └── SwarmCoordinator.kt       # Multi-agent coordination
-```
-
 ### Integrated Plugins (v2.0.5+)
 
 ```
