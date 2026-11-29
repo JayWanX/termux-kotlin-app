@@ -329,9 +329,14 @@ class SessionListPanelTest {
         )
         val got = mutableListOf<Pair<SessionRowAction, String>>()
         panel.onRowAction = { a, id -> got.add(a to id) }
-        panel.submit(listOf(SessionRow("b", 1, "gone", "exit 1", null, null, false, false, true)))
+        panel.submit(listOf(
+            SessionRow("b", 1, "gone", "exit 1", null, null, false, false, true),
+            SessionRow("c", 2, "other", "idle", null, null, false, false, false),
+        ))
         panel.toggleRow("b")
 
+        // Two sessions means isOnlySession is false, so a dead row offers both rename and remove;
+        // remove is the second button.
         actionsOf(rowsOf(panel)[0]).getChildAt(1).let { (it as TextView).performClick() }
         assertEquals(1, got.size)
         assertEquals(SessionRowAction.REMOVE, got[0].first)
