@@ -912,7 +912,6 @@ termux-app-v0.118.3/
 | Type | Component | Purpose |
 |------|-----------|---------|
 | **Activity** | `TermuxActivity` | Main terminal UI (launcher) |
-| **Activity** | `HelpActivity` | Help documentation |
 | **Activity** | `SettingsActivity` | App settings |
 | **Activity** | `ReportActivity` | Error reporting |
 | **Activity** | `TermuxFileReceiverActivity` | Share-to-Termux handler |

@@ -86,7 +86,6 @@
     <string name="title_confirm_reset_terminal">Really reset this terminal?</string>
 
     <string name="action_toggle_keep_screen_on">Keep screen on</string>
-    <string name="action_open_help">Help</string>
     <string name="action_open_settings">Settings</string>
 
     <!-- Extra keys action buttons -->
@@ -251,8 +250,6 @@
     <!-- Optional assistant -->
     <string name="assistant_menu_entry">Assistant</string>
     <string name="session_list_menu_entry">Sessions</string>
-    <string name="session_list_edge_gesture_title">Left edge swipe opens sessions</string>
-    <string name="session_list_edge_gesture_summary">Claims the left screen edge, which the system Back gesture otherwise starts from. Off by default.</string>
     <string name="assistant_not_configured">Assistant is disabled or not configured. Enable it in Settings → Terminal → Assistant.</string>
     <string name="assistant_open_failed">Could not open the assistant. See logcat for details.</string>
     <string name="assistant_preferences_title">Assistant</string>

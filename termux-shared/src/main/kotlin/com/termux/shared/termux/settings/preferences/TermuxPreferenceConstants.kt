@@ -61,17 +61,6 @@ object TermuxPreferenceConstants {
         const val DEFAULT_VALUE_KEEP_SCREEN_ON: Boolean = false
 
         /**
-         * Defines the key for whether a swipe from the left screen edge opens the session list panel.
-         *
-         * Defaults to off. The left edge is where the system's Back gesture lives under gesture
-         * navigation, and an app that claims it without asking makes Back unreliable for everyone —
-         * including users who never open the session panel by swipe, since it is on the menu and the
-         * extra-keys bar regardless.
-         */
-        const val KEY_SESSION_LIST_EDGE_GESTURE: String = "session_list_edge_gesture"
-        const val DEFAULT_VALUE_SESSION_LIST_EDGE_GESTURE: Boolean = false
-
-        /**
          * Defines the key for font size of termux terminal view.
          */
         const val KEY_FONTSIZE: String = "fontsize"

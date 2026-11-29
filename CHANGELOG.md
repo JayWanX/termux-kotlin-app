@@ -4,9 +4,11 @@
 - Widened the assistant's right-edge trigger zone to 56dp and matched the system gesture exclusion to it, so a leftward swipe that used to be claimed as Back now opens the panel
 - The assistant panel no longer dismisses on a diagonal or mostly vertical drag, and ignores dismiss gestures for the first 250ms after it appears
 - The session list is now a left-edge side panel instead of a dialog: it no longer covers the terminal, and it stays open across a session switch
-- A left-edge swipe can open the session panel too, off by default (Settings → Termux → "Left edge swipe opens sessions") because that edge is where the system Back gesture starts
+- A left-edge swipe opens the session panel, on by default and matching the assistant's right-edge gesture
 - The terminal context menu gained a "Sessions" entry; the `DRAWER` and `SESSIONS` extra keys now toggle the panel
 - Gesture exclusions for both edges are computed together, since the platform's area budget is per screen rather than per edge
+- The session panel's "More" popup draws flat (no elevation shadow), which was being clipped by the panel edge
+- Removed the Help screen entirely (`HelpActivity`, its manifest entry and the context-menu entry) - the wiki is reachable from a browser
 - Removed `SessionListDialogView` and the session list dialog tests
 
 ---

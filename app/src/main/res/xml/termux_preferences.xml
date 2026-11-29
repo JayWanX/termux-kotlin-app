@@ -15,11 +15,6 @@
         app:summary="@string/termux_terminal_view_preferences_summary"
         app:fragment="com.termux.app.fragments.settings.termux.TerminalViewPreferencesFragment"/>
 
-    <SwitchPreferenceCompat
-        app:key="session_list_edge_gesture"
-        app:title="@string/session_list_edge_gesture_title"
-        app:summary="@string/session_list_edge_gesture_summary" />
-
     <Preference
         app:key="styling"
         app:title="@string/styling_preferences_title"

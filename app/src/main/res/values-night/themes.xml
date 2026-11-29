@@ -32,7 +32,7 @@
         <item name="extraKeysButtonActiveBackgroundColor">@color/grey_500</item>
     </style>
 
-    <!-- Settings, Help and other preference based screens. -->
+    <!-- Settings and other preference based screens. -->
     <style name="Theme.TermuxApp.DayNight.Settings" parent="Theme.TermuxApp.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/surface_dark</item>
     </style>

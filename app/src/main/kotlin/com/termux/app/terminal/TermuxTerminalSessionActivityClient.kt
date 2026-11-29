@@ -8,10 +8,8 @@ import android.graphics.Typeface
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.text.TextUtils
-import android.view.ContextThemeWrapper
 import android.view.Menu
 import android.view.View
-import android.widget.PopupMenu
 import com.termux.R
 import com.termux.app.TermuxActivity
 import com.termux.app.TermuxService
@@ -820,61 +818,45 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
     }
 
     /**
-     * Show the "More" popup menu anchored below the "More" button.
+     * Show the "More" actions anchored to the panel's More button.
      *
      * There used to be a sixth entry, "New system session", which called exactly the same
-     * `addNewSession(false, null)` as the list's New button — two menu entries for one action, which
-     * invites the reader to assume they differ. It is gone; New lives on the bar, one tap away.
+     * `addNewSession(false, null)` as the list's New button — two entries for one action, which invites
+     * the reader to assume they differ. It is gone; New lives on the bar, one tap away.
+     *
+     * Rendered by [FlatPopupMenu] rather than the platform `PopupMenu`: the latter is a window with
+     * elevation, and its shadow straddles the panel edge, which reads as a rendering defect. The ids are
+     * kept as constants rather than as an enum because the actions live on this class, and the popup only
+     * needs to know which one was picked.
      */
     private fun showSessionMoreMenu(anchor: View) {
         val service = mActivity.termuxService ?: return
         val currentSession = mActivity.currentSession
 
-        // Wrap the context in an AppCompat popup theme so the popup shares the
-        // app's DayNight styling instead of the platform default look.
-        val themedContext = ContextThemeWrapper(
-            mActivity, androidx.appcompat.R.style.ThemeOverlay_AppCompat_DayNight
+        val items = listOf(
+            FlatPopupMenu.Item(MENU_SEARCH_SCROLLBACK, mActivity.getString(R.string.action_search)),
+            FlatPopupMenu.Item(MENU_COMMAND_HISTORY, mActivity.getString(R.string.action_command_history)),
+            FlatPopupMenu.Item(MENU_NEW_FROM_TEMPLATE, mActivity.getString(R.string.action_new_from_template)),
+            FlatPopupMenu.Item(MENU_FINISH_OTHER_SESSIONS, mActivity.getString(R.string.action_finish_other_sessions)),
+            FlatPopupMenu.Item(MENU_FINISH_ALL_SESSIONS, mActivity.getString(R.string.action_finish_all_sessions)),
         )
 
-        PopupMenu(themedContext, anchor).apply {
-            menu.add(Menu.NONE, MENU_SEARCH_SCROLLBACK, Menu.NONE, R.string.action_search)
-            menu.add(Menu.NONE, MENU_COMMAND_HISTORY, Menu.NONE, R.string.action_command_history)
-            menu.add(Menu.NONE, MENU_NEW_FROM_TEMPLATE, Menu.NONE, R.string.action_new_from_template)
-            menu.add(Menu.NONE, MENU_FINISH_OTHER_SESSIONS, Menu.NONE, R.string.action_finish_other_sessions)
-            menu.add(Menu.NONE, MENU_FINISH_ALL_SESSIONS, Menu.NONE, R.string.action_finish_all_sessions)
-
-            setOnMenuItemClickListener { item ->
-                when (item.itemId) {
-                    MENU_SEARCH_SCROLLBACK -> {
-                        showScrollbackSearchDialog()
-                        true
+        FlatPopupMenu.show(anchor, items) { item ->
+            when (item.id) {
+                MENU_SEARCH_SCROLLBACK -> showScrollbackSearchDialog()
+                MENU_COMMAND_HISTORY -> showCommandHistoryDialog()
+                MENU_NEW_FROM_TEMPLATE -> showSessionTemplateDialog()
+                MENU_FINISH_OTHER_SESSIONS -> {
+                    if (service.termuxSessionsSize > 1) {
+                        service.termuxSessions
+                            .filter { it.terminalSession != currentSession }
+                            .forEach { it.terminalSession.finishIfRunning() }
                     }
-                    MENU_COMMAND_HISTORY -> {
-                        showCommandHistoryDialog()
-                        true
-                    }
-                    MENU_NEW_FROM_TEMPLATE -> {
-                        showSessionTemplateDialog()
-                        true
-                    }
-                    MENU_FINISH_OTHER_SESSIONS -> {
-                        if (service.termuxSessionsSize > 1) {
-                            val toFinish = service.termuxSessions
-                                .filter { it.terminalSession != currentSession }
-                                .map { it.terminalSession }
-                            toFinish.forEach { it.finishIfRunning() }
-                        }
-                        true
-                    }
-                    MENU_FINISH_ALL_SESSIONS -> {
-                        val toFinish = service.termuxSessions.map { it.terminalSession }
-                        toFinish.forEach { it.finishIfRunning() }
-                        true
-                    }
-                    else -> false
+                }
+                MENU_FINISH_ALL_SESSIONS -> {
+                    service.termuxSessions.forEach { it.terminalSession.finishIfRunning() }
                 }
             }
-            show()
         }
     }
 

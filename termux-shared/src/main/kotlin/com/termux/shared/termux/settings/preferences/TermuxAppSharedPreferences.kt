@@ -73,14 +73,6 @@ class TermuxAppSharedPreferences private constructor(context: Context) : AppShar
         return SharedPreferenceUtils.getBoolean(mSharedPreferences, TERMUX_APP.KEY_KEEP_SCREEN_ON, TERMUX_APP.DEFAULT_VALUE_KEEP_SCREEN_ON)
     }
 
-    fun isSessionListEdgeGestureEnabled(): Boolean {
-        return SharedPreferenceUtils.getBoolean(mSharedPreferences, TERMUX_APP.KEY_SESSION_LIST_EDGE_GESTURE, TERMUX_APP.DEFAULT_VALUE_SESSION_LIST_EDGE_GESTURE)
-    }
-
-    fun setSessionListEdgeGestureEnabled(value: Boolean) {
-        SharedPreferenceUtils.setBoolean(mSharedPreferences, TERMUX_APP.KEY_SESSION_LIST_EDGE_GESTURE, value, false)
-    }
-
     fun setKeepScreenOn(value: Boolean) {
         SharedPreferenceUtils.setBoolean(mSharedPreferences, TERMUX_APP.KEY_KEEP_SCREEN_ON, value, false)
     }

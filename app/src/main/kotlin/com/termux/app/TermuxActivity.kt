@@ -28,7 +28,6 @@ import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
 import androidx.viewpager.widget.ViewPager
 import com.termux.R
-import com.termux.app.activities.HelpActivity
 import com.termux.app.activities.SettingsActivity
 import com.termux.app.api.file.FileReceiverActivity
 import com.termux.app.terminal.TermuxActivityRootView
@@ -637,7 +636,6 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         menu.add(Menu.NONE, CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON, Menu.NONE, R.string.action_toggle_keep_screen_on)
             .isCheckable = true
         menu.findItem(CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON)?.isChecked = mPreferences?.shouldKeepScreenOn() == true
-        menu.add(Menu.NONE, CONTEXT_MENU_HELP_ID, Menu.NONE, R.string.action_open_help)
         // The assistant entry only exists when the user has enabled and configured it. This must not
         // consult aiPanelController: that is null until the panel is first opened, so gating on it
         // would leave the entry permanently unreachable.
@@ -686,10 +684,6 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
             }
             CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON -> {
                 toggleKeepScreenOn()
-                true
-            }
-            CONTEXT_MENU_HELP_ID -> {
-                ActivityUtils.startActivity(this, Intent(this, HelpActivity::class.java))
                 true
             }
             CONTEXT_MENU_SETTINGS_ID -> {
@@ -1293,8 +1287,8 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
      * checked: a drag that starts 10dp from the left opens the session list even on a screen where the
      * assistant's 56dp zone also reaches that far.
      *
-     * The session panel is only built here, and only when its gesture is enabled, so a user who opens the
-     * list from the menu or never uses the left edge pays nothing for the panel.
+     * Both panels are measured against their own thresholds, so a drag is only ever scored against the
+     * edge it started on.
      */
     private fun beginEdgeGesture(
         startX: Float,
@@ -1313,10 +1307,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         ) && aiPanelController?.isVisible() != true &&
             com.termux.app.ai.AiConfig.get(this).isUsable()
 
-        // Gated on a setting, unlike the assistant: the left edge is the system's primary Back edge, so
-        // claiming it without asking would make Back unreliable for everyone who never wanted a session
-        // panel there.
-        val sessionPanel = if (sessionListEdgeGestureEnabled()) sessionListPanel() else null
+        val sessionPanel = sessionListPanel()
         val sessionWanted = sessionPanel != null &&
             sessionPanel.wantsEdgeGesture(startX, rootWidth) &&
             !sessionPanel.isVisible() &&
@@ -1341,22 +1332,18 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
      * Claims or releases both screen edges, depending on which panels are in use.
      *
      * The exclusion is what lets a swipe be seen at all under gesture navigation, but claiming an edge
-     * means the system Back gesture no longer starts there. That cost is only worth paying for a panel
-     * the user has actually turned on: the right edge for an enabled assistant, the left edge for the
-     * session panel gesture, which is off by default precisely because Back lives there.
+     * means the system Back gesture no longer starts there. The left edge is always claimed for the
+     * session panel; the right only once the assistant is configured, since an assistant the user never
+     * enabled should not quietly make Back unreliable.
      *
-     * Called on every resume as well, so a change in Settings takes effect without a restart.
+     * Called on every resume as well, so enabling the assistant in Settings takes effect without a
+     * restart.
      */
     private fun syncGestureExclusion() {
         val root = mTermuxActivityRootView ?: return
         val usable = com.termux.app.ai.AiConfig.get(this).isUsable()
         root.gestureExclusionWidth = if (usable) dp(ASSISTANT_EDGE_GESTURE_WIDTH_DP) else 0
-        root.gestureExclusionWidthLeft =
-            if (mPreferences?.isSessionListEdgeGestureEnabled() == true) {
-                dp(SESSION_LIST_EDGE_GESTURE_WIDTH_DP)
-            } else {
-                0
-            }
+        root.gestureExclusionWidthLeft = dp(SESSION_LIST_EDGE_GESTURE_WIDTH_DP)
     }
 
     /**
@@ -1468,15 +1455,6 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         return container
     }
 
-    /**
-     * Whether the left-edge swipe opens the session panel.
-     *
-     * Off by default. The panel itself is always reachable from the menu and the extra-keys bar; this
-     * setting only decides whether the app claims the system's Back edge to open it by a swipe.
-     */
-    private fun sessionListEdgeGestureEnabled(): Boolean =
-        mPreferences?.isSessionListEdgeGestureEnabled() == true
-
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
@@ -1573,7 +1551,6 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         private const val CONTEXT_MENU_RESET_TERMINAL_ID = 3
         private const val CONTEXT_MENU_KILL_PROCESS_ID = 4
         private const val CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON = 6
-        private const val CONTEXT_MENU_HELP_ID = 7
         private const val CONTEXT_MENU_SETTINGS_ID = 8
         private const val CONTEXT_MENU_ASSISTANT_ID = 9
         private const val CONTEXT_MENU_SESSIONS_ID = 12
@@ -1633,9 +1610,10 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         /**
          * Width of the left-edge strip the session list panel claims, in dp.
          *
-         * Matches the assistant's zone so both edges feel the same to hit. Declared as a system gesture
-         * exclusion only when the user enables the gesture in Settings: the left edge is the system's
-         * primary Back edge, and claiming it silently would be worse than the misfire it prevents.
+         * Matches the assistant's zone so both edges feel the same to hit. Claiming it costs the system's
+         * Back gesture on that strip, which is the trade the panel makes deliberately: the gesture is
+         * what the user is reaching for there, and Back is still available from the system bar and the
+         * panel closes on Back first.
          */
         private const val SESSION_LIST_EDGE_GESTURE_WIDTH_DP = 56
 
