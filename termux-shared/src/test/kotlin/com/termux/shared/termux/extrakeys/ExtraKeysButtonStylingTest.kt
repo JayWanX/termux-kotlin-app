@@ -128,16 +128,16 @@ class ExtraKeysButtonStylingTest {
     }
 
     // ---- geometry
+    @Test
+    fun `the fill has no inset so keys sit edge to edge`() {
+        // The user asked for no gap between neighbouring keys, so the pressed fill runs full cell width.
+        assertEquals(0f, ExtraKeysButtonStyling.CELL_INSET_HORIZONTAL_DP)
+        assertEquals(0f, ExtraKeysButtonStyling.CELL_INSET_VERTICAL_DP)
+    }
 
     @Test
-    fun `the fill is inset on both axes and more so horizontally`() {
-        // Neighbouring cells share an edge, so the horizontal gap is what stops two keys merging into one
-        // bar while the finger slides across them.
-        assertTrue(ExtraKeysButtonStyling.CELL_INSET_HORIZONTAL_DP > 0f)
-        assertTrue(ExtraKeysButtonStyling.CELL_INSET_VERTICAL_DP > 0f)
-        assertTrue(
-            ExtraKeysButtonStyling.CELL_INSET_HORIZONTAL_DP >= ExtraKeysButtonStyling.CELL_INSET_VERTICAL_DP,
-        )
+    fun `the button has a minimum height`() {
+        assertTrue(ExtraKeysButtonStyling.BUTTON_MIN_HEIGHT_DP in 32f..56f)
     }
 
     @Test

@@ -3,11 +3,9 @@ package com.termux.shared.termux.extrakeys
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Build
@@ -307,39 +305,27 @@ class ExtraKeysView @JvmOverloads constructor(
      */
     fun createButtonBackground(): Drawable {
         val density = context.resources.displayMetrics.density
-        val insetX = (ExtraKeysButtonStyling.CELL_INSET_HORIZONTAL_DP * density).toInt()
-        val insetY = (ExtraKeysButtonStyling.CELL_INSET_VERTICAL_DP * density).toInt()
+        val cornerRadius = ExtraKeysButtonStyling.CORNER_RADIUS_DP * density
 
-        val fill = InsetDrawable(
-            GradientDrawable().apply {
-                cornerRadius = ExtraKeysButtonStyling.CORNER_RADIUS_DP * density
-                setColor(
-                    ExtraKeysButtonStyling.alphaOf(
-                        buttonActiveBackgroundColor,
-                        ExtraKeysButtonStyling.PRESSED_FILL_ALPHA,
-                    ),
-                )
-            },
-            insetX, insetY, insetX, insetY,
-        )
+        val fill = GradientDrawable().apply {
+            cornerRadius = cornerRadius
+            setColor(
+                ExtraKeysButtonStyling.alphaOf(
+                    buttonActiveBackgroundColor,
+                    ExtraKeysButtonStyling.PRESSED_FILL_ALPHA,
+                ),
+            )
+        }
+
         val states = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), fill)
             addState(intArrayOf(android.R.attr.state_selected), fill)
             addState(intArrayOf(), ColorDrawable(buttonBackgroundColor))
         }
-        // The mask is what keeps the ripple inside the rounded, inset shape. Left null it spreads over the
-        // cell's corners and re-creates the full-cell block the fill was inset to avoid.
-        val mask = InsetDrawable(
-            GradientDrawable().apply {
-                cornerRadius = ExtraKeysButtonStyling.CORNER_RADIUS_DP * density
-                setColor(Color.WHITE)
-            },
-            insetX, insetY, insetX, insetY,
-        )
-        // The ripple is a light overlay rather than a second copy of the pressed colour: the fill already
-        // shows that colour, and a darker one under it would read as the key sinking rather than lighting.
-        return RippleDrawable(ColorStateList.valueOf(ExtraKeysButtonStyling.RIPPLE_COLOR), states, mask)
+
+        return RippleDrawable(ColorStateList.valueOf(ExtraKeysButtonStyling.RIPPLE_COLOR), states, null)
     }
+
 
     /**
      * Gives a button the row's pressed background.
@@ -379,6 +365,8 @@ class ExtraKeysView @JvmOverloads constructor(
         if (extraKeysInfo == null)
             return
 
+        val density = context.resources.displayMetrics.density
+
         for (state in mSpecialButtons.values)
             state.buttons = ArrayList()
 
@@ -404,6 +392,7 @@ class ExtraKeysView @JvmOverloads constructor(
                 styleButtonBackground(button)
                 button.isAllCaps = mButtonTextAllCaps
                 button.setPadding(0, 0, 0, 0)
+                button.minimumHeight = (ExtraKeysButtonStyling.BUTTON_MIN_HEIGHT_DP * density).toInt()
 
                 button.setOnClickListener { view ->
                     performExtraKeyButtonHapticFeedback(view, buttonInfo, button)
@@ -581,8 +570,9 @@ class ExtraKeysView @JvmOverloads constructor(
         // The pressed fill's own colour is translucent, and a floating window has nothing to composite it
         // against — over a light terminal theme it would wash out. Mixing it down to the equivalent opaque
         // colour gives the popup the same appearance it has in the row, and keeps the label legible.
+        val popupDensity = context.resources.displayMetrics.density
         button.background = GradientDrawable().apply {
-            cornerRadius = ExtraKeysButtonStyling.CORNER_RADIUS_DP * context.resources.displayMetrics.density
+            cornerRadius = ExtraKeysButtonStyling.CORNER_RADIUS_DP * popupDensity
             setColor(
                 ExtraKeysButtonStyling.overBlack(
                     buttonActiveBackgroundColor,

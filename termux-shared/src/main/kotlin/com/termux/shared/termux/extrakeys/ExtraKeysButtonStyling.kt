@@ -13,6 +13,9 @@ object ExtraKeysButtonStyling {
     /** Corner radius of the pressed fill, in dp. */
     const val CORNER_RADIUS_DP = 8f
 
+    /** Minimum height of a button in the row, in dp. A touch target shorter than this is cramped. */
+    const val BUTTON_MIN_HEIGHT_DP = 40f
+
     /**
      * Gap left between the pressed fill and the cell edge, in dp.
      *
@@ -20,10 +23,10 @@ object ExtraKeysButtonStyling {
      * continuous bar while the finger slides across them, which reads as a selection rather than as a
      * press.
      */
-    const val CELL_INSET_HORIZONTAL_DP = 3f
+    const val CELL_INSET_HORIZONTAL_DP = 0f
 
     /** Vertical inset, smaller than the horizontal so the fill still reads as a key cap. */
-    const val CELL_INSET_VERTICAL_DP = 2f
+    const val CELL_INSET_VERTICAL_DP = 0f
 
     /**
      * Opacity of the pressed fill, as a percentage.
