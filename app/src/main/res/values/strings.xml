@@ -250,6 +250,9 @@
 
     <!-- Optional assistant -->
     <string name="assistant_menu_entry">Assistant</string>
+    <string name="session_list_menu_entry">Sessions</string>
+    <string name="session_list_edge_gesture_title">Left edge swipe opens sessions</string>
+    <string name="session_list_edge_gesture_summary">Claims the left screen edge, which the system Back gesture otherwise starts from. Off by default.</string>
     <string name="assistant_not_configured">Assistant is disabled or not configured. Enable it in Settings → Terminal → Assistant.</string>
     <string name="assistant_open_failed">Could not open the assistant. See logcat for details.</string>
     <string name="assistant_preferences_title">Assistant</string>

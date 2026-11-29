@@ -57,6 +57,9 @@ import com.termux.terminal.TerminalSession
 import com.termux.view.TerminalView
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import com.termux.app.terminal.PanelSide
+import com.termux.app.terminal.SessionListPanelController
+import com.termux.app.terminal.SessionPanelMetrics
 import com.termux.app.terminal.TerminalControlImpl
 import com.termux.app.terminal.CommandCompletionNotifier
 import com.termux.app.ai.AiPanelController
@@ -109,13 +112,32 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     /** Container the assistant panel is mounted into, created lazily. */
     private var aiPanelContainer: FrameLayout? = null
 
+    /** Container the session list panel slides in, created lazily. */
+    private var sessionPanelContainer: FrameLayout? = null
+
     /** True when the side panel is narrow enough that labels should be abbreviated. */
     private var aiPanelIsCompact: Boolean = false
+
+    /**
+     * The session list panel.
+     *
+     * Created on first use like the assistant's. Unlike the assistant it is not optional: it *is* the
+     * session list, which used to be a dialog.
+     */
+    private var sessionListPanelController: SessionListPanelController? = null
+
+    /**
+     * Which edge the drag currently being tracked began on, or null when nothing is being tracked.
+     *
+     * One slot, not two: a finger starts on one edge, and the two panels are opened by the same shape of
+     * gesture from opposite sides. Keeping the side in a field rather than in two booleans is what stops
+     * a left-edge drag from ever being scored against the assistant's thresholds.
+     */
+    private var edgeGestureSide: PanelSide? = null
 
     /** Where the current edge swipe began, and whether one is in progress. */
     private var assistantGestureStartX: Float = 0f
     private var assistantGestureStartY: Float = 0f
-    private var assistantGestureTracking: Boolean = false
 
     /** True once the current edge gesture has moved enough to be a drag rather than a tap. */
     private var assistantGestureMoved: Boolean = false
@@ -566,6 +588,12 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
             controller.hide()
             return
         }
+        // Back closes the session panel next, so neither panel can trap the user or exit the app by
+        // muscle memory.
+        if (sessionListPanelController?.isVisible() == true) {
+            sessionListPanelController?.hide()
+            return
+        }
         finishActivityIfNotFinishing()
     }
 
@@ -620,6 +648,9 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         if (com.termux.app.ai.AiConfig.get(this).isUsable()) {
             menu.add(Menu.NONE, CONTEXT_MENU_ASSISTANT_ID, Menu.NONE, R.string.assistant_menu_entry)
         }
+        // The session list lives in the panel now, so the menu needs an entry: the extra-keys bar is the
+        // other way in, and that can be hidden in settings.
+        menu.add(Menu.NONE, CONTEXT_MENU_SESSIONS_ID, Menu.NONE, R.string.session_list_menu_entry)
         menu.add(Menu.NONE, CONTEXT_MENU_SETTINGS_ID, Menu.NONE, R.string.action_open_settings)
     }
 
@@ -667,6 +698,10 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
             }
             CONTEXT_MENU_ASSISTANT_ID -> {
                 toggleAssistantPanel()
+                true
+            }
+            CONTEXT_MENU_SESSIONS_ID -> {
+                toggleSessionListPanel()
                 true
             }
             else -> super.onContextItemSelected(item)
@@ -802,8 +837,8 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         get() = terminalToolbarViewPager?.currentItem == 1
 
     fun termuxSessionListNotifyUpdated() {
-        // The left session drawer has been removed; the session list dialog
-        // rebuilds its entries every time it is shown, so no refresh is needed.
+        // The left session drawer is gone, and the panel that replaced it rebuilds its rows on every
+        // show and on every session change, so there is nothing to push from here.
     }
 
     val isVisible: Boolean
@@ -896,7 +931,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         if (terminalControlImpl == null) createTerminalControl()
         terminalControlImpl?.start()
         startStatusStrip()
-        installAssistantEdgeGesture()
+        installEdgeGestures()
 
         // Bind the optional assistant to the same terminal. This is the only coupling between the
         // terminal and the assistant; deleting the ai package turns it into a no-op.
@@ -1119,7 +1154,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     )
 
     /**
-     * Offers the right-edge swipe to the assistant, if it is available.
+     * Offers both screen edges to their panels: left to the session list, right to the assistant.
      *
      * The observer is installed on the root view rather than the relative layout. A touch listener on a
      * parent is only consulted when no child consumes the event, and the terminal consumes every touch,
@@ -1130,16 +1165,17 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
      * the gesture. Swallowing events would have to start at ACTION_DOWN, before the direction is known,
      * and would take the edge strip away from the terminal for scrolling and text selection.
      *
-     * The decision is made per event rather than once at startup, so enabling the assistant in Settings
-     * takes effect on the next swipe; while it is disabled every event is inspected and ignored.
+     * One observer serves both edges, because there is one event stream and two panels. Which edge a drag
+     * belongs to is decided at ACTION_DOWN and remembered for the rest of the gesture, so a left-edge
+     * drag is never scored against the assistant's thresholds or vice versa.
+     *
+     * The decision is made per event rather than once at startup, so enabling or disabling either panel
+     * in Settings takes effect on the next swipe; while a panel is unavailable its edge is inspected and
+     * ignored.
      */
-    private fun installAssistantEdgeGesture() {
+    private fun installEdgeGestures() {
         val root = mTermuxActivityRootView ?: return
 
-        val innerEdgeWidth = dp(ASSISTANT_EDGE_GESTURE_INNER_DP).toFloat()
-        val threshold = dp(ASSISTANT_EDGE_GESTURE_THRESHOLD_DP).toFloat()
-        val drift = dp(ASSISTANT_EDGE_GESTURE_MAX_DRIFT_DP).toFloat()
-        val minHorizontalRatio = ASSISTANT_EDGE_GESTURE_MIN_HORIZONTAL_RATIO
         val tapSlop = dp(ASSISTANT_EDGE_DOUBLE_TAP_SLOP_DP).toFloat()
 
         root.touchObserver = object : TermuxActivityRootView.TouchObserver {
@@ -1147,86 +1183,27 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
                 if (rootWidth <= 0) return
 
                 // This runs for every touch event in the app, including every MOVE of every scroll, so
-                // the expensive question ("is the assistant configured?") is asked once at the start of
-                // a gesture rather than on each event.
+                // the expensive questions ("is the assistant configured?", "is the service up?") are
+                // asked once at the start of a gesture rather than on each event.
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                    val inStrip = com.termux.app.ai.EdgeSwipe.startsInEdgeZone(
-                        startX = event.x,
-                        rootWidthPx = rootWidth,
-                        innerWidthPx = innerEdgeWidth,
-                    )
-                    assistantGestureTracking =
-                        inStrip &&
-                            aiPanelController?.isVisible() != true &&
-                            com.termux.app.ai.AiConfig.get(this@TermuxActivity).isUsable()
-                    assistantGestureStartX = event.x
-                    assistantGestureStartY = event.y
-                    assistantGestureMoved = false
+                    beginEdgeGesture(event.x, event.y, rootWidth)
                     return
                 }
 
-                if (!assistantGestureTracking) return
+                val side = edgeGestureSide
+                if (side == null) return
 
                 when (event.actionMasked) {
-                    MotionEvent.ACTION_MOVE -> {
-                        val dx = event.x - assistantGestureStartX
-                        val dy = event.y - assistantGestureStartY
-                        // Any real movement disqualifies this gesture from being a tap, so a swipe that
-                        // ends inside the strip cannot also register as a double tap.
-                        if (kotlin.math.abs(dx) > tapSlop || kotlin.math.abs(dy) > tapSlop) {
-                            assistantGestureMoved = true
-                        }
-                        if (com.termux.app.ai.EdgeSwipe.shouldOpen(
-                                dx,
-                                threshold,
-                                dy,
-                                drift,
-                                minHorizontalRatio,
-                            )
-                        ) {
-                            // Opening on the crossing rather than on release makes the panel appear
-                            // while the finger is still moving, which is what makes it feel deliberate.
-                            assistantGestureTracking = false
-                            assistantEdgeTap = null
-                            toggleAssistantPanel()
-                        }
-                    }
+                    MotionEvent.ACTION_MOVE -> handleEdgeDrag(side, event.x, event.y, tapSlop)
 
                     MotionEvent.ACTION_UP -> {
-                        assistantGestureTracking = false
-                        // A tap that never moved may be the second half of a double tap.
-                        if (!assistantGestureMoved) {
-                            val now = android.os.SystemClock.elapsedRealtime()
-                            val tap = com.termux.app.ai.EdgeSwipe.Tap(event.x, event.y, now)
-                            val previous = assistantEdgeTap
-                            if (com.termux.app.ai.EdgeSwipe.isEdgeDoubleTap(
-                                    previous,
-                                    tap,
-                                    // The double tap stays confined to the narrow edge strip. A double
-                                    // tap is already a terminal gesture (word selection), so widening
-                                    // its zone would make ordinary text selection open the panel — the
-                                    // swipe zone is wide precisely because it has no such conflict.
-                                    edgeLeftX = (rootWidth - dp(ASSISTANT_EDGE_DOUBLE_TAP_WIDTH_DP)).toFloat(),
-                                    slopPx = tapSlop,
-                                    timeoutMs = ASSISTANT_EDGE_DOUBLE_TAP_TIMEOUT_MS,
-                                )
-                            ) {
-                                assistantEdgeTap = null
-                                toggleAssistantPanel()
-                            } else {
-                                assistantEdgeTap = tap
-                                // Expire the pending tap so a later unrelated tap is not paired with it.
-                                root.postDelayed(
-                                    { assistantEdgeTap = null },
-                                    ASSISTANT_EDGE_DOUBLE_TAP_TIMEOUT_MS,
-                                )
-                            }
-                        }
+                        handleEdgeRelease(event, root, rootWidth, side, tapSlop)
+                        edgeGestureSide = null
                     }
 
                     MotionEvent.ACTION_CANCEL -> {
-                        assistantGestureTracking = false
                         assistantGestureMoved = false
+                        edgeGestureSide = null
                     }
                 }
             }
@@ -1236,20 +1213,269 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     }
 
     /**
-     * Claims or releases the right screen edge, depending on whether the assistant is available.
+     * Scores a tracked drag against the panel that owns the edge it started on.
      *
-     * The exclusion is what lets a swipe be seen at all under gesture navigation, but claiming it means
-     * the system Back gesture no longer starts there. That cost is only worth paying for a user who has
-     * actually enabled the assistant; for everyone else the edge must stay with the system.
+     * Split out of the observer because the two panels measure the same shape of movement with their own
+     * thresholds, and the nesting otherwise runs deeper than a reviewer can hold.
+     */
+    private fun handleEdgeDrag(side: PanelSide, x: Float, y: Float, tapSlop: Float) {
+        val dx = x - assistantGestureStartX
+        val dy = y - assistantGestureStartY
+        // Any real movement disqualifies this gesture from being a tap, so a swipe that ends inside the
+        // strip cannot also register as a double tap.
+        if (kotlin.math.abs(dx) > tapSlop || kotlin.math.abs(dy) > tapSlop) {
+            assistantGestureMoved = true
+        }
+
+        val open = if (side == PanelSide.LEFT) {
+            sessionListPanel()?.shouldOpen(dx, dy) == true
+        } else {
+            com.termux.app.ai.EdgeSwipe.shouldOpen(
+                dx,
+                dp(ASSISTANT_EDGE_GESTURE_THRESHOLD_DP).toFloat(),
+                dy,
+                dp(ASSISTANT_EDGE_GESTURE_MAX_DRIFT_DP).toFloat(),
+                ASSISTANT_EDGE_GESTURE_MIN_HORIZONTAL_RATIO,
+            )
+        }
+
+        if (!open) return
+        // Opening on the crossing rather than on release makes the panel appear while the finger is
+        // still moving, which is what makes it feel deliberate.
+        edgeGestureSide = null
+        assistantEdgeTap = null
+        if (side == PanelSide.LEFT) toggleSessionListPanel() else toggleAssistantPanel()
+    }
+
+    /**
+     * Handles the end of a tracked edge drag.
      *
-     * Called on every resume as well, so enabling or disabling the assistant in Settings takes effect
-     * without a restart.
+     * A tap that never moved may be the second half of a double tap. The shortcut stays the assistant's
+     * only: a double tap on the left edge is the terminal's word-selection gesture, and the user needs it
+     * there exactly as much as anywhere else in the body.
+     */
+    private fun handleEdgeRelease(
+        event: MotionEvent,
+        root: TermuxActivityRootView,
+        rootWidth: Int,
+        side: PanelSide,
+        tapSlop: Float,
+    ) {
+        if (assistantGestureMoved || side != PanelSide.RIGHT) return
+
+        val now = android.os.SystemClock.elapsedRealtime()
+        val tap = com.termux.app.ai.EdgeSwipe.Tap(event.x, event.y, now)
+        if (com.termux.app.ai.EdgeSwipe.isEdgeDoubleTap(
+                assistantEdgeTap,
+                tap,
+                // The double tap stays confined to the narrow edge strip. A double tap is already a
+                // terminal gesture (word selection), so widening its zone would make ordinary text
+                // selection open the panel — the swipe zone is wide precisely because it has no such
+                // conflict.
+                edgeLeftX = (rootWidth - dp(ASSISTANT_EDGE_DOUBLE_TAP_WIDTH_DP)).toFloat(),
+                slopPx = tapSlop,
+                timeoutMs = ASSISTANT_EDGE_DOUBLE_TAP_TIMEOUT_MS,
+            )
+        ) {
+            assistantEdgeTap = null
+            toggleAssistantPanel()
+        } else {
+            assistantEdgeTap = tap
+            // Expire the pending tap so a later unrelated tap is not paired with it.
+            root.postDelayed({ assistantEdgeTap = null }, ASSISTANT_EDGE_DOUBLE_TAP_TIMEOUT_MS)
+        }
+    }
+
+    /**
+     * Decides which edge, if any, a new drag belongs to.
+     *
+     * The two zones can overlap on a narrow window, so the nearer edge wins rather than the first one
+     * checked: a drag that starts 10dp from the left opens the session list even on a screen where the
+     * assistant's 56dp zone also reaches that far.
+     *
+     * The session panel is only built here, and only when its gesture is enabled, so a user who opens the
+     * list from the menu or never uses the left edge pays nothing for the panel.
+     */
+    private fun beginEdgeGesture(
+        startX: Float,
+        startY: Float,
+        rootWidth: Int,
+    ) {
+        assistantGestureStartX = startX
+        assistantGestureStartY = startY
+        assistantGestureMoved = false
+        edgeGestureSide = null
+
+        val assistantWanted = com.termux.app.ai.EdgeSwipe.startsInEdgeZone(
+            startX = startX,
+            rootWidthPx = rootWidth,
+            innerWidthPx = dp(ASSISTANT_EDGE_GESTURE_INNER_DP).toFloat(),
+        ) && aiPanelController?.isVisible() != true &&
+            com.termux.app.ai.AiConfig.get(this).isUsable()
+
+        // Gated on a setting, unlike the assistant: the left edge is the system's primary Back edge, so
+        // claiming it without asking would make Back unreliable for everyone who never wanted a session
+        // panel there.
+        val sessionPanel = if (sessionListEdgeGestureEnabled()) sessionListPanel() else null
+        val sessionWanted = sessionPanel != null &&
+            sessionPanel.wantsEdgeGesture(startX, rootWidth) &&
+            !sessionPanel.isVisible() &&
+            termuxService != null
+
+        val side = when {
+            assistantWanted && sessionWanted ->
+                if (startX <= rootWidth - startX) {
+                    PanelSide.LEFT
+                } else {
+                    PanelSide.RIGHT
+                }
+            assistantWanted -> PanelSide.RIGHT
+            sessionWanted -> PanelSide.LEFT
+            else -> null
+        } ?: return
+
+        edgeGestureSide = side
+    }
+
+    /**
+     * Claims or releases both screen edges, depending on which panels are in use.
+     *
+     * The exclusion is what lets a swipe be seen at all under gesture navigation, but claiming an edge
+     * means the system Back gesture no longer starts there. That cost is only worth paying for a panel
+     * the user has actually turned on: the right edge for an enabled assistant, the left edge for the
+     * session panel gesture, which is off by default precisely because Back lives there.
+     *
+     * Called on every resume as well, so a change in Settings takes effect without a restart.
      */
     private fun syncGestureExclusion() {
         val root = mTermuxActivityRootView ?: return
         val usable = com.termux.app.ai.AiConfig.get(this).isUsable()
         root.gestureExclusionWidth = if (usable) dp(ASSISTANT_EDGE_GESTURE_WIDTH_DP) else 0
+        root.gestureExclusionWidthLeft =
+            if (mPreferences?.isSessionListEdgeGestureEnabled() == true) {
+                dp(SESSION_LIST_EDGE_GESTURE_WIDTH_DP)
+            } else {
+                0
+            }
     }
+
+    /**
+     * Shows or hides the session list panel.
+     *
+     * Replaces the session list dialog. The panel is an overlay beside the terminal rather than a window
+     * over it, so the list survives the session switch it causes — which is the point of opening it.
+     */
+    fun toggleSessionListPanel() {
+        val controller = sessionListPanel() ?: return
+        // Re-apply the toolbar anchor: the toolbar can be toggled from settings while the panel is
+        // mounted, and a panel over it would hide the only way to type into the terminal.
+        alignSessionPanelToToolbar()
+        controller.toggle()
+    }
+
+    /**
+     * Re-anchors the session panel above the quick-input toolbar.
+     *
+     * Same rule the assistant uses, evaluated per show rather than once at creation, because the toolbar
+     * visibility can change while the panel is mounted.
+     */
+    private fun alignSessionPanelToToolbar() {
+        val container = sessionPanelContainer ?: return
+        val params = container.layoutParams as? android.widget.RelativeLayout.LayoutParams ?: return
+        val toolbar = findViewById<View>(R.id.terminal_toolbar_view_pager)
+        val hasToolbar = toolbar != null && toolbar.visibility == View.VISIBLE
+
+        params.removeRule(android.widget.RelativeLayout.ABOVE)
+        params.removeRule(android.widget.RelativeLayout.ALIGN_PARENT_BOTTOM)
+        if (hasToolbar) {
+            params.addRule(android.widget.RelativeLayout.ABOVE, R.id.terminal_toolbar_view_pager)
+        } else {
+            params.addRule(android.widget.RelativeLayout.ALIGN_PARENT_BOTTOM)
+        }
+        container.layoutParams = params
+        container.requestLayout()
+    }
+
+    /**
+     * The panel controller, created on first use so a user who never opens it pays nothing.
+     *
+     * The listener is re-attached on every call: the client is created in [onCreate] but the panel can be
+     * built before the service binds, and a panel left without a listener shows an empty list forever
+     * rather than failing loudly.
+     */
+    private fun sessionListPanel(): SessionListPanelController? {
+        sessionListPanelController?.let {
+            mTermuxTerminalSessionActivityClient?.attachSessionListPanel(it)
+            return it
+        }
+        val container = ensureSessionPanelContainer() ?: return null
+        val created = SessionListPanelController(
+            context = this,
+            container = container,
+            side = PanelSide.LEFT,
+        )
+        // The client owns the rows and the actions, so it is the listener; handing it the controller back
+        // lets a session change refresh the panel without the activity in the loop.
+        mTermuxTerminalSessionActivityClient?.attachSessionListPanel(created)
+        sessionListPanelController = created
+        return created
+    }
+
+    /**
+     * Creates the container the session panel slides in.
+     *
+     * A full-size transparent frame holding an edge-anchored sheet, added to the root relative layout so
+     * it can be aligned above the quick-input toolbar the way the assistant is. That bar is the only way
+     * to type into the terminal, and a panel over it would force a dismissal before the user could act on
+     * what the list just showed.
+     *
+     * The container rather than the panel is what gets the relative rules, because a RelativeLayout
+     * ignores rules on a grandchild: the sheet inside the frame is sized by the frame.
+     */
+    private fun ensureSessionPanelContainer(): FrameLayout? {
+        sessionPanelContainer?.let { return it }
+        val parent = findViewById<android.view.ViewGroup>(R.id.activity_termux_root_relative_layout)
+            ?: findViewById<android.view.ViewGroup>(android.R.id.content)
+            ?: return null
+
+        val width = SessionPanelMetrics.widthPx(
+            resources.displayMetrics.widthPixels,
+            resources.displayMetrics.density,
+        )
+
+        val container = FrameLayout(this).apply {
+            visibility = View.GONE
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            // The container is exactly as wide as the sheet, so the only taps it can catch are the ones
+            // landing on the rounded corner. Swallowing them keeps a tap from moving the terminal cursor
+            // to a spot hidden behind the panel.
+            isClickable = true
+            isFocusable = true
+        }
+
+        val params = android.widget.RelativeLayout.LayoutParams(
+            width,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+        ).apply {
+            // START, not LEFT: the panel belongs on the leading edge, which is the right one in an RTL
+            // locale, and it keeps the build lint-clean without a suppression.
+            addRule(android.widget.RelativeLayout.ALIGN_PARENT_START)
+            addRule(android.widget.RelativeLayout.ALIGN_PARENT_BOTTOM)
+        }
+        container.layoutParams = params
+        parent.addView(container)
+        sessionPanelContainer = container
+        return container
+    }
+
+    /**
+     * Whether the left-edge swipe opens the session panel.
+     *
+     * Off by default. The panel itself is always reachable from the menu and the extra-keys bar; this
+     * setting only decides whether the app claims the system's Back edge to open it by a swipe.
+     */
+    private fun sessionListEdgeGestureEnabled(): Boolean =
+        mPreferences?.isSessionListEdgeGestureEnabled() == true
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
@@ -1350,6 +1576,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         private const val CONTEXT_MENU_HELP_ID = 7
         private const val CONTEXT_MENU_SETTINGS_ID = 8
         private const val CONTEXT_MENU_ASSISTANT_ID = 9
+        private const val CONTEXT_MENU_SESSIONS_ID = 12
 
         /**
          * Width of the strip the app keeps for itself, in dp.
@@ -1402,6 +1629,15 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
          * that happened to start near the right edge.
          */
         private const val ASSISTANT_EDGE_GESTURE_MAX_DRIFT_DP = 40
+
+        /**
+         * Width of the left-edge strip the session list panel claims, in dp.
+         *
+         * Matches the assistant's zone so both edges feel the same to hit. Declared as a system gesture
+         * exclusion only when the user enables the gesture in Settings: the left edge is the system's
+         * primary Back edge, and claiming it silently would be worse than the misfire it prevents.
+         */
+        private const val SESSION_LIST_EDGE_GESTURE_WIDTH_DP = 56
 
         /**
          * Width of the strip that accepts the double-tap shortcut, in dp.

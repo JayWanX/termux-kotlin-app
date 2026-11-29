@@ -128,7 +128,7 @@ app/src/main/kotlin/com/termux/app/
 The main activity that hosts the terminal interface.
 - Manages terminal sessions
 - Handles keyboard input
-- Controls the drawer with session list
+- Hosts the session list and assistant as edge-docked side panels
 
 ### TermuxService
 Background service that keeps terminal sessions alive.

@@ -118,6 +118,19 @@ open class TermuxActivityRootView @JvmOverloads constructor(
             updateGestureExclusion()
         }
 
+    /**
+     * The same for the left edge, claimed by the session list panel.
+     *
+     * Named separately rather than as a map because there are exactly two claimants in this app and the
+     * platform only offers two edges.
+     */
+    var gestureExclusionWidthLeft: Int = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            updateGestureExclusion()
+        }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         touchObserver?.onTouch(ev, width)
         return super.dispatchTouchEvent(ev)
@@ -129,29 +142,26 @@ open class TermuxActivityRootView @JvmOverloads constructor(
     }
 
     /**
-     * Reserves the right-edge strip for this app's own gestures.
+     * Reserves the claimed strips for this app's own gestures.
      *
-     * Both platform limits — band height and total claimed area — are applied by [GestureStrip], because
-     * exceeding either is not an error the app can observe: the system drops the exclusion and the edge
-     * swipe silently becomes a Back gesture again.
+     * Both platform limits — band height and total claimed area — are applied by [GestureStrip], and it
+     * is given both widths at once: the area cap is a screen-wide budget, so claiming the left edge
+     * changes what may legally be claimed on the right. Exceeding either limit is not an error the app
+     * can observe — the system drops the exclusion and the edge swipe silently becomes Back again.
      */
     private fun updateGestureExclusion() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
 
-        val band = GestureStrip.exclusionRect(
+        val bands = GestureStrip.exclusionRects(
             widthPx = width,
             heightPx = height,
-            stripWidthPx = gestureExclusionWidth,
+            leftWidthPx = gestureExclusionWidthLeft,
+            rightWidthPx = gestureExclusionWidth,
             density = resources.displayMetrics.density,
         )
-        if (band == null) {
-            if (systemGestureExclusionRects.isNotEmpty()) systemGestureExclusionRects = emptyList()
-            return
-        }
-
-        val rect = Rect(band.left, band.top, band.right, band.bottom)
-        if (systemGestureExclusionRects.size == 1 && systemGestureExclusionRects[0] == rect) return
-        systemGestureExclusionRects = listOf(rect)
+        val rects = bands.map { Rect(it.left, it.top, it.right, it.bottom) }
+        if (systemGestureExclusionRects == rects) return
+        systemGestureExclusionRects = rects
     }
 
     fun setActivity(activity: TermuxActivity) {

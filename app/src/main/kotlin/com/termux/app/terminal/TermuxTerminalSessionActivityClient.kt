@@ -11,7 +11,6 @@ import android.text.TextUtils
 import android.view.ContextThemeWrapper
 import android.view.Menu
 import android.view.View
-import android.widget.ListView
 import android.widget.PopupMenu
 import com.termux.R
 import com.termux.app.TermuxActivity
@@ -35,22 +34,26 @@ import java.io.FileInputStream
 import java.util.Properties
 
 /** The [TerminalSessionClient] implementation that may require an [Activity] for its interface methods. */
-class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity) : TermuxTerminalSessionClientBase() {
+class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity) :
+    TermuxTerminalSessionClientBase(),
+    SessionListPanelController.Listener {
 
     private var mBellSoundPool: SoundPool? = null
     private var mBellSoundId: Int = 0
 
-    /** The currently shown session list dialog, if any. Used to refresh it live. */
-    private var mSessionListDialog: AlertDialog? = null
-    private var mSessionListAdapter: SessionListAdapter? = null
-
     /**
-     * The list inside the session list dialog.
+     * The session list panel, or null while it has never been opened.
      *
-     * Held explicitly because [AlertDialog.getListView] is null for a dialog built with a custom content
-     * view, which silently disabled the current-session highlight.
+     * The activity owns the container so the panel can be mounted in the terminal's layout; this client
+     * only holds the handle it needs to refresh the rows as sessions come and go.
      */
-    private var mSessionListView: ListView? = null
+    private var mSessionListPanel: SessionListPanelController? = null
+
+    /** Called by the activity when it creates the panel. */
+    fun attachSessionListPanel(panel: SessionListPanelController) {
+        mSessionListPanel = panel
+        panel.listener = this
+    }
 
     /**
      * Should be called when mActivity.onCreate() is called
@@ -246,9 +249,9 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
             notifyOfSessionChange()
         }
 
-        // Keep the session list dialog's checked item in sync with the
+        // Keep the session list panel's checked row in sync with the
         // session that is actually attached to the terminal view.
-        refreshSessionListDialogIfShowing()
+        refreshSessionListPanelIfShowing()
         updateBackgroundColor()
     }
 
@@ -381,20 +384,17 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
     fun termuxSessionListNotifyUpdated() {
         mActivity.termuxSessionListNotifyUpdated()
 
-        // Keep the session list dialog in sync while it is open.
-        refreshSessionListDialogIfShowing()
+        // Keep the session list panel in sync while it is open. Unlike the dialog, the panel stays up
+        // across a session switch, so this is the path that keeps it honest rather than a nicety.
+        refreshSessionListPanelIfShowing()
     }
 
     /**
-     * Rebuild the session list dialog contents if it is currently shown.
+     * Rebuild the session list panel contents if it is currently shown.
      */
-    private fun refreshSessionListDialogIfShowing() {
-        val dialog = mSessionListDialog
-        val adapter = mSessionListAdapter
-        val service = mActivity.termuxService
-        if (dialog != null && dialog.isShowing && adapter != null && service != null) {
-            refreshSessionListDialog(dialog, service, adapter, mSessionListView)
-        }
+    private fun refreshSessionListPanelIfShowing() {
+        val panel = mSessionListPanel ?: return
+        if (panel.isVisible() && mActivity.termuxService != null) panel.refresh()
     }
 
     fun toToastTitle(session: TerminalSession?): String? {
@@ -504,113 +504,62 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
     }
 
     /**
-     * Show a dialog listing all running sessions so the user can switch between them.
+     * Show or hide the session list panel.
      *
-     * The content view is built by [SessionListDialogView] rather than assembled from AlertDialog's
-     * stock buttons, so the actions are sentence-case, share the width evenly, and — importantly — a
-     * button can act without closing the dialog.
+     * Named after what it replaced so the two extra-keys bindings stay untouched. This used to open an
+     * AlertDialog: a dialog covers the terminal, and the terminal is the one thing the list needs beside
+     * it, since the list is opened to compare sessions or to see where a switch lands. The dialog also
+     * closed on the switch, so checking two sessions meant opening the list twice.
      */
     fun showSessionListDialog() {
-        val service = mActivity.termuxService ?: return
+        if (mActivity.termuxService == null) return
+        mActivity.toggleSessionListPanel()
+    }
 
-        val listAdapter = SessionListAdapter(mActivity)
-        listAdapter.submit(buildSessionRows(service))
-        mSessionListAdapter = listAdapter
-
-        lateinit var dialog: AlertDialog
-        val content = SessionListDialogView.build(mActivity) { action, anchor ->
-            when (action) {
-                SessionListAction.OPEN -> Unit
-                SessionListAction.NEW -> {
-                    // Stays open: creating a session is usually the first of several things to do, and
-                    // closing here forced the user to reopen the list to confirm the session appeared.
-                    addNewSession(false, null)
-                    refreshSessionListDialog(dialog, service, listAdapter, mSessionListView)
-                }
-                SessionListAction.MORE -> showSessionMoreMenu(anchor)
-                SessionListAction.CLOSE -> dialog.dismiss()
-            }
-        }
-
-        dialog = AlertDialog.Builder(mActivity)
-            .setTitle(R.string.title_session_list)
-            .setView(content)
-            .create()
-
-        val listView = SessionListDialogView.listOf(content)
-        mSessionListView = listView
-        listView?.apply {
-            adapter = listAdapter
-            choiceMode = ListView.CHOICE_MODE_SINGLE
-            setOnItemClickListener { _, _, position, _ ->
-                switchToSession(position)
-                dialog.dismiss()
-            }
-            setOnItemLongClickListener { _, _, position, _ ->
-                val termuxSession = service.getTermuxSession(position)
-                    ?: return@setOnItemLongClickListener false
-                renameSession(termuxSession.terminalSession)
-                true
-            }
-        }
-
-        dialog.setOnShowListener {
-            // Sizing needs the view to be laid out first: the row width used for measuring comes from
-            // the dialog's final width, which is not known until it is shown.
-            listView?.post {
-                SessionListDialogView.applyListHeight(
-                    listView,
-                    SessionListDialogView.maxListHeightPx(mActivity),
-                )
-            }
-            refreshSessionListDialog(dialog, service, listAdapter, listView)
-        }
-
-        mSessionListDialog = dialog
-
-        dialog.setOnDismissListener {
-            if (mSessionListDialog === dialog) {
-                mSessionListDialog = null
-                mSessionListAdapter = null
-                mSessionListView = null
-            }
-        }
-
-        dialog.show()
+    /** The rows the panel shows, rebuilt from the live service. */
+    override fun rows(): List<SessionRow> {
+        val service = mActivity.termuxService ?: return emptyList()
+        return buildSessionRows(service)
     }
 
     /**
-     * Rebuild the session list dialog contents in place, keeping the dialog open.
+     * The panel header.
      *
-     * The ListView is passed in rather than taken from [AlertDialog.getListView]: that property is only
-     * populated when the dialog was built with `setAdapter`, and this dialog uses a custom content view,
-     * so reading it here silently yielded null and the current-session highlight never applied.
+     * Carries the count because the panel stays open while sessions come and go, and the row that just
+     * appeared is the thing the user is looking for.
      */
-    private fun refreshSessionListDialog(
-        dialog: AlertDialog,
-        service: TermuxService,
-        listAdapter: SessionListAdapter,
-        listView: ListView?,
-    ) {
-        val rows = buildSessionRows(service)
-        listAdapter.submit(rows)
+    override fun title(): String {
+        val count = mActivity.termuxService?.termuxSessionsSize ?: 0
+        return mActivity.getString(R.string.title_session_list) + "  ·  $count"
+    }
 
-        // The row count drives the height, so a session created from the bar has to re-measure it.
-        listView?.post {
-            SessionListDialogView.applyListHeight(
-                listView,
-                SessionListDialogView.maxListHeightPx(listView.context),
-            )
-        }
+    /**
+     * Switch to the tapped session, leaving the panel open.
+     *
+     * The dialog dismissed itself here, which was the whole reason it was annoying: switching to check on
+     * a build meant reopening the list to switch back. No explicit refresh is needed — the switch goes
+     * through [setCurrentSession], which refreshes the panel.
+     */
+    override fun onSessionClicked(index: Int) {
+        switchToSession(index)
+    }
 
-        val currentIndex = service.getIndexOfSession(mActivity.currentSession)
-        listView?.let {
-            it.choiceMode = ListView.CHOICE_MODE_SINGLE
-            if (currentIndex in rows.indices) {
-                it.setItemChecked(currentIndex, true)
-            } else {
-                it.clearChoices()
+    override fun onSessionLongClicked(index: Int): Boolean {
+        val termuxSession = mActivity.termuxService?.getTermuxSession(index) ?: return false
+        renameSession(termuxSession.terminalSession)
+        return true
+    }
+
+    override fun onAction(action: SessionListAction, anchor: View) {
+        when (action) {
+            SessionListAction.OPEN -> Unit
+            SessionListAction.NEW -> {
+                // Stays open: creating a session is usually the first of several things to do. The
+                // service reports the new session through termuxSessionListNotifyUpdated().
+                addNewSession(false, null)
             }
+            SessionListAction.MORE -> showSessionMoreMenu(anchor)
+            SessionListAction.CLOSE -> mSessionListPanel?.hide()
         }
     }
 

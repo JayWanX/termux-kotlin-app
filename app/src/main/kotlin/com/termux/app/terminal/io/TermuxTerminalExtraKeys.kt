@@ -88,7 +88,8 @@ class TermuxTerminalExtraKeys(
                 mTermuxTerminalViewClient?.onToggleSoftKeyboardRequest()
             }
             "DRAWER" -> {
-                // The left drawer has been removed; open the session list dialog instead.
+                // The left drawer is gone; this key now opens the session list panel, which sits on the
+                // same edge and does the same job without covering the terminal.
                 mTermuxTerminalSessionActivityClient?.showSessionListDialog()
             }
             "PASTE" -> {
@@ -103,7 +104,8 @@ class TermuxTerminalExtraKeys(
                 mActivity.terminalView.showContextMenu()
             }
             "SESSIONS" -> {
-                // Show the session list dialog for quick session switching
+                // Toggle the session list panel; it stays open across a switch, so pressing the key
+                // again is how the user gets rid of it.
                 mTermuxTerminalSessionActivityClient?.showSessionListDialog()
             }
             else -> {

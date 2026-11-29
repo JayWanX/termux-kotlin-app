@@ -35,6 +35,27 @@ class TermuxPreferencesDataStore private constructor(context: Context) : Prefere
     private val mContext: Context = context
     private val mPreferences: TermuxAppSharedPreferences? = TermuxAppSharedPreferences.build(context, true)
 
+    /**
+     * Routes the switch to the app's shared preferences.
+     *
+     * The base PreferenceDataStore discards writes and answers with the default, so a switch placed on
+     * this screen without these overrides would appear to work and forget its state on restart.
+     */
+    override fun putBoolean(key: String?, value: Boolean) {
+        if (mPreferences == null || key == null) return
+        when (key) {
+            "session_list_edge_gesture" -> mPreferences.setSessionListEdgeGestureEnabled(value)
+        }
+    }
+
+    override fun getBoolean(key: String?, defValue: Boolean): Boolean {
+        if (mPreferences == null) return false
+        return when (key) {
+            "session_list_edge_gesture" -> mPreferences.isSessionListEdgeGestureEnabled()
+            else -> defValue
+        }
+    }
+
     companion object {
         @Volatile
         private var instance: TermuxPreferencesDataStore? = null

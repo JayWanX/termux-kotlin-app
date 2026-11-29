@@ -10,4 +10,6 @@
     <color name="status_running">#FF4ADE80</color>
     <color name="status_exited">#FFF87171</color>
     <color name="status_row_current">#FF1F2A2A</color>
+    <color name="panel_surface">#FF12181C</color>
+    <color name="panel_title">#FFE8EAED</color>
 </resources>

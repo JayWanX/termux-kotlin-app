@@ -18,4 +18,13 @@
     <color name="status_running">#FF15803D</color>
     <color name="status_exited">#FFB91C1C</color>
     <color name="status_row_current">#FFE6F4F1</color>
+
+    <!--
+      Side panels (session list, and anything else that docks to a screen edge). The panel draws its own
+      surface because it floats over the terminal rather than inside a dialog window: a dialog gets its
+      background from the platform theme, an overlay gets nothing, and a transparent sheet over a dark
+      terminal is unreadable.
+    -->
+    <color name="panel_surface">#FFFAFAFA</color>
+    <color name="panel_title">#FF1F2933</color>
 </resources>
