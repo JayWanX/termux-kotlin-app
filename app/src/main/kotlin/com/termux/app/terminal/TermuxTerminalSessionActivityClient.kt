@@ -574,34 +574,19 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
         return if (index < 0) null else mActivity.termuxService?.getTermuxSession(index)?.terminalSession
     }
 
-    /**
-     * A button in an expanded row.
-     *
-     * No confirmation here, unlike the bulk actions: the target is named on the row the user just opened,
-     * and a dead session can be recreated with one tap.
-     */
-    override fun onRowAction(action: SessionRowAction, sessionId: String) {
+    /** The row's refresh icon: restart the session's shell. */
+    override fun onRowRefresh(sessionId: String) {
         val session = sessionForId(sessionId) ?: return
-        when (action) {
-            SessionRowAction.RENAME -> renameSession(session)
-            SessionRowAction.FINISH -> session.finishIfRunning()
-            // The row is already dead, so this only drops it from the list. The action table withholds the
-            // button for the last session; this is the same rule enforced against the live service, so a row
-            // that went stale between the tap and here cannot quit the app.
-            SessionRowAction.REMOVE -> if ((mActivity.termuxService?.termuxSessionsSize ?: 0) > 1) {
-                removeFinishedSession(session)
-            }
-        }
+        session.finishIfRunning()
+        addNewSession(false, null)
         mSessionListPanel?.refresh()
     }
 
-    /** A button in the header overflow. */
-    override fun onPanelAction(action: SessionPanelAction) {
-        when (action) {
-            SessionPanelAction.NEW_FROM_TEMPLATE -> showSessionTemplateDialog()
-            SessionPanelAction.FINISH_OTHERS -> confirmFinishSessions(all = false)
-            SessionPanelAction.FINISH_ALL -> confirmFinishSessions(all = true)
-        }
+    /** The row's close icon: end the session and drop it from the list. */
+    override fun onRowClose(sessionId: String) {
+        val session = sessionForId(sessionId) ?: return
+        removeFinishedSession(session)
+        mSessionListPanel?.refresh()
     }
 
     override fun onNewSessionRequested() {

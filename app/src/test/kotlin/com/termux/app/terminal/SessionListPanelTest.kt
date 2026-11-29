@@ -17,12 +17,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Tests for the session panel's structure, expansion rules and lifetime.
+ * Tests for the session panel's structure, routing and lifetime.
  *
- * The panel used to be a dialog with a three-button bar and a five-entry "More" popup, and a session could
- * only be renamed by a long-press nothing advertised. The redesign moved every action to a level that
- * matches what it acts on, so what is worth pinning is the routing: one row open at a time, the expansion
- * following the session rather than the slot, and no popup window anywhere.
+ * The redesign put every action on the row it acts on — refresh and close sit beside the name, there is
+ * no inline expansion, no overflow popup, and no shadow. What is worth pinning is the routing: one footer
+ * button, one title, and rows that report their id when refreshed or closed.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -30,9 +29,9 @@ class SessionListPanelTest {
 
     /** Rows and callbacks the panel can drive, recorded instead of asserted against a live service. */
     private class Recorder : SessionListPanelController.Listener {
-        var clicks = mutableListOf<Int>()
-        var rowActions = mutableListOf<Pair<SessionRowAction, String>>()
-        var panelActions = mutableListOf<SessionPanelAction>()
+        var clicks = mutableListOf<Int>()          // session indexes tapped
+        var refreshes = mutableListOf<String>()    // session ids refreshed
+        var closes = mutableListOf<String>()       // session ids closed
         var newRequested = 0
         var firstOpen = true
         var markUsedCount = 0
@@ -43,8 +42,8 @@ class SessionListPanelTest {
         var titleToReturn = "Sessions  ·  2"
 
         override fun onSessionClicked(index: Int) { clicks.add(index) }
-        override fun onRowAction(action: SessionRowAction, sessionId: String) { rowActions.add(action to sessionId) }
-        override fun onPanelAction(action: SessionPanelAction) { panelActions.add(action) }
+        override fun onRowRefresh(sessionId: String) { refreshes.add(sessionId) }
+        override fun onRowClose(sessionId: String) { closes.add(sessionId) }
         override fun onNewSessionRequested() { newRequested++ }
         override fun rows(): List<SessionRow> = rowsToReturn
         override fun title(): String = titleToReturn
@@ -57,10 +56,6 @@ class SessionListPanelTest {
         val container = FrameLayout(activity)
         val recorder = Recorder()
 
-        /**
-         * A zero sheet width keeps hide() synchronous: the animated path defers the collapse to an
-         * end-action, which is what the production animation does and not what these assertions are about.
-         */
         val controller = SessionListPanelController(activity, container, PanelSide.LEFT, 0).apply {
             listener = recorder
         }
@@ -70,7 +65,7 @@ class SessionListPanelTest {
         }
     }
 
-    /** The sheet's children, in the order the panel builds them. */
+    /** The sheet's children, in the order the panel builds them: title, hint, scroll, footer. */
     private fun panelView(activity: AppCompatActivity, side: PanelSide = PanelSide.LEFT) =
         SessionListPanelView(activity, side)
 
@@ -81,38 +76,19 @@ class SessionListPanelTest {
         return (1 until stack.childCount).map { stack.getChildAt(it) }
     }
 
-    /** The expansion strip of a row: its last child. */
-    private fun actionsOf(row: View): LinearLayout = (row as LinearLayout).getChildAt(row.childCount - 1) as LinearLayout
-
-    /** The header overflow's strip, the second child of the sheet. */
-    private fun headerActionsOf(panel: SessionListPanelView): LinearLayout = panel.children()[1] as LinearLayout
-
     private fun SessionListPanelView.children(): List<View> =
         (0 until childCount).map { getChildAt(it) }
-
-    /** Labels of the buttons inside an expansion strip, in order. */
-    private fun labelsOf(bar: LinearLayout): List<String> =
-        (0 until bar.childCount).map { (bar.getChildAt(it) as TextView).text.toString() }
 
     // ---- structure
 
     @Test
     fun `the sheet hosts no popup window and no list widget`() {
-        // The whole point of the redesign: a popup is a separate window with elevation, and its shadow
-        // straddled the panel edge. The ListView went for the same reason — an inline expansion inside it
-        // needs multiple view types and a position map that breaks on insert.
         val h = Harness()
         h.controller.show()
         val panel = h.controller.panelView()
         val names = collectClassNames(panel)
-        assertTrue(
-            "the sheet must not host a popup: $names",
-            names.none { it.contains("Popup", ignoreCase = true) },
-        )
-        assertTrue(
-            "the rows are stacked, not recycled: $names",
-            names.none { it.endsWith("ListView") },
-        )
+        assertTrue("the sheet must not host a popup: $names", names.none { it.contains("Popup", ignoreCase = true) })
+        assertTrue("the rows are stacked, not recycled: $names", names.none { it.endsWith("ListView") })
     }
 
     private fun collectClassNames(view: View): List<String> = buildList {
@@ -123,23 +99,20 @@ class SessionListPanelTest {
     }
 
     @Test
-    fun `the header carries the title and two icon buttons`() {
+    fun `the header carries a centred title`() {
         val panel = panelView(
             Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
         )
         panel.submit(listOf(SessionRow("a", 1, "main", "idle", null, null, true, false, false)))
         panel.setTitle("Sessions  ·  1")
 
-        val header = panel.children().first() as LinearLayout
-        assertEquals("Sessions  ·  1", (header.getChildAt(0) as TextView).text)
-        assertEquals(3, header.childCount)
-        assertEquals(View.VISIBLE, header.visibility)
+        val header = panel.children().first() as TextView
+        assertEquals("Sessions  ·  1", header.text.toString())
+        assertEquals(Gravity.CENTER, header.gravity)
     }
 
     @Test
     fun `the footer holds one filled primary button`() {
-        // The bar this replaces had three text buttons of equal weight, so nothing said which action was
-        // the one usually wanted.
         val panel = panelView(
             Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
         )
@@ -148,157 +121,9 @@ class SessionListPanelTest {
         val new = footer.getChildAt(0)
         assertEquals("New session", new.contentDescription)
         assertTrue("the primary button must be filled, not bare text", new.background != null)
-        // The plus icon is what makes it findable without reading, so it has to be there.
         assertTrue(
             "the button should carry an icon and a label",
             (new as LinearLayout).childCount == 2 && new.getChildAt(1) is TextView,
-        )
-    }
-
-    // ---- expansion rules
-
-    @Test
-    fun `opening a row's actions shows rename and finish`() {
-        val panel = panelView(
-            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
-        )
-        panel.submit(listOf(SessionRow("a", 1, "main", "idle", null, null, false, false, false)))
-        panel.toggleRow("a")
-
-        val bar = actionsOf(rowsOf(panel)[0])
-        assertEquals(View.VISIBLE, bar.visibility)
-        assertEquals(2, bar.childCount)
-        // The exact labels, because "what the row offers" is the design: an extra or renamed entry is a
-        // change to it, not an implementation detail.
-        assertEquals(listOf("Rename", "Finish"), labelsOf(bar))
-    }
-
-    @Test
-    fun `only one row is open at a time`() {
-        val panel = panelView(
-            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
-        )
-        panel.submit(
-            listOf(
-                SessionRow("a", 1, "main", "idle", null, null, false, false, false),
-                SessionRow("b", 2, "build", "idle", null, null, false, false, false),
-            ),
-        )
-        panel.toggleRow("a")
-        panel.toggleRow("b")
-
-        assertEquals("b", panel.expandedRowId)
-        assertEquals(View.GONE, actionsOf(rowsOf(panel)[0]).visibility)
-        assertEquals(View.VISIBLE, actionsOf(rowsOf(panel)[1]).visibility)
-    }
-
-    @Test
-    fun `toggling the same row closes it`() {
-        val panel = panelView(
-            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
-        )
-        panel.submit(listOf(SessionRow("a", 1, "main", "idle", null, null, false, false, false)))
-        panel.toggleRow("a")
-        panel.toggleRow("a")
-        assertEquals(null, panel.expandedRowId)
-        assertEquals(View.GONE, actionsOf(rowsOf(panel)[0]).visibility)
-    }
-
-    @Test
-    fun `opening a row closes the header overflow and vice versa`() {
-        val panel = panelView(
-            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
-        )
-        panel.submit(
-            listOf(
-                SessionRow("a", 1, "main", "idle", null, null, false, false, false),
-                SessionRow("b", 2, "build", "idle", null, null, false, false, false),
-            ),
-        )
-
-        panel.toggleHeader()
-        assertTrue(panel.headerExpanded)
-        panel.toggleRow("a")
-        assertFalse("a row and the overflow cannot both be open", panel.headerExpanded)
-
-        panel.toggleHeader()
-        assertEquals("the row closes instead", null, panel.expandedRowId)
-    }
-
-    @Test
-    fun `the expansion follows the session, not the position`() {
-        // The panel stays open while sessions come and go. A position-based expansion would move onto
-        // whichever session landed in that slot after an insert.
-        val panel = panelView(
-            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
-        )
-        panel.submit(
-            listOf(
-                SessionRow("a", 1, "main", "idle", null, null, false, false, false),
-                SessionRow("b", 2, "build", "idle", null, null, false, false, false),
-            ),
-        )
-        panel.toggleRow("b")
-
-        panel.submit(
-            listOf(
-                SessionRow("z", 1, "fresh", "idle", null, null, false, false, false),
-                SessionRow("a", 2, "main", "idle", null, null, false, false, false),
-                SessionRow("b", 3, "build", "idle", null, null, false, false, false),
-            ),
-        )
-
-        assertEquals("b", panel.expandedRowId)
-        val rows = rowsOf(panel)
-        assertEquals(3, rows.size)
-        assertEquals(View.VISIBLE, actionsOf(rows[2]).visibility)
-        assertEquals(View.GONE, actionsOf(rows[0]).visibility)
-    }
-
-    @Test
-    fun `a vanished session drops the expansion instead of moving it`() {
-        val panel = panelView(
-            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
-        )
-        panel.submit(
-            listOf(
-                SessionRow("a", 1, "main", "idle", null, null, false, false, false),
-                SessionRow("b", 2, "build", "idle", null, null, false, false, false),
-            ),
-        )
-        panel.toggleRow("b")
-        panel.submit(listOf(SessionRow("a", 1, "main", "idle", null, null, false, false, false)))
-        assertEquals(null, panel.expandedRowId)
-    }
-
-    @Test
-    fun `the header overflow offers only templates with a single session`() {
-        val panel = panelView(
-            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
-        )
-        panel.submit(listOf(SessionRow("a", 1, "main", "idle", null, null, false, false, false)))
-        panel.toggleHeader()
-        assertEquals(1, headerActionsOf(panel).childCount)
-    }
-
-    @Test
-    fun `the header overflow gains both bulk actions with more than one session`() {
-        val panel = panelView(
-            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
-        )
-        panel.submit(
-            listOf(
-                SessionRow("a", 1, "main", "idle", null, null, false, false, false),
-                SessionRow("b", 2, "build", "idle", null, null, false, false, false),
-            ),
-        )
-        panel.toggleHeader()
-        val bar = headerActionsOf(panel)
-        assertEquals(3, bar.childCount)
-        assertEquals(View.VISIBLE, bar.visibility)
-        assertEquals(
-            listOf("New from template", "Finish other sessions", "Finish all sessions"),
-            labelsOf(bar),
         )
     }
 
@@ -323,44 +148,33 @@ class SessionListPanelTest {
     }
 
     @Test
-    fun `a row action reports the session id`() {
+    fun `refreshing a row reports its id`() {
         val panel = panelView(
             Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
         )
-        val got = mutableListOf<Pair<SessionRowAction, String>>()
-        panel.onRowAction = { a, id -> got.add(a to id) }
+        val got = mutableListOf<String>()
+        panel.onRowRefresh = { got.add(it) }
         panel.submit(listOf(
             SessionRow("b", 1, "gone", "exit 1", null, null, false, false, true),
             SessionRow("c", 2, "other", "idle", null, null, false, false, false),
         ))
-        panel.toggleRow("b")
-
-        // Two sessions means isOnlySession is false, so a dead row offers both rename and remove;
-        // remove is the second button.
-        actionsOf(rowsOf(panel)[0]).getChildAt(1).let { (it as TextView).performClick() }
-        assertEquals(1, got.size)
-        assertEquals(SessionRowAction.REMOVE, got[0].first)
-        assertEquals("b", got[0].second)
+        val row0 = rowsOf(panel)[0] as LinearLayout
+        // The refresh icon is the second-to-last child: name, status, refresh, close.
+        row0.getChildAt(row0.childCount - 2).let { (it as android.widget.ImageButton).performClick() }
+        assertEquals(listOf("b"), got)
     }
 
     @Test
-    fun `a header action closes the overflow before firing`() {
+    fun `closing a row reports its id`() {
         val panel = panelView(
             Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
         )
-        val order = mutableListOf<String>()
-        panel.onPanelAction = { order.add("action:$it") }
-        panel.submit(
-            listOf(
-                SessionRow("a", 1, "main", "idle", null, null, false, false, false),
-                SessionRow("b", 2, "build", "idle", null, null, false, false, false),
-            ),
-        )
-        panel.toggleHeader()
-        val bar = headerActionsOf(panel)
-        bar.getChildAt(0).let { (it as TextView).performClick() }
-        assertFalse(panel.headerExpanded)
-        assertEquals(listOf("action:NEW_FROM_TEMPLATE"), order)
+        val got = mutableListOf<String>()
+        panel.onRowClose = { got.add(it) }
+        panel.submit(listOf(SessionRow("b", 1, "gone", "exit 1", null, null, false, false, true)))
+        val row0 = rowsOf(panel)[0] as LinearLayout
+        row0.getChildAt(row0.childCount - 1).let { (it as android.widget.ImageButton).performClick() }
+        assertEquals(listOf("b"), got)
     }
 
     // ---- lifetime
@@ -377,9 +191,6 @@ class SessionListPanelTest {
 
     @Test
     fun `the scrim colour is translucent, neither clear nor opaque`() {
-        // The design decision lives in the resource: clear would show no dim at all, opaque would hide the
-        // terminal the panel exists to be read against. Asserted on the colour rather than on the live
-        // drawable, whose alpha is what the fade animator is driving.
         val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
         val alpha = android.graphics.Color.alpha(
             androidx.core.content.ContextCompat.getColor(activity, com.termux.R.color.panel_scrim),
@@ -402,14 +213,12 @@ class SessionListPanelTest {
     }
 
     @Test
-    fun `hiding collapses the panel and clears any expansion`() {
+    fun `hiding clears the panel`() {
         val h = Harness()
         h.controller.show()
-        h.controller.panelView().toggleRow("a")
         h.controller.hide()
         assertFalse(h.controller.isVisible())
         assertEquals(View.GONE, h.container.visibility)
-        assertEquals(null, h.controller.panelView().expandedRowId)
     }
 
     @Test
@@ -428,7 +237,7 @@ class SessionListPanelTest {
         val panel = h.controller.panelView()
         assertEquals(2, panel.rows.size)
         assertEquals("main", panel.rows[0].name)
-        val title = (panel.children().first() as LinearLayout).getChildAt(0) as TextView
+        val title = panel.children().first() as TextView
         assertEquals(h.recorder.titleToReturn, title.text.toString())
     }
 
@@ -444,33 +253,6 @@ class SessionListPanelTest {
     }
 
     @Test
-    fun `the hint shows on first open and never again`() {
-        val h = Harness()
-        h.controller.show()
-        val hint = { h.controller.panelView().children()[2] }
-        assertEquals(View.VISIBLE, hint().visibility)
-
-        // Any interaction retires it, and immediately rather than on the next refresh: waiting for a
-        // session change would leave it up through the very visit that taught the user the gesture.
-        (rowsOf(h.controller.panelView())[0] as LinearLayout).getChildAt(0).performClick()
-        assertEquals(View.GONE, hint().visibility)
-        assertEquals(1, h.recorder.markUsedCount)
-
-        h.controller.refresh()
-        assertEquals(View.GONE, hint().visibility)
-        assertEquals("used once is enough", 1, h.recorder.markUsedCount)
-    }
-
-    @Test
-    fun `tapping a row marks the panel used`() {
-        val h = Harness()
-        h.controller.show()
-        (rowsOf(h.controller.panelView())[0] as LinearLayout).getChildAt(0).performClick()
-        assertEquals(1, h.recorder.markUsedCount)
-        assertEquals(listOf(0), h.recorder.clicks)
-    }
-
-    @Test
     fun `the primary button creates a session without closing the panel`() {
         val h = Harness()
         h.controller.show()
@@ -478,15 +260,6 @@ class SessionListPanelTest {
         footer.getChildAt(0).performClick()
         assertEquals(1, h.recorder.newRequested)
         assertTrue(h.controller.isVisible())
-    }
-
-    @Test
-    fun `the header close button hides the panel`() {
-        val h = Harness()
-        h.controller.show()
-        val header = h.controller.panelView().children().first() as LinearLayout
-        header.getChildAt(2).performClick()
-        assertFalse(h.controller.isVisible())
     }
 
     @Test

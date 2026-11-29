@@ -90,12 +90,8 @@
     <string name="title_session_list">Sessions</string>
     <string name="session_list_hint">Tap a row to switch · tap the dots to manage it</string>
     <string name="session_list_empty">No sessions yet</string>
-    <string name="action_session_list_more">Panel actions</string>
-    <string name="action_session_list_close">Close panel</string>
-    <string name="action_row_manage">Manage session</string>
-    <string name="action_row_rename">Rename</string>
-    <string name="action_row_finish">Finish</string>
-    <string name="action_row_remove">Remove</string>
+    <string name="action_row_refresh">Refresh</string>
+    <string name="action_row_close">Close</string>
     <string name="title_finish_sessions">Finish sessions?</string>
     <string name="msg_finish_other_sessions">The other shells are killed. Their output stays readable until each row is removed.</string>
     <string name="msg_finish_all_sessions">Every shell is killed, including the one you are looking at.</string>

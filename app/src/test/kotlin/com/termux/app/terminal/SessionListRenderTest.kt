@@ -20,13 +20,12 @@ import java.io.File
 /**
  * Renders the session panel to PNGs.
  *
- * The panel's whole redesign is about what the eye can find: an action that exists but is not visible (the
- * old long-press-only rename) is an action that does not exist. No string assertion describes that, so the
- * sheet is drawn and the result is reviewable without a device.
+ * The redesign is about what the eye can find: refresh and close sit beside every name, the title is
+ * centred, and the primary button anchors the bottom. No string assertion describes that, so the sheet is
+ * drawn and the result is reviewable without a device.
  *
- * Three states are rendered — idle, a row expanded, the header overflow expanded — because the expansions
- * are the new part and are exactly the thing that can come out wrong: too narrow for two labels, or
- * clipped by the panel's rounded corners.
+ * Two states are rendered — with sessions and empty — because a broken layout would otherwise pass
+ * unnoticed.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -74,13 +73,12 @@ class SessionListRenderTest {
         side: PanelSide,
         width: Int,
         height: Int,
-        prepare: (SessionListPanelView) -> Unit = {},
+        rows: List<SessionRow> = sampleRows(),
+        title: String = "Sessions  ·  4",
     ): SessionListPanelView {
         val panel = SessionListPanelView(activity, side)
-        panel.submit(sampleRows())
-        panel.setTitle("Sessions  ·  4")
-        panel.setHintVisible(true)
-        prepare(panel)
+        panel.submit(rows)
+        panel.setTitle(title)
 
         panel.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
@@ -99,10 +97,6 @@ class SessionListRenderTest {
         return bitmap
     }
 
-    /** The narrowest width the panel can be given, so the expansions are tested where they would break. */
-    private val narrowWidthPx: Int
-        get() = (SessionPanelMetrics.FLOOR_DP * 1f).toInt()
-
     @Test
     fun `renders the panel with its header, rows and primary button`() {
         val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
@@ -112,40 +106,7 @@ class SessionListRenderTest {
     }
 
     @Test
-    fun `a row's expansion is visible and holds two labels`() {
-        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
-        val width = 720
-        val height = 1280
-        val panel = buildPanel(activity, PanelSide.LEFT, width, height) { it.toggleRow("s2") }
-        val bitmap = render(panel, width, height, "panel-row-expanded.png")
-
-        val rows = rowsOf(panel)
-        val bar = actionsOf(rows[1])
-        assertTrue("the expansion must be on screen", bar.top in 0 until height)
-        assertTrue("the expansion must fit the panel width", bar.right <= panel.width)
-        assertTrue(
-            "both labels need readable width",
-            (0 until bar.childCount).all { (bar.getChildAt(it) as android.widget.TextView).width > 0 },
-        )
-    }
-
-    @Test
-    fun `the header overflow renders at the narrowest supported width`() {
-        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
-        val width = narrowWidthPx
-        val height = 1280
-        val panel = buildPanel(activity, PanelSide.LEFT, width, height) { it.toggleHeader() }
-        render(panel, width, height, "panel-header-expanded.png")
-
-        val bar = headerActionsOf(panel)
-        assertEquals(3, bar.childCount)
-        assertTrue("three bulk actions must still fit the floor width", bar.right <= panel.width)
-    }
-
-    @Test
     fun `the right-anchored variant renders too`() {
-        // The session panel lives on the left and the assistant on the right; the sheet itself is
-        // side-parameterised, so a sign error in the corners shows up here.
         val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
         val width = 720
         val height = 1280
@@ -167,27 +128,12 @@ class SessionListRenderTest {
         panel.layout(0, 0, width, height)
         render(panel, width, height, "panel-empty.png")
 
-        val empty = rowsContainerOf(panel).getChildAt(0)
+        val scroll = panel.children().filterIsInstance<android.widget.ScrollView>().first()
+        val stack = scroll.getChildAt(0) as LinearLayout
+        val empty = stack.getChildAt(0)
         assertTrue("the empty state must be visible", empty.visibility == View.VISIBLE)
     }
 
-    private fun rowsContainerOf(panel: SessionListPanelView): LinearLayout {
-        val scroll = panel.children().filterIsInstance<android.widget.ScrollView>().first()
-        return scroll.getChildAt(0) as LinearLayout
-    }
-
-    private fun rowsOf(panel: SessionListPanelView): List<View> {
-        val stack = rowsContainerOf(panel)
-        return (1 until stack.childCount).map { stack.getChildAt(it) }
-    }
-
-    private fun actionsOf(row: View): LinearLayout =
-        (row as LinearLayout).getChildAt(row.childCount - 1) as LinearLayout
-
-    private fun headerActionsOf(panel: SessionListPanelView): LinearLayout =
-        panel.children()[1] as LinearLayout
-
     private fun SessionListPanelView.children(): List<View> =
         (0 until childCount).map { getChildAt(it) }
-
 }

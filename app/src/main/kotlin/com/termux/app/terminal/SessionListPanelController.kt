@@ -73,11 +73,11 @@ class SessionListPanelController(
         /** The user tapped the row at [index] (zero-based). */
         fun onSessionClicked(index: Int)
 
-        /** A button in an expanded row was pressed. */
-        fun onRowAction(action: SessionRowAction, sessionId: String)
+        /** A row's refresh icon was pressed. */
+        fun onRowRefresh(sessionId: String)
 
-        /** A button in the expanded header overflow was pressed. */
-        fun onPanelAction(action: SessionPanelAction)
+        /** A row's close icon was pressed. */
+        fun onRowClose(sessionId: String)
 
         /** The footer's primary button. */
         fun onNewSessionRequested()
@@ -127,10 +127,9 @@ class SessionListPanelController(
 
     init {
         panel.onSessionClick = { index -> used { listener?.onSessionClicked(index) } }
-        panel.onRowAction = { action, id -> used { listener?.onRowAction(action, id) } }
-        panel.onPanelAction = { action -> used { listener?.onPanelAction(action) } }
+        panel.onRowRefresh = { id -> used { listener?.onRowRefresh(id) } }
+        panel.onRowClose = { id -> used { listener?.onRowClose(id) } }
         panel.onNewSession = { used { listener?.onNewSessionRequested() } }
-        panel.onClose = { hide() }
         panel.canDismiss = { SystemClock.elapsedRealtime() - openedAtMs >= DISMISS_ARM_DELAY_MS }
         panel.onDismissRequest = { hide() }
 
@@ -164,12 +163,10 @@ class SessionListPanelController(
      * Shows the panel.
      *
      * Rows are rebuilt here rather than cached: sessions start and exit while the panel is closed, and a
-     * list that opens stale is worse than one that opens a frame late. Anything left expanded from a
-     * previous visit is collapsed, so the panel never opens in a state the user did not ask for.
+     * list that opens stale is worse than one that opens a frame late.
      */
     fun show() {
         refresh()
-        panel.collapseAll()
         container.visibility = View.VISIBLE
         panel.visibility = View.VISIBLE
         visible = true
@@ -193,8 +190,6 @@ class SessionListPanelController(
     /** Hides the panel, sliding it back out the way it came. */
     fun hide() {
         visible = false
-        // An open strip is part of the panel's state, not the session's, so it does not survive a visit.
-        panel.collapseAll()
         val onHidden = {
             // Only collapse if nothing re-opened the panel mid-animation.
             if (!visible) {
@@ -226,7 +221,7 @@ class SessionListPanelController(
         val listener = this.listener ?: return
         panel.submit(listener.rows())
         panel.setTitle(listener.title())
-        panel.setHintVisible(listener.isFirstOpen())
+        // The redesign shows no hint; the row's refresh/close icons are visible at all times.
     }
 
     /** Releases the panel from its container. The caller removes the container itself. */
@@ -285,7 +280,6 @@ class SessionListPanelController(
     private inline fun used(action: () -> Unit) {
         action()
         listener?.markUsed()
-        panel.setHintVisible(false)
     }
 
     /** Fades the dim in or out, between transparent and the colour's own alpha. */
