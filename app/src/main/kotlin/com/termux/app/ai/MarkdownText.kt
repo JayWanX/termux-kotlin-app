@@ -80,7 +80,11 @@ fun MarkdownText(
     }
 
     AndroidView(
-        modifier = modifier.fillMaxWidth().wrapContentHeight(),
+        // Wrapping rather than filling. An `AndroidView` measures greedily by default, and this one used
+        // to force its parent to full width — which made every Markdown reply in the panel a full-width
+        // slab regardless of how short it was. The bubble sets the cap; the prose should not demand more
+        // than it needs, or it never shrinks.
+        modifier = modifier.wrapContentHeight(),
         factory = { ctx ->
             TextView(ctx).apply {
                 setTextIsSelectable(true)

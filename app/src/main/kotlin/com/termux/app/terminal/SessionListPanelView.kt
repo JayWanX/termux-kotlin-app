@@ -319,10 +319,33 @@ class SessionListPanelView(
         }
     }
 
-    /** Replaces the rows. Called on every refresh, which is cheap at eight. */
-    fun submit(newRows: List<SessionRow>) {
+    /**
+     * Replaces the rows.
+     *
+     * @param keepExpandedFor when the row that was expanded has been replaced by a new session — a
+     *   restart — the caller passes the old id here and the expansion is moved to the row now occupying
+     *   that position. Without it the row silently collapsed on every restart, because the replacement
+     *   has a new handle and the stored id no longer matched anything.
+     */
+    fun submit(newRows: List<SessionRow>, keepExpandedFor: String? = null) {
+        // Resolved against the rows currently bound, before they are replaced: the restarted session no
+        // longer exists under its old id, so its position can only be read from the list being replaced.
+        val expandedIndex = if (
+            keepExpandedFor != null && keepExpandedFor == expandedRowId
+        ) {
+            rows.indexOfFirst { it.id == keepExpandedFor }
+        } else {
+            -1
+        }
+
         rows = newRows
         emptyView.visibility = if (newRows.isEmpty()) VISIBLE else GONE
+
+        if (expandedIndex in newRows.indices) {
+            // The expanded session was restarted: its replacement sits at the same index, so follow it
+            // there rather than dropping the expansion the user was using.
+            expandedRowId = newRows[expandedIndex].id
+        }
         // A row that disappeared cannot stay expanded, and keeping the id would expand a different
         // session the next time a row happened to be created with it.
         if (expandedRowId != null && newRows.none { it.id == expandedRowId }) {

@@ -234,10 +234,18 @@ class SessionListPanelController(
      * can change while the panel is closed — the user picks a theme in Settings, or a program issues
      * OSC 4 — and a panel that reopened in the old colours would look like the setting did not apply.
      */
-    fun refresh() {
+    /**
+     * Rebuilds the panel from the listener.
+     *
+     * @param keepExpandedFor the id of a row that has been replaced by a new session at the same
+     *   position. A restart produces a fresh terminal whose handle differs from the row that was
+     *   expanded, so without this the actions for that row collapsed and could no longer be reached
+     *   until the panel was closed and reopened.
+     */
+    fun refresh(keepExpandedFor: String? = null) {
         applyPalette()
         val listener = this.listener ?: return
-        panel.submit(listener.rows())
+        panel.submit(listener.rows(), keepExpandedFor)
         panel.setTitle(listener.title())
         // Set after the rows, because the answer depends on how many of them there are.
         panel.canCreateSession = listener.canCreateSession()

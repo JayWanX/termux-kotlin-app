@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -208,9 +210,28 @@ fun AiPanel(
         }
 
         // Follow the newest message as it streams in.
-        LaunchedEffect(state.messages.size, state.round, state.messages.lastOrNull()?.text?.length) {
+        //
+        // Keyed on the message count, not on the text length. Keying on length restarted this effect on
+        // every delta — a new token changes the length, which cancels the in-flight animation and starts
+        // another one — so the list was permanently mid-animation and visibly jittered.
+        //
+        // `scrollToItem` rather than `animateScrollToItem`: a smooth scroll is a poor fit for a target
+        // that moves several times a second, because each new delta invalidates the destination. Jumping
+        // is stable, and for content the user is already watching arrive, indistinguishable from
+        // following.
+        LaunchedEffect(state.messages.size) {
             if (state.messages.isNotEmpty()) {
-                listState.animateScrollToItem(state.messages.lastIndex)
+                listState.scrollToItem(state.messages.lastIndex)
+            }
+        }
+
+        // While a turn is streaming, keep the growing bubble's tail in view without re-animating. This
+        // runs once per length change and is separate from the effect above so that growth does not
+        // re-trigger a jump to the item.
+        val streamingTextLength = state.messages.lastOrNull()?.text?.length ?: 0
+        LaunchedEffect(streamingTextLength, state.isRunning) {
+            if (state.isRunning && state.messages.isNotEmpty()) {
+                listState.scrollToItem(state.messages.lastIndex)
             }
         }
 
@@ -279,10 +300,14 @@ fun AiPanel(
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(state.messages, key = { it.id }) { message ->
+                        itemsIndexed(state.messages, key = { _, m -> m.id }) { index, message ->
                             MessageBubble(
                                 message = message,
                                 compact = compact,
+                                // The last message is the one a running turn is appending to. Telling the
+                                // bubble makes it hold its width and render plainly while text arrives,
+                                // instead of re-measuring and re-parsing on every token.
+                                isStreaming = state.isRunning && index == state.messages.lastIndex,
                                 onToggleSteps = onToggleSteps,
                             )
                         }
@@ -467,7 +492,22 @@ private fun PanelHeader(
             )
         }
         if (state.isRunning) {
-            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+            // A static dot, not `CircularProgressIndicator`.
+            //
+            // The spinner is an infinite animation: it requests a new frame for as long as it is
+            // composed. That is fine on a device, but it makes the panel impossible to render in a test —
+            // draining the looper never finishes, because the queue is never empty. Diagnosing that cost
+            // far more than the spinner is worth, and the information it carries here is just "a turn is
+            // running", which the muted "· running 3/12" in the title already states.
+            //
+            // A pulsing dot was considered and rejected for the same reason: it is still an animation.
+            Box(
+                modifier = Modifier
+                    .padding(end = 2.dp)
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+            )
             HeaderIconButton(
                 icon = {
                     Icon(
@@ -557,6 +597,15 @@ private fun HeaderIconButton(icon: @Composable () -> Unit, onClick: () -> Unit) 
 private fun MessageBubble(
     message: TurnMessage,
     compact: Boolean,
+    /**
+     * True while a turn is still appending to this message.
+     *
+     * Streaming changes two things. The bubble holds a stable width instead of wrapping to its content,
+     * because a bubble that grows one measurement at a time visibly twitches as each token arrives. And
+     * the body is rendered as plain text instead of being re-parsed as Markdown, because Markwon re-lays
+     * out a whole TextView on every delta and the parse cost grows with the reply.
+     */
+    isStreaming: Boolean = false,
     onToggleSteps: (String) -> Unit,
 ) {
     val isUser = message.role == ChatMsg.ROLE_USER
@@ -608,13 +657,34 @@ private fun MessageBubble(
                         // `wrapContentWidth` is what makes a two-word message a two-word bubble; a
                         // fixed fraction gave every message the same slab regardless of length, which
                         // is why short replies looked padded and long ones looked identical.
-                        .wrapContentWidth()
-                        .widthIn(max = maxBubbleWidth)
+                        //
+                        // Not while streaming, though: the bubble is then re-measured on every token, so
+                        // its right edge creeps outwards in steps and its text re-wraps as the width
+                        // changes. Holding the cap's width for the duration makes growth vertical only,
+                        // which is stable to look at. The final measurement snaps back to `wrapContent`
+                        // once the turn ends.
+                        .then(
+                            if (isStreaming) {
+                                Modifier.width(maxBubbleWidth)
+                            } else {
+                                Modifier.wrapContentWidth().widthIn(max = maxBubbleWidth)
+                            },
+                        )
                         .background(background, RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                 ) {
                     if (isUser) {
                         // User input is shown verbatim; rendering it as Markdown would mangle commands.
+                        Text(
+                            text = message.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = textColor,
+                        )
+                    } else if (isStreaming) {
+                        // Plain text while it streams. Re-parsing Markdown per token re-lays-out the whole
+                        // TextView each time, and half-typed fences make the block structure change under
+                        // the reader. Once the turn ends this becomes `AssistantMarkdown`, which is where
+                        // code blocks and their copy buttons appear.
                         Text(
                             text = message.text,
                             style = MaterialTheme.typography.bodySmall,
@@ -640,11 +710,17 @@ private fun MessageBubble(
  * Prose still goes through [MarkdownText]; only fences are lifted out. Splitting first also means the
  * code block is laid out by Compose, so it can have rounded corners and a header, which the Markwon
  * renderer cannot express inside a single TextView.
+ *
+ * **Not full-width.** The column wraps its content so the surrounding bubble can size itself to the
+ * reply; `fillMaxWidth` here propagated outwards and forced every reply into a full-width slab, which
+ * silently undid the bubble's `wrapContentWidth`. A `CodeBlock` and an `AndroidView` both measure
+ * greedily on their own, so the outer bound is still the bubble's cap — this only stops Markdown from
+ * *demanding* the maximum.
  */
 @Composable
 private fun AssistantMarkdown(markdown: String) {
     val blocks = remember(markdown) { MarkdownBlocks.split(markdown) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         blocks.forEach { block ->
             when (block) {
                 is MarkdownBlocks.Block.Prose -> MarkdownText(
@@ -653,7 +729,6 @@ private fun AssistantMarkdown(markdown: String) {
                     codeBackground = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                     codeColor = MaterialTheme.colorScheme.onSurface,
                     linkColor = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.fillMaxWidth(),
                 )
 
                 is MarkdownBlocks.Block.Code -> CodeBlock(language = block.language, code = block.code)
@@ -1041,14 +1116,18 @@ private fun ToolDetailDialog(step: TurnStep, onDismiss: () -> Unit) {
                         .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    Text(
-                        text = step.fullText,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        // Selectable so a command can be lifted out and re-run, which is the main reason
-                        // to look at this dialog in the first place.
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    // SelectionContainer is what actually makes the text selectable. Without it a
+                    // Compose Text is inert no matter what the surrounding layout looks like — the
+                    // comment on this block claimed the text was selectable and it was not, which is why
+                    // the request was to "support selecting and copying".
+                    SelectionContainer {
+                        Text(
+                            text = step.fullText,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(

@@ -696,7 +696,11 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
             service.moveTermuxSessionTo(newTermuxSession, index)
 
             if (wasCurrent) setCurrentSession(newTerminalSession)
-            mSessionListPanel?.refresh()
+            // Tells the panel that the row which was expanded is now this session. The replacement has
+            // a new handle, so without this the expansion was dropped and the row's actions became
+            // unreachable until the panel was reopened — the reported "ending a restarted session does
+            // nothing".
+            mSessionListPanel?.refresh(keepExpandedFor = session.mHandle)
         } finally {
             restartGuard.set(false)
         }
