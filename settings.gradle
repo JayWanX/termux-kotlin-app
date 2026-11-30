@@ -10,6 +10,19 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         google()
+        // A complete mirror of Maven Central, hosted by Google. Listed *before* mavenCentral() on
+        // purpose.
+        //
+        // CI was failing with HTTP 429 from repo.maven.apache.org. That is rate limiting, not a missing
+        // artifact: every GitHub Actions runner shares a small pool of egress addresses, and Maven
+        // Central throttles them per-IP. The failure surfaces as "Could not resolve junit:junit:4.13.2"
+        // during `:app:kspDebugUnitTestKotlin`, which reads like a broken dependency but is a network
+        // rejection — and it fails differently on each run, which is the tell.
+        //
+        // The mirror serves the same coordinates with far looser limits. Gradle tries repositories in
+        // declaration order and only falls through on a miss, so this is transparent: an artifact the
+        // mirror does not carry still resolves from Maven Central below it.
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
         mavenCentral()
         maven { url "https://jitpack.io" }
     }

@@ -325,9 +325,10 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
     fun addNewSession(isFailSafe: Boolean, sessionName: String?, switchTo: Boolean = true) {
         val service = mActivity.termuxService ?: return
 
-        if (service.termuxSessionsSize >= MAX_SESSIONS) {
+        val limit = maxSessions()
+        if (service.termuxSessionsSize >= limit) {
             AlertDialog.Builder(mActivity).setTitle(R.string.title_max_terminals_reached)
-                .setMessage(R.string.msg_max_terminals_reached)
+                .setMessage(mActivity.getString(R.string.msg_max_terminals_reached, limit))
                 .setPositiveButton(android.R.string.ok, null).show()
         } else {
             val currentSession = mActivity.currentSession
@@ -708,6 +709,17 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
     }
 
     /**
+     * Whether another session may be created.
+     *
+     * The panel disables its footer button from this rather than from a fixed number, so raising
+     * `max-terminal-sessions` also raises what the button allows, and closing a row re-enables it.
+     */
+    override fun canCreateSession(): Boolean {
+        val service = mActivity.termuxService ?: return false
+        return service.termuxSessionsSize < maxSessions()
+    }
+
+    /**
      * Asks before killing shells the user is not looking at.
      *
      * Both bulk actions are unrecoverable in the sense that matters here: a running build or an ssh session
@@ -780,8 +792,9 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
 
     /** Creates a session from [template] and runs its initial command once the shell is ready. */
     private fun launchFromTemplate(service: TermuxService, template: SessionTemplates.Template) {
-        if (service.termuxSessionsSize >= MAX_SESSIONS) {
-            mActivity.showToast(mActivity.getString(R.string.msg_max_terminals_reached), true)
+        val limit = maxSessions()
+        if (service.termuxSessionsSize >= limit) {
+            mActivity.showToast(mActivity.getString(R.string.msg_max_terminals_reached, limit), true)
             return
         }
 
@@ -848,8 +861,22 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
     private fun mActivityTemplateFile(): java.io.File =
         java.io.File(mActivity.filesDir, "session-templates.json")
 
+    /**
+     * How many sessions may be open at once.
+     *
+     * Was a hardcoded 8 inherited from upstream, with no explanation and no way to change it. It is a
+     * resource bound, not a protocol limit — each session is a shell process plus its scrollback — so it
+     * is now `max-terminal-sessions` in `termux.properties`, defaulting to 32.
+     *
+     * Falls back to the default when properties are unavailable, so a session can always be created.
+     */
+    private fun maxSessions(): Int =
+        runCatching {
+            mActivity.properties?.getMaxTerminalSessions()
+                ?: TermuxPropertyConstants.DEFAULT_IVALUE_MAX_TERMINAL_SESSIONS
+        }.getOrDefault(TermuxPropertyConstants.DEFAULT_IVALUE_MAX_TERMINAL_SESSIONS)
+
     companion object {
-        private const val MAX_SESSIONS = 8
         private const val LOG_TAG = "TermuxTerminalSessionActivityClient"
 
         /**

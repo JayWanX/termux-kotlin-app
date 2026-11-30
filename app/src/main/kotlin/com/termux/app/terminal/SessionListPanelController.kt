@@ -92,6 +92,14 @@ class SessionListPanelController(
 
         /** The header title, which tracks the session count. */
         fun title(): String
+
+        /**
+         * Whether another session may be created.
+         *
+         * Asked on every refresh rather than pushed once, because the limit is reachable and leaveable
+         * while the panel is open: closing a row frees a slot, and creating one fills it.
+         */
+        fun canCreateSession(): Boolean = true
     }
 
     var listener: Listener? = null
@@ -231,6 +239,8 @@ class SessionListPanelController(
         val listener = this.listener ?: return
         panel.submit(listener.rows())
         panel.setTitle(listener.title())
+        // Set after the rows, because the answer depends on how many of them there are.
+        panel.canCreateSession = listener.canCreateSession()
     }
 
     /** Re-reads the terminal's colours and repaints the sheet. */

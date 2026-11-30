@@ -52,4 +52,13 @@ object ComposerSpec {
 
     /** Alpha applied to the glyph colour while the button is disabled. */
     const val DISABLED_GLYPH_ALPHA = 0.55f
+
+    /**
+     * Alpha applied to a whole disabled control.
+     *
+     * Used by the session panel's "New session" button at the session limit. Its children are tinted
+     * separately, so this is a light overall fade rather than the only cue — 0.55 would read as a
+     * different, lighter button rather than the same one switched off.
+     */
+    const val DISABLED_ALPHA = 0.75f
 }

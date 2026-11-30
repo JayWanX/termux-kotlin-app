@@ -9,6 +9,7 @@ import com.termux.shared.terminal.SessionInfo
 import com.termux.shared.terminal.TerminalState
 import com.termux.shared.theme.TermuxUiColorScheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -162,4 +163,117 @@ class SessionListRenderTest {
 
     private fun SessionListPanelView.children(): List<View> =
         (0 until childCount).map { getChildAt(it) }
+
+    /** The footer's "New session" button. */
+    private fun SessionListPanelView.newSessionButton(): LinearLayout {
+        val footer = children().filterIsInstance<LinearLayout>().last()
+        return footer.getChildAt(0) as LinearLayout
+    }
+
+    private fun SessionListPanelView.layoutAt(width: Int, height: Int) {
+        measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
+        )
+        layout(0, 0, width, height)
+    }
+
+    @Test
+    fun `the new session button is enabled when there is room`() {
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        val panel = buildPanel(activity, PanelSide.LEFT, 720, 1280)
+        panel.canCreateSession = true
+        panel.layoutAt(720, 1280)
+
+        val button = panel.newSessionButton()
+        assertTrue("the button must accept taps", button.isEnabled)
+        assertTrue("the button must be clickable", button.isClickable)
+        assertEquals("an enabled button is fully opaque", 1f, button.alpha, 0.001f)
+    }
+
+    @Test
+    fun `the new session button is disabled at the session limit`() {
+        // Reported behaviour this replaces: tapping past the limit opened an alert. The button now says
+        // so before the tap, which is the only warning that arrives in time to be useful.
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        val panel = buildPanel(activity, PanelSide.LEFT, 720, 1280)
+        panel.canCreateSession = false
+        panel.layoutAt(720, 1280)
+
+        val button = panel.newSessionButton()
+        assertFalse("the button must refuse taps", button.isEnabled)
+        assertFalse("the button must not be clickable", button.isClickable)
+        assertTrue("a disabled button is dimmed", button.alpha < 1f)
+    }
+
+    @Test
+    fun `a disabled button stays put and keeps its label`() {
+        // Hiding it would read as the feature having disappeared; the row and its wording have to stay so
+        // the panel looks the same, only switched off.
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        val panel = buildPanel(activity, PanelSide.LEFT, 720, 1280)
+        panel.canCreateSession = false
+        panel.layoutAt(720, 1280)
+
+        val button = panel.newSessionButton()
+        assertEquals("the button must still be visible", View.VISIBLE, button.visibility)
+        val label = button.getChildAt(1) as android.widget.TextView
+        assertEquals("New session", label.text.toString())
+    }
+
+    @Test
+    fun `a disabled button does not run the create action`() {
+        // The tap guard is what actually prevents the over-limit creation; the dimming is only the cue.
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        val panel = buildPanel(activity, PanelSide.LEFT, 720, 1280)
+        var presses = 0
+        panel.onNewSession = { presses++ }
+        panel.canCreateSession = false
+        panel.layoutAt(720, 1280)
+
+        panel.newSessionButton().performClick()
+
+        assertEquals("a disabled button must not create anything", 0, presses)
+    }
+
+    @Test
+    fun `re-enabling restores the button`() {
+        // Closing a row frees a slot, and the panel is refreshed in place rather than reopened.
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        val panel = buildPanel(activity, PanelSide.LEFT, 720, 1280)
+        var presses = 0
+        panel.onNewSession = { presses++ }
+
+        panel.canCreateSession = false
+        panel.layoutAt(720, 1280)
+        panel.newSessionButton().performClick()
+        assertEquals(0, presses)
+
+        panel.canCreateSession = true
+        panel.layoutAt(720, 1280)
+        panel.newSessionButton().performClick()
+        assertEquals("the button must work again once there is room", 1, presses)
+    }
+
+    @Test
+    fun `the disabled button is visibly different from the enabled one`() {
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+
+        val enabled = buildPanel(activity, PanelSide.LEFT, 720, 1280).apply {
+            canCreateSession = true
+            layoutAt(720, 1280)
+        }
+        val enabledBitmap = render(enabled, 720, 1280, "button-enabled.png")
+
+        val disabled = buildPanel(activity, PanelSide.LEFT, 720, 1280).apply {
+            canCreateSession = false
+            layoutAt(720, 1280)
+        }
+        val disabledBitmap = render(disabled, 720, 1280, "button-disabled.png")
+
+        assertTrue(
+            "the disabled footer must render differently",
+            !enabledBitmap.sameAs(disabledBitmap),
+        )
+    }
 }

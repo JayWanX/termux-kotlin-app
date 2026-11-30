@@ -23,6 +23,10 @@ jobs:
       with:
         distribution: 'temurin'
         java-version: '17'
+        # Caches the Gradle dependency cache between runs. Without it every push resolved all of
+        # junit, mockk, robolectric, turbine and the coroutine test artifacts from the network again,
+        # which is what made this workflow the one that kept hitting Maven Central's per-IP rate limit.
+        cache: 'gradle'
     - name: Check module layering rules
       run: |
         bash scripts/check-layering.sh

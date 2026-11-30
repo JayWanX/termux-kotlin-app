@@ -230,6 +230,18 @@ abstract class TermuxSharedProperties(
         return getInternalPropertyValue(TermuxPropertyConstants.KEY_TERMINAL_TRANSCRIPT_ROWS, true) as Int
     }
 
+    /**
+     * The most terminal sessions that may be open at once.
+     *
+     * Replaces a hardcoded 8. The bound exists for a reason — each session is a shell process plus a
+     * scrollback buffer — but the right number depends on the device and on how the user works, so it is
+     * a property rather than a constant. Always at least 1, so the app can never be configured into a
+     * state where it refuses to open its first session.
+     */
+    fun getMaxTerminalSessions(): Int {
+        return getInternalPropertyValue(TermuxPropertyConstants.KEY_MAX_TERMINAL_SESSIONS, true) as Int
+    }
+
     fun getTerminalToolbarHeightScaleFactor(): Float {
         return getInternalPropertyValue(TermuxPropertyConstants.KEY_TERMINAL_TOOLBAR_HEIGHT_SCALE_FACTOR, true) as Float
     }
@@ -360,6 +372,7 @@ abstract class TermuxSharedProperties(
                 TermuxPropertyConstants.KEY_TERMINAL_MARGIN_HORIZONTAL -> getTerminalMarginHorizontalInternalPropertyValueFromValue(value)
                 TermuxPropertyConstants.KEY_TERMINAL_MARGIN_VERTICAL -> getTerminalMarginVerticalInternalPropertyValueFromValue(value)
                 TermuxPropertyConstants.KEY_TERMINAL_TRANSCRIPT_ROWS -> getTerminalTranscriptRowsInternalPropertyValueFromValue(value)
+                TermuxPropertyConstants.KEY_MAX_TERMINAL_SESSIONS -> getMaxTerminalSessionsInternalPropertyValueFromValue(value)
 
                 /* float */
                 TermuxPropertyConstants.KEY_TERMINAL_TOOLBAR_HEIGHT_SCALE_FACTOR -> getTerminalToolbarHeightScaleFactorInternalPropertyValueFromValue(value)
@@ -536,6 +549,31 @@ abstract class TermuxSharedProperties(
                 TermuxPropertyConstants.IVALUE_TERMINAL_TRANSCRIPT_ROWS_MIN,
                 TermuxPropertyConstants.IVALUE_TERMINAL_TRANSCRIPT_ROWS_MAX,
                 true, true, LOG_TAG
+            )
+        }
+
+        /**
+         * Returns the int for the value if it is between
+         * [TermuxPropertyConstants.IVALUE_MAX_TERMINAL_SESSIONS_MIN] and
+         * [TermuxPropertyConstants.IVALUE_MAX_TERMINAL_SESSIONS_MAX], otherwise returns
+         * [TermuxPropertyConstants.DEFAULT_IVALUE_MAX_TERMINAL_SESSIONS].
+         *
+         * Note the `ignoreErrorIfValueZero` argument is false here, unlike the sibling helpers: a value of
+         * 0 is a plausible thing for a user to type meaning "none", and it must be logged and clamped to
+         * 1 rather than silently accepted.
+         *
+         * @param value The [String] value to convert.
+         * @return Returns the internal value for value.
+         */
+        @JvmStatic
+        fun getMaxTerminalSessionsInternalPropertyValueFromValue(value: String?): Int {
+            return SharedProperties.getDefaultIfNotInRange(
+                TermuxPropertyConstants.KEY_MAX_TERMINAL_SESSIONS,
+                DataUtils.getIntFromString(value, TermuxPropertyConstants.DEFAULT_IVALUE_MAX_TERMINAL_SESSIONS),
+                TermuxPropertyConstants.DEFAULT_IVALUE_MAX_TERMINAL_SESSIONS,
+                TermuxPropertyConstants.IVALUE_MAX_TERMINAL_SESSIONS_MIN,
+                TermuxPropertyConstants.IVALUE_MAX_TERMINAL_SESSIONS_MAX,
+                true, false, LOG_TAG
             )
         }
 

@@ -211,6 +211,29 @@ object TermuxPropertyConstants {
     @JvmField val IVALUE_TERMINAL_TRANSCRIPT_ROWS_MAX = TerminalEmulator.TERMINAL_TRANSCRIPT_ROWS_MAX
     @JvmField val DEFAULT_IVALUE_TERMINAL_TRANSCRIPT_ROWS = TerminalEmulator.DEFAULT_TERMINAL_TRANSCRIPT_ROWS
 
+    /**
+     * Defines the key for the maximum number of open terminal sessions.
+     *
+     * Upstream Termux hardcodes this at 8, which is a number that arrives with no explanation and cannot
+     * be raised. It is a resource bound rather than a protocol limit — each session holds one shell
+     * process and one 2000-row scrollback buffer — so the user is better placed to decide it than a
+     * constant is. Raised to 32 by default, and the value is clamped rather than rejected so a typo in
+     * `termux.properties` cannot leave the app unable to create any session at all.
+     */
+    const val KEY_MAX_TERMINAL_SESSIONS = "max-terminal-sessions"
+    const val IVALUE_MAX_TERMINAL_SESSIONS_MIN = 1
+
+    /**
+     * Hard ceiling on sessions.
+     *
+     * Not unlimited, because the bound is real: each session is a process plus a scrollback buffer (see
+     * [TerminalEmulator.DEFAULT_TERMINAL_TRANSCRIPT_ROWS]), and an unbounded count would let a user
+     * exhaust the device's memory with a loop. 99 is far past what a phone can use comfortably while
+     * still being a number the settings screen can show in two digits.
+     */
+    const val IVALUE_MAX_TERMINAL_SESSIONS_MAX = 99
+    const val DEFAULT_IVALUE_MAX_TERMINAL_SESSIONS = 32
+
 
     /* float */
 
@@ -355,6 +378,7 @@ object TermuxPropertyConstants {
         KEY_TERMINAL_MARGIN_HORIZONTAL,
         KEY_TERMINAL_MARGIN_VERTICAL,
         KEY_TERMINAL_TRANSCRIPT_ROWS,
+        KEY_MAX_TERMINAL_SESSIONS,
 
         /* float */
         KEY_TERMINAL_TOOLBAR_HEIGHT_SCALE_FACTOR,

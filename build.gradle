@@ -15,13 +15,11 @@ ext {
     markwonVersion = '4.6.2'
 }
 
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
-        maven { url "https://jitpack.io" }
-    }
-}
+// Repositories are declared once, in settings.gradle. This block used to repeat them, which produced a
+// warning on every configuration ("Build was configured to prefer settings repositories over project
+// repositories but repository 'Google' was added by build file 'build.gradle'") and — more importantly —
+// listed mavenCentral() first, so it was the ordering that decided nothing. Kotlin DSL and the Android
+// plugin both resolve through the settings-level repositories, so removing this loses no reachability.
 
 // Apply Detekt to all subprojects
 subprojects {

@@ -70,6 +70,20 @@ class SessionListPanelView(
     /** The footer's primary button. */
     var onNewSession: (() -> Unit)? = null
 
+    /**
+     * Whether a new session may be created right now.
+     *
+     * Set to false when the configured session limit is reached. The button stays in place and keeps its
+     * label — hiding it would make the panel look like it had lost a feature — but it stops responding
+     * and dims, so the reason is visible before the tap rather than as an alert afterwards.
+     */
+    var canCreateSession: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            applyNewSessionEnabled()
+        }
+
     /** The rows currently bound, in display order. */
     var rows: List<SessionRow> = emptyList()
         private set
@@ -79,6 +93,10 @@ class SessionListPanelView(
         private set
 
     private var palette: TermuxUiColorScheme.Scheme = palette
+
+    /** The footer button's icon and label, kept so the disabled state can dim both. */
+    private var newSessionIcon: ImageView? = null
+    private var newSessionLabel: TextView? = null
 
     private val titleView: TextView
     private val emptyView: TextView
@@ -234,7 +252,10 @@ class SessionListPanelView(
                 // one place or the two drift the moment either is retuned.
                 setStroke(dp(1), ComposerTint.focusStroke(palette))
             }
-            setOnClickListener { onNewSession?.invoke() }
+            // Guarded inside the listener as well as by isEnabled: `View.performClick()` does not consult
+            // the enabled flag, and an accessibility service or a test can reach a disabled button that
+            // way. The flag alone would let an over-limit session through.
+            setOnClickListener { if (canCreateSession) onNewSession?.invoke() }
             addView(
                 ImageView(context).apply {
                     setImageResource(R.drawable.ic_add)
@@ -251,11 +272,51 @@ class SessionListPanelView(
                     setTextColor(palette.primary)
                 },
             )
+            // Captured after the children exist, so the disabled state can dim them.
+            newSessionIcon = getChildAt(0) as? ImageView
+            newSessionLabel = getChildAt(1) as? TextView
         }
         addView(
             newSessionButton,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT),
         )
+        applyNewSessionEnabled()
+    }
+
+    /**
+     * Paints the footer button for its current enabled state.
+     *
+     * Called from the setter, from construction, and from [setPalette] — a palette change has to
+     * reproduce the disabled look rather than resetting the button to full strength.
+     */
+    private fun applyNewSessionEnabled() {
+        val button = newSessionButton ?: return
+        val enabled = canCreateSession
+        button.isEnabled = enabled
+        button.isClickable = enabled
+        button.alpha = if (enabled) 1f else ComposerSpec.DISABLED_ALPHA
+
+        // The stroke and the label both carry the accent, so both have to be muted together; dimming only
+        // the alpha of the whole view would also wash out the surface behind it.
+        (button.background as? GradientDrawable)?.apply {
+            if (enabled) {
+                setColor(palette.surfaceVariant)
+                setStroke(dp(1), ComposerTint.focusStroke(palette))
+            } else {
+                // A neutral outline in the disabled state: the accent border is the affordance, and
+                // leaving it lit would say the button is still available.
+                setColor(palette.surfaceVariant)
+                setStroke(dp(1), ComposerTint.stroke(palette))
+            }
+        }
+        val tint = if (enabled) palette.primary else palette.onSurfaceMuted
+        newSessionIcon?.imageTintList = android.content.res.ColorStateList.valueOf(tint)
+        newSessionLabel?.setTextColor(tint)
+        button.contentDescription = if (enabled) {
+            context.getString(R.string.action_new_session)
+        } else {
+            context.getString(R.string.action_new_session_limited)
+        }
     }
 
     /** Replaces the rows. Called on every refresh, which is cheap at eight. */
@@ -281,15 +342,9 @@ class SessionListPanelView(
         titleView.setTextColor(palette.onSurface)
         emptyView.setTextColor(palette.onSurfaceMuted)
         dividerView.setBackgroundColor(palette.outline)
-        newSessionButton?.let { button ->
-            (button.background as? GradientDrawable)?.apply {
-                setColor(palette.surfaceVariant)
-                setStroke(dp(1), ComposerTint.focusStroke(palette))
-            }
-            (button.getChildAt(0) as? ImageView)?.imageTintList =
-                android.content.res.ColorStateList.valueOf(palette.primary)
-            (button.getChildAt(1) as? TextView)?.setTextColor(palette.primary)
-        }
+        // Re-applied rather than repainted inline: the button has two states now, and a palette change
+        // must reproduce the disabled one instead of lighting the accent back up.
+        applyNewSessionEnabled()
         rebuildRows()
     }
 
