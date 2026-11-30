@@ -1,16 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-      Terminal status strip. The only colours left in this file that are still resolved through
-      resources: the strip is an XML-inflated view with no access to the runtime palette.
-
-      The session panel's colours used to live below this and were overridden in values-night. They are
-      now derived from the live terminal background (TerminalPalette) and painted from code, so the
-      resources went with them — keeping copies would have implied the panel follows the system's
-      light/dark setting, which is the behaviour that was replaced.
+      Terminal status strip. The only colours here that are still resolved through resources, because
+      the strip is an XML-inflated view with no access to the runtime palette.
     -->
     <color name="status_running_text">#FFE8EAED</color>
     <color name="status_running_bg">#FF2E4A32</color>
     <color name="status_exited_text">#FFFFFFFF</color>
     <color name="status_exited_bg">#FF6B2B2B</color>
+
+    <!--
+      Terminal toolbar composer.
+
+      These mirror com.termux.shared.theme.TermuxUiColorScheme exactly. XML cannot reference that
+      object, so the values are duplicated here and must be changed together — the point is that the
+      quick-input bar and the assistant's composer are the same control in the same palette, not two
+      designs that happen to sit near each other.
+    -->
+
+    <!-- Fill: the palette's surfaceVariant. -->
+    <color name="composer_surface_dark">#FF191C1F</color>
+    <color name="composer_surface_light">#FFF4F5F6</color>
+
+    <!--
+      Border: onSurfaceVariant at 35% over the fill, pre-composited.
+      A border at full `outline` strength sat within a couple of percent of the fill and read as no
+      border at all, which is the bug the assistant's field had.
+    -->
+    <color name="composer_stroke_dark">#FF464A4E</color>
+    <color name="composer_stroke_light">#FFC0C3C5</color>
+
+    <!-- Text and hint. -->
+    <color name="composer_text_dark">#FFE6E8EA</color>
+    <color name="composer_text_light">#FF1A1C1E</color>
+    <color name="composer_hint_dark">#FF9AA0A6</color>
+    <color name="composer_hint_light">#FF5F656B</color>
+
+    <!-- Accent send button, with the glyph colour the palette's onPrimary gives. -->
+    <color name="composer_accent_dark">#FF8AA9A4</color>
+    <color name="composer_accent_light">#FF4F7A74</color>
+    <color name="composer_on_accent_dark">#FF0E1413</color>
+    <color name="composer_on_accent_light">#FFFFFFFF</color>
+
+    <!-- Selection highlight, shared: a translucent accent reads against both fills. -->
+    <color name="toolbar_input_highlight">#4D8AA9A4</color>
 </resources>

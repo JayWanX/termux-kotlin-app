@@ -104,6 +104,11 @@ object TerminalToolbarViewPager {
                 val editText = layout.findViewById<EditText>(R.id.terminal_toolbar_text_input)
                 val sendButton = layout.findViewById<ImageButton>(R.id.terminal_toolbar_text_input_send)
 
+                // Painted from the same palette as the assistant's composer so the two controls on
+                // screen look like one design rather than two apps.
+                ToolbarComposerStyle.applyInput(editText, mActivity)
+                ToolbarComposerStyle.applySend(sendButton, mActivity)
+
                 if (mSavedTextInput != null) {
                     editText.setText(mSavedTextInput)
                     mSavedTextInput = null

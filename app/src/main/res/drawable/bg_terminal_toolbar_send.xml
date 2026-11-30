@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Circular accent background for the toolbar send button. -->
+<!--
+  Circular background for the toolbar's send button.
+
+  Same 40dp circular accent as the assistant's send button, so the two composers read as one control.
+  The colour comes from toolbarSendBackgroundColor at bind time rather than being baked in here: the
+  fill has to change with the terminal's light/dark state, and the icon has to contrast against
+  whatever that fill turns out to be.
+-->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="oval">
-    <solid android:color="@color/brand_accent_dark" />
+    <solid android:color="#00000000" />
 </shape>

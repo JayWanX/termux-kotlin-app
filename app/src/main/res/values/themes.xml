@@ -81,6 +81,20 @@
         <item name="extraKeysButtonActiveTextColor">@color/brand_accent_dark</item>
         <item name="extraKeysButtonBackgroundColor">@color/black</item>
         <item name="extraKeysButtonActiveBackgroundColor">@color/extra_keys_pressed_background</item>
+
+        <!--
+          Quick-input composer, matched to the assistant's: the palette's surfaceVariant fill, a border
+          lifted to 35% onSurfaceVariant (an `outline` border sat within a couple of percent of the
+          fill and read as no border at all), onSurface text, and the accent send button with the
+          glyph colour the palette's onPrimary gives.
+        -->
+        <item name="toolbarInputBackgroundColor">@color/composer_surface_dark</item>
+        <item name="toolbarInputStrokeColor">@color/composer_stroke_dark</item>
+        <item name="toolbarInputTextColor">@color/composer_text_dark</item>
+        <item name="toolbarInputHintColor">@color/composer_hint_dark</item>
+        <item name="toolbarInputCursorColor">@color/composer_accent_dark</item>
+        <item name="toolbarSendBackgroundColor">@color/composer_accent_dark</item>
+        <item name="toolbarSendIconColor">@color/composer_on_accent_dark</item>
     </style>
 
     <style name="Theme.TermuxActivity.Light" parent="Theme.TermuxApp.Light">
@@ -91,6 +105,14 @@
         <item name="extraKeysButtonActiveTextColor">@color/brand_accent_light</item>
         <item name="extraKeysButtonBackgroundColor">@color/white</item>
         <item name="extraKeysButtonActiveBackgroundColor">@color/extra_keys_pressed_background_light</item>
+
+        <item name="toolbarInputBackgroundColor">@color/composer_surface_light</item>
+        <item name="toolbarInputStrokeColor">@color/composer_stroke_light</item>
+        <item name="toolbarInputTextColor">@color/composer_text_light</item>
+        <item name="toolbarInputHintColor">@color/composer_hint_light</item>
+        <item name="toolbarInputCursorColor">@color/composer_accent_light</item>
+        <item name="toolbarSendBackgroundColor">@color/composer_accent_light</item>
+        <item name="toolbarSendIconColor">@color/composer_on_accent_light</item>
     </style>
 
     <!-- Settings and other preference based screens. -->

@@ -1,3 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!--
+      Colours for the terminal toolbar's text input and send button.
+
+      Declared as theme attributes rather than as literal colours in the layout because the toolbar
+      sits over the terminal, and the terminal may be light or dark. Hardcoding white-on-white made the
+      whole bar invisible on a light terminal.
+
+      The values for each variant live in themes.xml and mirror
+      com.termux.shared.theme.TermuxUiColorScheme, i.e. the same palette the assistant's composer uses.
+    -->
+    <attr name="toolbarInputBackgroundColor" format="color|reference" />
+    <attr name="toolbarInputStrokeColor" format="color|reference" />
+    <attr name="toolbarInputTextColor" format="color|reference" />
+    <attr name="toolbarInputHintColor" format="color|reference" />
+    <attr name="toolbarInputCursorColor" format="color|reference" />
+    <attr name="toolbarSendBackgroundColor" format="color|reference" />
+    <attr name="toolbarSendIconColor" format="color|reference" />
 </resources>
