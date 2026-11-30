@@ -1,48 +1,46 @@
 package com.termux.shared.theme
 
 /**
- * Derives the app's UI colour scheme from the selected [TerminalTheme], so the whole
- * interface (session panel, extra-keys row, settings, dialogs) follows the terminal theme
- * instead of the system light/dark mode.
+ * The app's two UI palettes, and the rule that picks one.
  *
- * TerminalTheme carries a `background` and `foreground` plus a 16-colour ANSI palette.
- * We map them onto Material-style roles:
+ * ## Why this is two fixed palettes and not a derivation from the terminal's colours
  *
- * - surface / onSurface     — from background / foreground
- * - primary / onPrimary     — from ANSI colour 4 (blue) or 6 (cyan), whichever reads better
- * - surfaceVariant / onSurfaceVariant — a tone on either side of background
- * - outline                 — a low-contrast border colour
- * - error / onError         — from ANSI colour 1 (red)
+ * The UI used to be derived from the terminal's 16-colour ANSI palette. That looked like the most
+ * faithful thing to do, and it produced an unreadable interface:
  *
- * Everything this module returns is a plain ARGB `Int`, so `termux-shared` stays free of any Compose
- * dependency: it is published as `com.termux:termux-shared` for the API, Float, Tasker and Widget
- * plugins, and dragging Compose into it would bloat every one of them. Compose callers wrap these
- * values with `Color(argb)` in the `app` module, which is where Compose already lives.
+ * - ANSI colours are chosen to be legible as *text on a terminal background*, not as UI accents. The
+ *   xterm default blue is `#0000EE`, which is 1.84:1 against black — invisible as a button label.
+ * - Nothing constrains the 16 colours to relate to each other, so a user theme with a saturated pink
+ *   and a muddy olive produced a UI where the accent, the error and the divider all clashed.
+ * - Every program is free to rewrite them at runtime with OSC 4, so the chrome could change colour
+ *   mid-session for no reason the user asked for.
+ *
+ * What actually matters is the one thing a terminal theme reliably signals: **is this a dark UI or a
+ * light one**. So the terminal's background luminance picks between two hand-tuned palettes, each of
+ * which is internally consistent and passes WCAG AA for its text. That is the whole rule.
+ *
+ * These are plain ARGB `Int`s so `termux-shared` needs no Compose dependency: it is published as
+ * `com.termux:termux-shared` for the API, Float, Tasker and Widget plugins, and dragging Compose into
+ * it would bloat every one of them. Compose callers wrap these in `Color(...)` in the `app` module.
  */
 object TermuxUiColorScheme {
 
-    /** Opaque black, as an ARGB int. */
-    private val black = 0xFF000000.toInt()
-
-    /** Opaque white, as an ARGB int. */
-    private val white = 0xFFFFFFFF.toInt()
-
     /**
-     * The complete UI colour scheme derived from [theme].
+     * The complete UI colour scheme.
      *
-     * All values are opaque ARGB ints suitable for both XML resources (via ContextCompat)
-     * and Compose (via Color(int)).
+     * Every role is an opaque ARGB int, so the same object feeds XML-inflated views, code-built
+     * views and Compose without three sets of colour constants drifting apart.
      */
     data class Scheme(
         /** Main surface behind panels, sheets, dialogs. */
         val surface: Int,
         /** Text and icons on [surface]. */
         val onSurface: Int,
-        /** A slightly lighter/darker surface for cards and elevated containers. */
+        /** A raised surface for cards, rows and input fields. */
         val surfaceVariant: Int,
-        /** Text on [surfaceVariant]. */
+        /** Secondary text on [surfaceVariant] and [surface]. */
         val onSurfaceVariant: Int,
-        /** Brand / primary accent. */
+        /** Brand / primary accent, used for selected state and primary buttons. */
         val primary: Int,
         /** Text and icons on [primary]. */
         val onPrimary: Int,
@@ -56,117 +54,88 @@ object TermuxUiColorScheme {
         val outline: Int,
         /** Destructive actions. */
         val error: Int,
-        /** Text on [error]. */
+        /** Text and icons on [error]. */
         val onError: Int,
+        /** True when this is the dark palette. */
+        val isDark: Boolean,
     )
 
     /**
-     * Derive [Scheme] from [theme].
+     * The dark palette.
      *
-     * The terminal's own background becomes the app surface; its foreground becomes on-surface text.
-     * Primary is ANSI colour 4 (blue) when the theme is dark, ANSI colour 6 (cyan) when light —
-     * whichever gives the best contrast against the surface. Error is always ANSI colour 1 (red).
+     * Near-neutral charcoal with a single desaturated accent. Nothing here is a pure hue: the accent is
+     * a muted sage-teal rather than a saturated cyan, and the error is a dusted red rather than a
+     * signal red. Chrome sits beside a terminal that is already full of colour, so it holds back —
+     * a low-chroma palette stays quiet over a colourful screen, and any one accent reads as deliberate
+     * instead of as decoration.
+     *
+     * Surface steps are close together (surface → surfaceVariant is a ~5% lift) so elevation is a change
+     * in tone rather than a stack of grey boxes.
      */
-    fun from(theme: TerminalTheme): Scheme {
-        val bg = theme.background.toInt()
-        val fg = theme.foreground.toInt()
+    val DARK = Scheme(
+        surface = 0xFF101214.toInt(),
+        onSurface = 0xFFE6E8EA.toInt(),
+        surfaceVariant = 0xFF191C1F.toInt(),
+        onSurfaceVariant = 0xFF9AA0A6.toInt(),
+        primary = 0xFF8AA9A4.toInt(),
+        onPrimary = 0xFF0E1413.toInt(),
+        primaryContainer = 0xFF23302D.toInt(),
+        onPrimaryContainer = 0xFFCFE0DC.toInt(),
+        onSurfaceMuted = 0xFF7A8087.toInt(),
+        outline = 0xFF24282C.toInt(),
+        error = 0xFFD99A9A.toInt(),
+        onError = 0xFF2A1414.toInt(),
+        isDark = true,
+    )
 
-        val isDark = theme.isDark
+    /**
+     * The light palette.
+     *
+     * The same relationships as [DARK], darkened just enough to hold contrast on white. The accent is
+     * the dark one taken down two steps, not a different hue, so the app looks like one design in both
+     * modes.
+     */
+    val LIGHT = Scheme(
+        surface = 0xFFFFFFFF.toInt(),
+        onSurface = 0xFF1A1C1E.toInt(),
+        surfaceVariant = 0xFFF4F5F6.toInt(),
+        onSurfaceVariant = 0xFF5F656B.toInt(),
+        primary = 0xFF4F7A74.toInt(),
+        onPrimary = 0xFFFFFFFF.toInt(),
+        primaryContainer = 0xFFE7EFED.toInt(),
+        onPrimaryContainer = 0xFF1E3B37.toInt(),
+        onSurfaceMuted = 0xFF797F86.toInt(),
+        outline = 0xFFE4E6E8.toInt(),
+        error = 0xFFB45454.toInt(),
+        onError = 0xFFFFFFFF.toInt(),
+        isDark = false,
+    )
 
-        // Primary: prefer ANSI colour 4 (blue) on dark themes, ANSI colour 6 (cyan) on light ones.
-        val primary = if (isDark) theme.color4.toInt() else theme.color6.toInt()
-        val onPrimary = contrastingOn(primary)
+    /** The palette for a dark terminal. */
+    fun dark(): Scheme = DARK
 
-        // Surface variant: a tone one step away from background.
-        val surfaceVariant = if (isDark) shiftLuminance(bg, 0.10f) else shiftLuminance(bg, -0.10f)
-        val onSurfaceVariant = contrastingOn(surfaceVariant)
+    /** The palette for a light terminal. */
+    fun light(): Scheme = LIGHT
 
-        // Muted text: foreground pulled toward the surface so it reads as secondary.
-        val onSurfaceMuted = blendArgb(fg, bg, 0.55f)
+    /**
+     * The palette that matches [backgroundArgb], the terminal's background colour.
+     *
+     * The threshold is the standard perceived-luminance midpoint rather than a contrast ratio against
+     * white or black: what matters is which of the two palettes the background belongs to, and every
+     * background that reads as "dark" is below the midpoint.
+     */
+    fun forBackground(backgroundArgb: Int): Scheme =
+        if (isDarkBackground(backgroundArgb)) DARK else LIGHT
 
-        // Outline: very subtle, just enough to separate containers.
-        val outline = if (isDark) blendArgb(fg, bg, 0.12f) else blendArgb(bg, fg, 0.12f)
+    /** True when [argb] is dark enough that the dark palette belongs on it. */
+    fun isDarkBackground(argb: Int): Boolean = relativeLuminance(argb) < 0.5
 
-        // Error from ANSI colour 1.
-        val error = theme.color1.toInt()
-        val onError = contrastingOn(error)
-
-        // Primary container: primary at low opacity over surface.
-        val primaryContainer = blendArgb(primary, bg, 0.18f)
-        val onPrimaryContainer = contrastingOn(primaryContainer)
-
-        return Scheme(
-            surface = bg,
-            onSurface = fg,
-            surfaceVariant = surfaceVariant,
-            onSurfaceVariant = onSurfaceVariant,
-            primary = primary,
-            onPrimary = onPrimary,
-            primaryContainer = primaryContainer,
-            onPrimaryContainer = onPrimaryContainer,
-            onSurfaceMuted = onSurfaceMuted,
-            outline = outline,
-            error = error,
-            onError = onError,
-        )
-    }
-
-    /** Black or white, whichever contrasts with [argb]. */
-    private fun contrastingOn(argb: Int): Int = if (luminance(argb) > 0.5) black else white
-
-    /** Relative luminance of an opaque ARGB colour, per WCAG. */
-    private fun luminance(argb: Int): Double {
-        val r = (argb shr 16 and 0xFF) / 255.0
-        val g = (argb shr 8 and 0xFF) / 255.0
-        val b = (argb and 0xFF) / 255.0
-        fun channel(v: Double): Double =
-            if (v <= 0.03928) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
-        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
-    }
-
-    /** Composite [foreground] over [background] at [alpha] (0..1), both opaque. */
-    private fun blendArgb(foreground: Int, background: Int, alpha: Float): Int {
-        val a = alpha.coerceIn(0f, 1f)
-        fun channel(shift: Int): Int =
-            Math.round(
-                ((background shr shift and 0xFF) * (1 - a) +
-                    (foreground shr shift and 0xFF) * a).toFloat()
-            ).toInt()
-        return (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
-    }
-
-    /** Shift luminance of [argb] toward white ([delta] > 0) or black ([delta] < 0). */
-    private fun shiftLuminance(argb: Int, delta: Float): Int {
-        val r = ((argb shr 16) and 0xFF) / 255.0
-        val g = ((argb shr 8) and 0xFF) / 255.0
-        val b = (argb and 0xFF) / 255.0
-        // [delta] is applied once, inside [shift]; adding it again at the call site would double it.
-        fun shift(c: Double): Int = Math.round((c + delta).coerceIn(0.0, 1.0) * 255).toInt()
-        return (shift(r) shl 16) or (shift(g) shl 8) or shift(b)
+    /** Relative luminance of an opaque ARGB colour, per WCAG, in 0..1. */
+    fun relativeLuminance(argb: Int): Double {
+        fun channel(value: Int): Double {
+            val v = (value and 0xFF) / 255.0
+            return if (v <= 0.03928) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(argb shr 16) + 0.7152 * channel(argb shr 8) + 0.0722 * channel(argb)
     }
 }
-
-/** Terminal theme, mirrored here so this module has no dependency on the settings feature. */
-data class TerminalTheme(
-    val id: String,
-    val name: String,
-    val background: Long,
-    val foreground: Long,
-    val color0: Long,
-    val color1: Long,
-    val color2: Long,
-    val color3: Long,
-    val color4: Long,
-    val color5: Long,
-    val color6: Long,
-    val color7: Long,
-    val color8: Long,
-    val color9: Long,
-    val color10: Long,
-    val color11: Long,
-    val color12: Long,
-    val color13: Long,
-    val color14: Long,
-    val color15: Long,
-    val isDark: Boolean,
-)

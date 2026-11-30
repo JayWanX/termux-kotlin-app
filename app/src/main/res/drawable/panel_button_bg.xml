@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Touch feedback for the panel's buttons, without the platform's list-selector background. -->
-<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/panel_ripple">
-    <item android:drawable="@android:color/transparent" />
-</ripple>

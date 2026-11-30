@@ -28,6 +28,13 @@ class AiPanelController(
     private val terminal: TerminalControl,
     /** True on narrow screens, where labels are abbreviated to fit the side panel. */
     private val compact: Boolean = false,
+    /**
+     * Resolves the palette from the colours the terminal is rendering with.
+     *
+     * Read inside the composition, so a theme change or an OSC 4 sequence repaints the panel instead of
+     * leaving it in the colours it was first mounted with.
+     */
+    private val paletteProvider: () -> com.termux.shared.theme.TermuxUiColorScheme.Scheme? = { null },
 ) {
 
     companion object {
@@ -199,7 +206,7 @@ class AiPanelController(
                     onToggleSteps = { messageId -> current.toggleSteps(messageId) },
                     compact = compact,
                     openedAtMs = openedAtMs.value,
-                    theme = null, // TODO: resolve from StylingManager once available in controller
+                    palette = paletteProvider(),
                 )
             }
         }

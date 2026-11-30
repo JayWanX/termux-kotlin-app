@@ -47,7 +47,40 @@
         <item name="windowNoTitle">true</item>
     </style>
 
+    <!--
+      BaseActivity Dark DarkActionBar theme.
 
+      Defined here in values/ rather than only in values-night/ so it can be selected explicitly with
+      an android:theme attribute. The DayNight variants below resolve against the system setting, which
+      says nothing about the terminal behind the UI: on a phone in light mode with a dark terminal the
+      framework would hand back the light base and every menu, popup and dialog would come out white.
+      This one is chosen outright by the app's own themes instead.
+    -->
+    <style name="Theme.BaseActivity.Dark.DarkActionBar" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="colorPrimary">@color/brand_accent_dark</item>
+        <item name="colorPrimaryVariant">@color/brand_accent_dark_variant</item>
+        <item name="colorOnPrimary">@color/black</item>
+
+        <item name="colorSecondary">@color/grey_400</item>
+        <item name="colorSecondaryVariant">@color/grey_500</item>
+        <item name="colorOnSecondary">@color/black</item>
+
+        <item name="android:statusBarColor" tools:targetApi="l">@color/appbar_dark</item>
+        <item name="colorPrimaryDark" tools:targetApi="l">@color/appbar_dark_variant</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="m">false</item>
+
+        <item name="android:textColorPrimary">@color/on_surface_dark</item>
+        <item name="android:textColorLink">@color/blue_link_dark</item>
+        <item name="android:colorBackground">@color/surface_dark</item>
+
+        <item name="alertDialogTheme">@style/ThemeOverlay.BaseDialog.Dark</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.BaseDialog.Dark</item>
+    </style>
+
+    <style name="Theme.BaseActivity.Dark.NoActionBar" parent="Theme.BaseActivity.Dark.DarkActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+    </style>
 
     <!-- BaseActivity DayNight DarkActionBar theme. -->
     <style name="Theme.BaseActivity.DayNight.DarkActionBar" parent="Theme.BaseActivity.Light.DarkActionBar"/>
@@ -96,6 +129,26 @@
 
     <!-- BaseDialog DayNight theme. -->
     <style name="ThemeOverlay.BaseDialog.DayNight" parent="ThemeOverlay.BaseDialog.Light"/>
+
+    <!--
+      BaseDialog Dark theme. Same values as the night variant, but declared in values/ so it can be
+      named explicitly instead of resolved through DayNight. See Theme.BaseActivity.Dark.DarkActionBar.
+    -->
+    <style name="ThemeOverlay.BaseDialog.Dark" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="colorPrimary">@color/brand_accent_dark</item>
+        <item name="colorPrimaryVariant">@color/brand_accent_dark_variant</item>
+        <item name="colorOnPrimary">@color/black</item>
+
+        <item name="colorSecondary">@color/grey_400</item>
+        <item name="colorSecondaryVariant">@color/grey_500</item>
+        <item name="colorOnSecondary">@color/black</item>
+
+        <item name="colorSurface">@color/surface_container_dark</item>
+        <item name="colorOnSurface">@color/on_surface_dark</item>
+
+        <item name="materialAlertDialogTitlePanelStyle">@style/BaseDialog.Title.Panel</item>
+        <item name="materialAlertDialogBodyTextStyle">@style/BaseDialog.Message.Text.Dark</item>
+    </style>
 
     <!-- BaseDialog extended classes DayNight themes. -->
     <style name="ThemeOverlay.MessageDialog.DayNight" parent="ThemeOverlay.BaseDialog.DayNight"/>

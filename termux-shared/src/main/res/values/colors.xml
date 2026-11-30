@@ -51,6 +51,12 @@
     -->
     <color name="extra_keys_pressed_background">#FF7A858C</color>
 
+    <!--
+      The light-terminal counterpart. The extra-keys bar sits over the terminal itself, so on a white
+      terminal the default pressed fill is too dark to read as a press rather than as a black block.
+    -->
+    <color name="extra_keys_pressed_background_light">#FFB8C2C8</color>
+
     <color name="red_error">#DC143C</color>
     <color name="red_error_link">#FC143C</color>
 

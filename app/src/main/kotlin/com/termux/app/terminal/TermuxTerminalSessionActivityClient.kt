@@ -45,15 +45,6 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
      */
     private var mSessionListPanel: SessionListPanelController? = null
 
-    /**
-     * Whether the panel's hint line has been dismissed.
-     *
-     * Stored in its own preferences file rather than in the app's settings: this is UI state, not something
-     * the user configures, and [com.termux.shared.termux.settings.preferences.TermuxPreferenceConstants] is
-     * the registry of the latter.
-     */
-    private var sessionPanelHintSeen = false
-
     /** Called by the activity when it creates the panel. */
     fun attachSessionListPanel(panel: SessionListPanelController) {
         mSessionListPanel = panel
@@ -66,9 +57,6 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
     fun onCreate() {
         // Set terminal fonts and colors
         checkForFontAndColors()
-
-        sessionPanelHintSeen = mActivity.getSharedPreferences(PANEL_PREFS, android.content.Context.MODE_PRIVATE)
-            .getBoolean(PREF_HINT_SEEN, false)
     }
 
     /**
@@ -574,19 +562,36 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
         return if (index < 0) null else mActivity.termuxService?.getTermuxSession(index)?.terminalSession
     }
 
-    /** The row's refresh icon: restart the session's shell. */
-    override fun onRowRefresh(sessionId: String) {
+    /** The row's actions, dispatched by id so a session created or finished since the row was built
+     * cannot be acted on by mistake. */
+    override fun onRowAction(sessionId: String, action: SessionRowAction) {
         val session = sessionForId(sessionId) ?: return
-        session.finishIfRunning()
-        addNewSession(false, null)
+        when (action) {
+            // Restart the shell in place rather than appending a new session: the row that was tapped
+            // stays where it is in the list, and a refresh that appended a session would slowly fill
+            // the panel with duplicates.
+            SessionRowAction.REFRESH -> restartSession(session)
+            SessionRowAction.RENAME -> renameSession(session)
+            // Ends the process; the row disappears when the service reports the exit.
+            SessionRowAction.FINISH -> session.finishIfRunning()
+            // A dead session has no process left, so it only has to be dropped from the list.
+            SessionRowAction.CLOSE -> removeFinishedSession(session)
+        }
         mSessionListPanel?.refresh()
     }
 
-    /** The row's close icon: end the session and drop it from the list. */
-    override fun onRowClose(sessionId: String) {
-        val session = sessionForId(sessionId) ?: return
-        removeFinishedSession(session)
-        mSessionListPanel?.refresh()
+    /**
+     * Replaces a session's shell with a fresh one, in the same list position.
+     *
+     * The old shell is finished first, and the new one is created only once the service has removed it:
+     * creating it while the old one is still alive would put the two side by side, which is not what a
+     * "restart this session" action promises.
+     */
+    private fun restartSession(session: TerminalSession) {
+        val index = indexOfSessionId(session.mSessionName ?: session.getPid().toString())
+        session.finishIfRunning()
+        if (index >= 0) removeFinishedSession(session)
+        addNewSession(false, null)
     }
 
     override fun onNewSessionRequested() {
@@ -622,15 +627,7 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
         mSessionListPanel?.refresh()
     }
 
-    /** The hint line is shown until the panel has been used once. */
-    override fun isFirstOpen(): Boolean = sessionPanelHintSeen.not()
-
-    override fun markUsed() {
-        if (sessionPanelHintSeen) return
-        sessionPanelHintSeen = true
-        mActivity.getSharedPreferences(PANEL_PREFS, android.content.Context.MODE_PRIVATE)
-            .edit().putBoolean(PREF_HINT_SEEN, true).apply()
-    }
+    /** The row actions are dispatched above; the hint it used to retire is gone with the status line. */
 
     /**
      * Opens the session template picker.
@@ -748,9 +745,34 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
         private const val MAX_SESSIONS = 8
         private const val LOG_TAG = "TermuxTerminalSessionActivityClient"
 
-        /** Where the panel's hint-line dismissal is stored, apart from the user's settings. */
-        private const val PANEL_PREFS = "session_panel_ui"
-        private const val PREF_HINT_SEEN = "hint_seen"
+        /**
+         * Whether the UI palette should be the dark one, decided before any session exists.
+         *
+         * [setActivityTheme][com.termux.app.TermuxActivity] runs before the service is bound, so this
+         * cannot ask the emulator. It reads the same `colors.properties` that
+         * [checkForFontAndColors] later applies, and falls back to the built-in scheme's background
+         * when the file is absent. A failure here must never prevent the activity from starting, so
+         * every problem resolves to "dark", which is the default terminal.
+         */
+        @JvmStatic
+        fun preferredPaletteIsDark(context: android.content.Context): Boolean = try {
+            val props = java.util.Properties()
+            val file = TermuxConstants.TERMUX_COLOR_PROPERTIES_FILE
+            if (file.isFile) {
+                java.io.FileInputStream(file).use { props.load(it) }
+            }
+            val background = if (file.isFile && props.getProperty("background") != null) {
+                TerminalColors.parse(props.getProperty("background")).takeIf { it != 0 }
+            } else {
+                null
+            } ?: com.termux.terminal.TerminalColors.COLOR_SCHEME.mDefaultColors[
+                com.termux.terminal.TextStyle.COLOR_INDEX_BACKGROUND
+            ]
+            com.termux.shared.theme.TermuxUiColorScheme.isDarkBackground(background)
+        } catch (e: Exception) {
+            Logger.logStackTraceWithMessage(LOG_TAG, "Failed to resolve the preferred palette", e)
+            true
+        }
 
         /** How long to wait for a new shell before typing a template's initial command. */
         private const val TEMPLATE_START_DELAY_MS: Long = 350L

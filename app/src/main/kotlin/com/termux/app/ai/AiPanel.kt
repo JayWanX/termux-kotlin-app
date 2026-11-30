@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.termux.app.ui.compose.theme.TermuxTheme
 import com.termux.app.ui.settings.data.Theme
 import com.termux.shared.terminal.TerminalState
+import com.termux.shared.theme.TermuxUiColorScheme
 
 /**
  * Travel that counts as a deliberate dismiss swipe inside the panel.
@@ -123,10 +125,10 @@ fun AiPanel(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     openedAtMs: Long = 0L,
+    palette: TermuxUiColorScheme.Scheme? = null,
     theme: Theme? = null,
 ) {
-    val effectiveTheme = theme ?: Theme.DARK_STEEL
-    TermuxTheme(theme = effectiveTheme) {
+    TermuxTheme(palette = palette, theme = theme) {
         val listState = rememberLazyListState()
         // Saveable so a rotation or activity recreation does not discard a half-typed question.
         var input by rememberSaveable { mutableStateOf("") }
@@ -417,10 +419,18 @@ private fun MessageBubble(
 ) {
     val isUser = message.role == ChatMsg.ROLE_USER
     val alignment = if (isUser) Alignment.End else Alignment.Start
+    // Both sides get a filled bubble. The user's is the accent colour so it is unmistakable at a
+    // glance which half of the conversation it belongs to; the assistant's is a quiet tint of the
+    // surface, because a long reply in the accent colour would be a block of shouting.
     val background = if (isUser) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
         MaterialTheme.colorScheme.surfaceVariant
+    }
+    val textColor = if (isUser) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
     }
 
     Column(Modifier.fillMaxWidth(), horizontalAlignment = alignment) {
@@ -434,16 +444,19 @@ private fun MessageBubble(
         if (message.text.isNotBlank()) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(if (isUser) 0.9f else 1f)
-                    .background(background, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 9.dp, vertical = 7.dp),
+                    // A bubble that spans the full width is not a bubble: it is a background. Both
+                    // sides are capped so the shape stays readable and the side it hangs from is
+                    // obvious without reading a single word.
+                    .fillMaxWidth(0.86f)
+                    .background(background, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
             ) {
                 if (isUser) {
                     // User input is shown verbatim; rendering it as Markdown would mangle commands.
                     Text(
                         text = message.text,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = textColor,
                     )
                 } else {
                     MarkdownText(
@@ -661,7 +674,7 @@ private fun InputBar(
     val centered = ComposerLayout.sendButtonCentered(fieldHeight, density)
 
     Row(
-        modifier = Modifier.fillMaxWidth().padding(6.dp),
+        modifier = Modifier.fillMaxWidth().padding(8.dp),
         // Centred against a single line, bottom-aligned once the field wraps: a centred button next to a
         // four-line field ends up floating halfway up the text, which is harder to hit than it looks.
         verticalAlignment = if (centered) Alignment.CenterVertically else Alignment.Bottom,
@@ -674,13 +687,39 @@ private fun InputBar(
                 .heightIn(max = 96.dp)
                 .onSizeChanged { fieldHeight = it.height },
             enabled = enabled,
-            placeholder = { Text("Ask about the terminal…", style = MaterialTheme.typography.bodySmall) },
+            placeholder = {
+                Text(
+                    "Ask about the terminal…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
             textStyle = MaterialTheme.typography.bodySmall,
             maxLines = 4,
+            // Explicit colours: with the defaults, the container is transparent and the border is
+            // drawn in `outline`, which sits within a couple of percent of the surface on a dark
+            // palette. The result reads as a floating caret with no field, which is what made the
+            // composer look broken. A faintly filled container plus a border that is actually visible
+            // is what makes it look typable.
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                // Lifted off the container rather than left at `outline`: the container is
+                // surfaceVariant, and outline-vs-surfaceVariant is the pair that disappeared.
+                unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                disabledBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                cursorColor = MaterialTheme.colorScheme.primary,
+            ),
+            shape = RoundedCornerShape(10.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { onSend() }),
         )
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(6.dp))
         FilledIconButton(
             onClick = onSend,
             enabled = enabled && value.isNotBlank(),

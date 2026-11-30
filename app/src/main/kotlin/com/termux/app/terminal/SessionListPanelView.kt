@@ -2,35 +2,43 @@ package com.termux.app.terminal
 
 import android.content.Context
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import com.termux.R
+import com.termux.shared.theme.TermuxUiColorScheme
 import kotlin.math.abs
 
 /**
  * The session list as a side panel.
  *
- * Built in code, like the rest of the terminal chrome, so there is no layout file to keep in step with the
- * row structure.
+ * Built in code, like the rest of the terminal chrome, so there is no layout file to keep in step with
+ * the row structure.
  *
- * Child order is part of the contract the tests read: header, scroll view, footer. It is fixed by [build]
- * and asserted positionally rather than by id, because the order *is* the layout.
+ * Child order is part of the contract the tests read: header, scroll view, footer. It is fixed by the
+ * constructor and asserted positionally rather than by id, because the order *is* the layout.
  *
  * Rows live in a [ScrollView] rather than a [android.widget.ListView]. The list is capped at eight
- * sessions, so recycling buys nothing. Each row shows refresh and close directly on its line — no inline
- * expansion, no overflow popup, no shadow.
+ * sessions, so recycling buys nothing.
+ *
+ * Every colour comes from [TerminalPalette], i.e. from the colours the terminal is actually rendering
+ * with. Nothing here reads a colour resource: those are a fixed light palette, and a panel painted from
+ * them is light over a dark terminal whenever the system is not in dark mode.
  */
 class SessionListPanelView(
     context: Context,
     /** Which edge the sheet is anchored to, and which way a dismiss drag goes. */
     val side: PanelSide,
+    /** The palette, resolved by the controller from the live terminal. */
+    palette: TermuxUiColorScheme.Scheme = TerminalPalette.fallback,
 ) : LinearLayout(context) {
 
     companion object {
@@ -50,17 +58,14 @@ class SessionListPanelView(
     /** Asked whether a dismiss may be honoured; the controller says no while the opening gesture ends. */
     var canDismiss: () -> Boolean = { true }
 
-    /** Invoked when the user pushes the sheet back out towards its edge. */
+    /** Invoked when the user pushes the sheet back out towards its edge, or taps the header X. */
     var onDismissRequest: (() -> Unit)? = null
 
     /** The row at [index] (zero-based) was tapped. */
     var onSessionClick: ((index: Int) -> Unit)? = null
 
-    /** A row's refresh icon was pressed, with the session it belongs to. */
-    var onRowRefresh: ((sessionId: String) -> Unit)? = null
-
-    /** A row's close icon was pressed, with the session it belongs to. */
-    var onRowClose: ((sessionId: String) -> Unit)? = null
+    /** A row action was pressed, with the session it belongs to. */
+    var onRowAction: ((sessionId: String, action: SessionRowAction) -> Unit)? = null
 
     /** The footer's primary button. */
     var onNewSession: (() -> Unit)? = null
@@ -69,10 +74,16 @@ class SessionListPanelView(
     var rows: List<SessionRow> = emptyList()
         private set
 
+    /** The id of the row whose actions are showing, or null when all are collapsed. */
+    var expandedRowId: String? = null
+        private set
+
+    private var palette: TermuxUiColorScheme.Scheme = palette
+
     private val titleView: TextView
-    private val hintView: TextView
     private val emptyView: TextView
     private val rowsStack: LinearLayout
+    private var newSessionButton: LinearLayout? = null
 
     private var dragX = 0f
     private var dragY = 0f
@@ -83,31 +94,23 @@ class SessionListPanelView(
     init {
         orientation = VERTICAL
         // The panel draws its own surface; the container it sits in is the scrim, and a sheet that did not
-        // paint a background would be unreadable over a dark terminal.
-        setBackgroundColor(ContextCompat.getColor(context, R.color.panel_surface))
+        // paint a background would be unreadable over the terminal.
+        setBackgroundColor(palette.surface)
         applyRoundedCorners()
 
         titleView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            setTextColor(ContextCompat.getColor(context, R.color.panel_title))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(palette.onSurface)
             isAllCaps = false
             setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
 
-        hintView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(ContextCompat.getColor(context, R.color.status_muted))
-            setPadding(dp(16), 0, dp(16), dp(8))
-            text = context.getString(R.string.session_list_hint)
-            visibility = GONE
-        }
-
         emptyView = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(ContextCompat.getColor(context, R.color.status_muted))
+            setTextColor(palette.onSurfaceMuted)
             setPadding(dp(16), dp(12), dp(16), dp(12))
             text = context.getString(R.string.session_list_empty)
             gravity = Gravity.CENTER
@@ -127,51 +130,82 @@ class SessionListPanelView(
             addView(rowsStack, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
-        addView(titleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            setMargins(dp(16), dp(16), dp(16), dp(12))
-        })
-        addView(hintView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(header(), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         addView(footer(), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            setMargins(dp(16), dp(8), dp(16), dp(16))
+            setMargins(dp(12), dp(6), dp(12), dp(12))
         })
     }
 
-    /** The panel's one emphasized action: a filled button that creates a session. */
+    /** The title and the panel's close button. */
+    private fun header(): LinearLayout = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(16), dp(12), dp(6), dp(4))
+        addView(titleView, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(
+            ImageButton(context).apply {
+                setImageResource(R.drawable.ic_close)
+                contentDescription = context.getString(R.string.action_close_panel)
+                isClickable = true
+                isFocusable = true
+                background = null
+                scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+                imageTintList = android.content.res.ColorStateList.valueOf(palette.onSurfaceMuted)
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                // Closes the sheet. This is the affordance that was missing: hiding the panel used to
+                // depend on a swipe from a specific edge, which is undiscoverable if you never learn it.
+                setOnClickListener { onDismissRequest?.invoke() }
+            },
+            LayoutParams(dp(34), dp(34)),
+        )
+    }
+
+    /**
+     * The panel's primary action: creates a session.
+     *
+     * An outline rather than a saturated fill. A full-width bar of accent colour was the loudest thing
+     * on the screen, and it is a utility — one action among several the panel offers — not the thing
+     * the user came for. The 1px accent border and accent label carry the same emphasis at a fraction
+     * of the visual weight.
+     */
     private fun footer(): LinearLayout = LinearLayout(context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER
-        setPadding(dp(12), dp(12), dp(12), dp(12))
-        val label = context.getString(R.string.action_new_session)
-        val foreground = ContextCompat.getColor(context, R.color.panel_primary_text)
+        newSessionButton = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            contentDescription = context.getString(R.string.action_new_session)
+            minimumHeight = dp(42)
+            setPadding(dp(12), dp(0), dp(12), dp(0))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(9).toFloat()
+                setColor(palette.surfaceVariant)
+                setStroke(dp(1), TerminalPalette.withAlpha(palette.primary, 0.55f))
+            }
+            setOnClickListener { onNewSession?.invoke() }
+            addView(
+                ImageView(context).apply {
+                    setImageResource(R.drawable.ic_add)
+                    imageTintList = android.content.res.ColorStateList.valueOf(palette.primary)
+                    contentDescription = null
+                },
+                LayoutParams(dp(16), dp(16)).apply { rightMargin = dp(7) },
+            )
+            addView(
+                TextView(context).apply {
+                    text = context.getString(R.string.action_new_session)
+                    isAllCaps = false
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                    setTextColor(palette.primary)
+                },
+            )
+        }
         addView(
-            LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                gravity = Gravity.CENTER
-                isClickable = true
-                isFocusable = true
-                contentDescription = label
-                minimumHeight = dp(44)
-                background = ContextCompat.getDrawable(context, R.drawable.panel_primary_button)
-                setOnClickListener { onNewSession?.invoke() }
-                addView(
-                    android.widget.ImageView(context).apply {
-                        setImageResource(R.drawable.ic_add)
-                        imageTintList = android.content.res.ColorStateList.valueOf(foreground)
-                        contentDescription = null
-                    },
-                    LayoutParams(dp(18), dp(18)).apply { rightMargin = dp(8) },
-                )
-                addView(
-                    TextView(context).apply {
-                        text = label
-                        isAllCaps = false
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                        setTextColor(foreground)
-                    },
-                )
-            },
-            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT),
+            newSessionButton,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT),
         )
     }
 
@@ -179,6 +213,11 @@ class SessionListPanelView(
     fun submit(newRows: List<SessionRow>) {
         rows = newRows
         emptyView.visibility = if (newRows.isEmpty()) VISIBLE else GONE
+        // A row that disappeared cannot stay expanded, and keeping the id would expand a different
+        // session the next time a row happened to be created with it.
+        if (expandedRowId != null && newRows.none { it.id == expandedRowId }) {
+            expandedRowId = null
+        }
         rebuildRows()
     }
 
@@ -186,9 +225,28 @@ class SessionListPanelView(
         titleView.text = title
     }
 
-    /** Shows or hides the one-off hint under the header. */
-    fun setHintVisible(visible: Boolean) {
-        hintView.visibility = if (visible) VISIBLE else GONE
+    /** Repaints the chrome when the terminal's background flipped between light and dark. */
+    fun setPalette(newPalette: TermuxUiColorScheme.Scheme) {
+        palette = newPalette
+        setBackgroundColor(palette.surface)
+        titleView.setTextColor(palette.onSurface)
+        emptyView.setTextColor(palette.onSurfaceMuted)
+        newSessionButton?.let { button ->
+            (button.background as? GradientDrawable)?.apply {
+                setColor(palette.surfaceVariant)
+                setStroke(dp(1), TerminalPalette.withAlpha(palette.primary, 0.55f))
+            }
+            (button.getChildAt(0) as? ImageView)?.imageTintList =
+                android.content.res.ColorStateList.valueOf(palette.primary)
+            (button.getChildAt(1) as? TextView)?.setTextColor(palette.primary)
+        }
+        rebuildRows()
+    }
+
+    /** Expands the actions for [sessionId], or collapses them when it is already the expanded one. */
+    fun toggleExpanded(sessionId: String) {
+        expandedRowId = if (expandedRowId == sessionId) null else sessionId
+        rebuildRows()
     }
 
     private fun rebuildRows() {
@@ -197,12 +255,15 @@ class SessionListPanelView(
     }
 
     private fun rowView(row: SessionRow): SessionRowView = SessionRowView(
-        context,
-        row,
+        context = context,
+        row = row,
+        palette = palette,
+        isOnlySession = rows.size == 1,
     ).apply {
         onRowClick = { onSessionClick?.invoke(row.index - 1) }
-        onRefresh = { onRowRefresh?.invoke(row.id) }
-        onClose = { onRowClose?.invoke(row.id) }
+        onToggle = { toggleExpanded(row.id) }
+        onAction = { action -> onRowAction?.invoke(row.id, action) }
+        setExpanded(row.id == expandedRowId)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

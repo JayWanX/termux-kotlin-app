@@ -422,11 +422,11 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     }
 
     private fun setActivityTheme() {
-        // The UI no longer follows the system light/dark toggle. Surfaces are driven by the
-        // active terminal theme instead, applied dynamically when the terminal renders.
-        // Keep the window translucent so the terminal's own background shows through.
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
+        // Pick the palette from what the terminal behind the UI looks like, not from the system's
+        // light/dark toggle. currentSession does not exist yet this early, so the colours are resolved
+        // from the same source checkForFontAndColors() later loads into the emulator.
+        val dark = TermuxTerminalSessionActivityClient.preferredPaletteIsDark(this)
+        setTheme(if (dark) R.style.Theme_TermuxActivity else R.style.Theme_TermuxActivity_Light)
     }
 
     private fun setMargins() {
@@ -1029,6 +1029,9 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
                 container = container,
                 terminal = terminalControl,
                 compact = aiPanelIsCompact,
+                // Same source as the session panel: the assistant must not be a differently-coloured
+                // window floating over the terminal it is talking about.
+                paletteProvider = { currentPalette() },
             )
             aiPanelController = created
             created
@@ -1401,6 +1404,9 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
             container = container,
             side = PanelSide.LEFT,
             panelWidthPx = sessionPanelWidthPx,
+            // Resolved lazily on every refresh: the terminal can be recoloured while the panel is
+            // mounted, by a theme change or by a program issuing OSC 4/10/11.
+            paletteProvider = { currentPalette() },
         )
         // The client owns the rows and the actions, so it is the listener; handing it the controller back
         // lets a session change refresh the panel without the activity in the loop.
@@ -1463,6 +1469,19 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
+
+    /**
+     * The palette every piece of chrome should paint itself with.
+     *
+     * Only the terminal's background is read: it decides between the two fixed palettes. Derived from
+     * the live emulator rather than the selected theme so an OSC 11 background change is picked up.
+     * Falls back to the dark palette while there is no session, which is the colour of a terminal
+     * that has not started yet.
+     */
+    fun currentPalette(): com.termux.shared.theme.TermuxUiColorScheme.Scheme =
+        com.termux.app.terminal.TerminalPalette.fromEmulatorColors(
+            currentSession?.emulator?.mColors?.mCurrentColors
+        ) ?: com.termux.app.terminal.TerminalPalette.fallback
 
     val preferences: TermuxAppSharedPreferences?
         get() = mPreferences

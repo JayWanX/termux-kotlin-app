@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -11,8 +12,7 @@ import android.view.View
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.content.ContextCompat
-import com.termux.R
+import com.termux.shared.theme.TermuxUiColorScheme
 
 /**
  * One row of the session list.
@@ -20,123 +20,249 @@ import com.termux.R
  * A plain view rather than an adapter row, because the list is capped at eight sessions and recycling
  * buys nothing.
  *
- * Child order: index 0 is the tappable summary; the refresh and close icons sit at the right end of the
- * same line, not in a separate expansion strip.
+ * The row states everything visually instead of in a status line:
+ *
+ * - **Which session is current** — a tinted surface plus a bright accent rule down the leading edge,
+ *   so the eye finds it without reading.
+ * - **Whether it is running or dead** — the same rule takes the palette's green/red, and a small
+ *   filled dot sits beside the name.
+ * - **Whether it is a different session at all** — the position badge on the trailing side.
+ *
+ * The status line that used to spell out "idle · current" and repeat the working directory is gone.
+ * Both facts are now shapes and colours; the working directory is still available by opening the
+ * session, where it is useful anyway.
+ *
+ * Child order: index 0 is the tappable summary line, index 1 is the actions strip. The strip is
+ * always present but [View.GONE] when collapsed, so toggling flips a visibility rather than
+ * rebuilding the row and losing the animation.
  */
 class SessionRowView(
     context: Context,
     private val row: SessionRow,
+    private val palette: TermuxUiColorScheme.Scheme,
+    /** Whether this is the only row, which decides whether a destructive action is offered. */
+    private val isOnlySession: Boolean = false,
 ) : LinearLayout(context) {
 
-    /** The row was tapped: switch to this session. */
+    companion object {
+        /** Radius of the row's own surface. */
+        private const val ROW_RADIUS_DP = 10
+
+        /** Radius of each button in the actions strip. */
+        private const val BUTTON_RADIUS_DP = 8
+    }
+
+    /** The summary line was tapped: switch to this session. */
     var onRowClick: (() -> Unit)? = null
 
-    /** The refresh icon was pressed. */
-    var onRefresh: (() -> Unit)? = null
+    /** The `⋮` was pressed, or the row was long-pressed. */
+    var onToggle: (() -> Unit)? = null
 
-    /** The close icon was pressed. */
-    var onClose: (() -> Unit)? = null
+    /** A button in the actions strip was pressed. */
+    var onAction: ((SessionRowAction) -> Unit)? = null
 
-    private val rulerColor: Int
+    /** The actions strip, always the second child. */
+    val actionsBar: LinearLayout
+
+    /** Whether the strip is currently shown. */
+    var isExpanded: Boolean = false
+        private set
+
+    /**
+     * The colour of the leading status rule.
+     *
+     * Zero means "nothing to say", which is the ordinary idle case: a rule on every row would be a
+     * column of noise rather than a signal.
+     */
+    private val ruleColor: Int = when {
+        row.isError -> palette.error
+        // The running colour is the palette's own accent rather than the terminal's ANSI green: ANSI
+        // greens are tuned to be terminal text and several of them vanish on these surfaces.
+        row.isRunning -> TerminalPalette.mix(palette.primary, 0xFF4ADE80.toInt(), 0.5f)
+        row.isCurrent -> palette.primary
+        else -> 0
+    }
 
     init {
         orientation = VERTICAL
-        setPadding(dp(16), dp(10), dp(12), dp(10))
-        setWillNotDraw(false)
-        setBackgroundColor(
-            if (row.isCurrent) ContextCompat.getColor(context, R.color.status_row_current) else 0x00000000
-        )
 
-        rulerColor = when {
-            row.isError -> ContextCompat.getColor(context, R.color.status_exited)
-            row.isRunning -> ContextCompat.getColor(context, R.color.status_running)
-            else -> 0
+        // The row gets its own rounded surface: with the status line gone, the tinted block is what
+        // separates one session from the next. A bare full-width background reads as a table row, and
+        // two adjacent ones merge into a single block.
+        background = GradientDrawable().apply {
+            cornerRadius = dp(ROW_RADIUS_DP).toFloat()
+            // A tint rather than a block of accent: the row has to read as selected, not as a button.
+            setColor(if (row.isCurrent) TerminalPalette.mix(palette.surface, palette.primary, 0.10f) else 0x00000000)
         }
+        setPadding(dp(10), dp(1), dp(4), dp(1))
 
         addView(summaryRow(), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        actionsBar = actionsRow()
+        addView(actionsBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        actionsBar.visibility = GONE
     }
 
-    /** The name, its status, and the refresh / close icons on one line. */
+    /** The name, its state dot, the position badge and the `⋮`, all on one line. */
     private fun summaryRow(): LinearLayout = LinearLayout(context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true
         isFocusable = true
-        background = ContextCompat.getDrawable(context, R.drawable.panel_button_bg)
+        minimumHeight = dp(52)
+
+        // Long-press is the second way into the actions, so the affordance is not limited to a 30dp
+        // icon: on a phone the thumb is already on the row when the user decides to act on it.
         setOnClickListener { onRowClick?.invoke() }
+        setOnLongClickListener {
+            onToggle?.invoke()
+            true
+        }
 
-        // Status dot: green for running, red for dead, nothing otherwise.
-        addView(
-            View(context).apply {
-                layoutParams = LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(10) }
-                setBackgroundColor(if (rulerColor != 0) rulerColor else 0)
-            },
-            LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(10) }
-        )
+        // State dot. Filled for running, ringed for dead, absent for idle-but-alive: a dot on every
+        // row would make the one that matters indistinguishable.
+        if (row.isRunning || row.isError) {
+            addView(
+                View(context).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(if (row.isError) palette.error else ruleColor)
+                    }
+                },
+                LayoutParams(dp(7), dp(7)).apply { rightMargin = dp(8) },
+            )
+        }
 
-        // Session name.
         addView(
             TextView(context).apply {
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                setTextColor(if (row.isError) palette.onSurfaceMuted else palette.onSurface)
                 setTypeface(null, if (row.isCurrent) Typeface.BOLD else Typeface.NORMAL)
-                setTextColor(ContextCompat.getColor(context, R.color.panel_title))
                 text = row.name
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             },
-            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f),
         )
 
-        // Status text, e.g. "current · running".
+        // The session number: the keyboard shortcut, and how a row is referred to in deictic use
+        // ("the second one"). Muted, because it is a reference rather than content.
         addView(
             TextView(context).apply {
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                setTextColor(ContextCompat.getColor(context, R.color.status_muted))
-                text = row.statusText
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(dp(8), 0, 0, 0)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(palette.onSurfaceMuted)
+                text = row.index.toString()
+                gravity = Gravity.CENTER
             },
-            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = dp(6)
+                rightMargin = dp(2)
+            },
         )
 
-        addView(iconButton(R.drawable.ic_refresh, R.string.action_row_refresh) { onRefresh?.invoke() })
-        addView(iconButton(R.drawable.ic_close, R.string.action_row_close) { onClose?.invoke() })
+        addView(iconButton(com.termux.R.drawable.ic_more_vert, "More actions") { onToggle?.invoke() })
     }
 
-    private fun iconButton(icon: Int, description: Int, onClick: () -> Unit): ImageButton =
-        ImageButton(context).apply {
-            setImageResource(icon)
-            contentDescription = context.getString(description)
+    /**
+     * The action buttons, revealed one row at a time.
+     *
+     * Laid out as separate pills with a gap between them, rather than the previous single container
+     * split by rules: two labels inside one rounded box read as one two-word button, and the
+     * destructive one sat flush against its neighbour, so it was the easier of the two to hit by
+     * accident. A gap plus its own fill makes each target unmistakably its own.
+     *
+     * Left-aligned at natural width rather than stretched to equal thirds: three full-width slabs
+     * under a single name look like a form, and the longest label sets a height nothing else needs.
+     */
+    private fun actionsRow(): LinearLayout = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, dp(1), 0, dp(7))
+
+        val actions = rowActionsFor(row, isOnlySession)
+        actions.forEachIndexed { index, action ->
+            addView(
+                actionButton(action),
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                    if (index > 0) leftMargin = dp(6)
+                },
+            )
+        }
+    }
+
+    /** One action, styled as a quiet pill so it reads as secondary to the row it belongs to. */
+    private fun actionButton(action: SessionRowAction): LinearLayout {
+        val destructive = action == SessionRowAction.CLOSE || action == SessionRowAction.FINISH
+        val tint = if (destructive) palette.error else palette.primary
+        val label = SessionListLabels.rowAction(context, action)
+
+        return LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER
             isClickable = true
             isFocusable = true
-            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-            imageTintList = android.content.res.ColorStateList.valueOf(
-                ContextCompat.getColor(context, R.color.status_muted)
+            contentDescription = label
+            minimumHeight = dp(32)
+            setPadding(dp(12), 0, dp(12), 0)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(BUTTON_RADIUS_DP).toFloat()
+                // Tinted just enough to read as a surface: a solid accent fill would make three equal
+                // calls to action out of what are, in practice, one primary and two secondary.
+                setColor(TerminalPalette.mix(palette.surfaceVariant, tint, 0.10f))
+            }
+            setOnClickListener { onAction?.invoke(action) }
+
+            addView(
+                TextView(context).apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    setTextColor(tint)
+                    text = label
+                    isAllCaps = false
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                },
             )
-            background = ContextCompat.getDrawable(context, R.drawable.panel_button_bg)
+        }
+    }
+
+    private fun iconButton(icon: Int, description: String, onClick: () -> Unit): ImageButton =
+        ImageButton(context).apply {
+            setImageResource(icon)
+            contentDescription = description
+            isClickable = true
+            isFocusable = true
+            layoutParams = LayoutParams(dp(28), dp(28))
+            setPadding(dp(7), dp(7), dp(7), dp(7))
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            imageTintList = android.content.res.ColorStateList.valueOf(palette.onSurfaceMuted)
+            background = null
             setOnClickListener { onClick() }
         }
 
+    /** Shows or hides the actions strip. */
+    fun setExpanded(expanded: Boolean) {
+        isExpanded = expanded
+        actionsBar.visibility = if (expanded) VISIBLE else GONE
+    }
+
     /**
-     * Draws the status rule along the left edge.
+     * Draws the status rule down the leading edge.
      *
-     * A coloured bar instead of a glyph character: the previous ●/○/× column repeated what the status
-     * word underneath already said, and glyphs render inconsistently across fonts.
+     * A coloured bar instead of a glyph: glyphs render inconsistently across fonts, and the rule can
+     * encode "current" and "running" at once by taking the brighter of the two colours.
      */
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (rulerColor == 0) return
-        val inset = dp(6)
+        if (ruleColor == 0) return
+        val inset = dp(3)
         val width = dp(3)
         canvas.drawRoundRect(
             inset.toFloat(),
-            inset.toFloat(),
+            (inset + dp(4)).toFloat(),
             (inset + width).toFloat(),
-            (height - inset).toFloat(),
+            (height - inset - dp(4)).toFloat(),
             width / 2f,
             width / 2f,
-            Paint().apply { isAntiAlias = true; color = rulerColor }
+            Paint().apply { isAntiAlias = true; color = ruleColor },
         )
     }
 

@@ -8,8 +8,9 @@ import org.junit.Test
 /**
  * Tests for which actions a row offers.
  *
- * Every row shows refresh and close directly — no inline expansion, no overflow popup, no conditions.
- * This is pure and testable without a view.
+ * The actions are revealed one row at a time, but *which* ones exist is a rule about the session and
+ * is worth pinning separately: a dead session has no process to finish, and the last session cannot be
+ * removed without emptying the panel.
  */
 class SessionRowActionsTest {
 
@@ -31,28 +32,45 @@ class SessionRowActionsTest {
     )
 
     @Test
-    fun `every row offers refresh and close`() {
+    fun `a live row offers restart, rename and finish`() {
         assertEquals(
-            listOf(SessionRowAction.REFRESH, SessionRowAction.CLOSE),
+            listOf(SessionRowAction.REFRESH, SessionRowAction.RENAME, SessionRowAction.FINISH),
             rowActionsFor(row()),
         )
         assertEquals(
-            listOf(SessionRowAction.REFRESH, SessionRowAction.CLOSE),
+            listOf(SessionRowAction.REFRESH, SessionRowAction.RENAME, SessionRowAction.FINISH),
             rowActionsFor(row(isCurrent = true)),
         )
         assertEquals(
-            listOf(SessionRowAction.REFRESH, SessionRowAction.CLOSE),
+            listOf(SessionRowAction.REFRESH, SessionRowAction.RENAME, SessionRowAction.FINISH),
             rowActionsFor(row(isRunning = true)),
-        )
-        assertEquals(
-            listOf(SessionRowAction.REFRESH, SessionRowAction.CLOSE),
-            rowActionsFor(row(isError = true)),
         )
     }
 
     @Test
-    fun `a row never offers more than two actions`() {
-        assertTrue(rowActionsFor(row()).size <= 2)
-        assertTrue(rowActionsFor(row(isError = true)).size <= 2)
+    fun `a dead row offers remove instead of finish`() {
+        val actions = rowActionsFor(row(isError = true))
+        assertEquals(
+            listOf(SessionRowAction.REFRESH, SessionRowAction.RENAME, SessionRowAction.CLOSE),
+            actions,
+        )
+        assertFalse("a dead session has no process to finish", SessionRowAction.FINISH in actions)
+    }
+
+    @Test
+    fun `the only session cannot be removed`() {
+        val actions = rowActionsFor(row(isError = true), isOnlySession = true)
+        assertFalse(
+            "closing the last session would leave the panel empty",
+            SessionRowAction.CLOSE in actions,
+        )
+        // Restart and rename still apply: they do not depend on there being another row.
+        assertEquals(listOf(SessionRowAction.REFRESH, SessionRowAction.RENAME), actions)
+    }
+
+    @Test
+    fun `every row offers rename`() {
+        assertTrue(SessionRowAction.RENAME in rowActionsFor(row()))
+        assertTrue(SessionRowAction.RENAME in rowActionsFor(row(isError = true)))
     }
 }

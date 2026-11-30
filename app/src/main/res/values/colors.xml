@@ -1,35 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Terminal status strip -->
+    <!--
+      Terminal status strip. The only colours left in this file that are still resolved through
+      resources: the strip is an XML-inflated view with no access to the runtime palette.
+
+      The session panel's colours used to live below this and were overridden in values-night. They are
+      now derived from the live terminal background (TerminalPalette) and painted from code, so the
+      resources went with them — keeping copies would have implied the panel follows the system's
+      light/dark setting, which is the behaviour that was replaced.
+    -->
     <color name="status_running_text">#FFE8EAED</color>
     <color name="status_running_bg">#FF2E4A32</color>
     <color name="status_exited_text">#FFFFFFFF</color>
     <color name="status_exited_bg">#FF6B2B2B</color>
-
-    <!--
-      Session list. Deliberately muted: the list is a picker, not a dashboard, so the status marks should
-      be readable at a glance without competing with the session names for attention.
-
-      These are the light-theme values (the default). values-night overrides them, because a colour that
-      reads well on a dark dialog is washed out on a light one.
-    -->
-    <color name="status_muted">#FF606A72</color>
-    <color name="status_accent">#FF0F766E</color>
-    <color name="status_running">#FF15803D</color>
-    <color name="status_exited">#FFB91C1C</color>
-    <color name="status_row_current">#FFE6F4F1</color>
-
-    <!--
-      Side panels (session list, and anything else that docks to a screen edge). The panel draws its own
-      surface because it floats over the terminal rather than inside a dialog window: a dialog gets its
-      background from the platform theme, an overlay gets nothing, and a transparent sheet over a dark
-      terminal is unreadable.
-    -->
-    <color name="panel_surface">#FFFAFAFA</color>
-    <color name="panel_title">#FF1F2933</color>
-    <color name="panel_scrim">#4D000000</color>
-    <color name="panel_inline">#FFF2F4F6</color>
-    <color name="panel_ripple">#1F000000</color>
-    <color name="panel_primary_text">#FFFFFFFF</color>
-    <color name="panel_stroke">#FFD3DADE</color>
 </resources>

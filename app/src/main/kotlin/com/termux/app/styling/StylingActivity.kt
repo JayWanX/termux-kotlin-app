@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.termux.app.terminal.TerminalPalette
 import com.termux.app.ui.compose.theme.TermuxTheme
 import com.termux.shared.logger.Logger
 import dagger.hilt.android.AndroidEntryPoint
@@ -53,21 +54,15 @@ class StylingActivity : ComponentActivity() {
         Logger.logInfo(LOG_TAG, "StylingActivity opened")
         
         setContent {
-            var theme by remember { mutableStateOf<com.termux.app.ui.settings.data.Theme?>(null) }
-
-            LaunchedEffect(Unit) {
-                // The styling screen itself follows the terminal theme. Read the current scheme
-                // name from the StylingManager and resolve it to a Theme.
-                val schemeName = stylingManager.getCurrentScheme().name
-                val resolved = com.termux.app.ui.settings.data.Theme.BUILT_IN_THEMES
-                    .firstOrNull { it.name.equals(schemeName, ignoreCase = true) }
-                    ?: com.termux.app.ui.settings.data.Theme.DARK_STEEL
-                theme = resolved
+            // Derived straight from the active scheme's background instead of looking a Theme up by
+            // name: the palette only depends on whether that background is dark, and the old
+            // name-matching silently fell back to Dark Steel whenever a custom scheme did not
+            // happen to share a built-in theme's name.
+            val palette = remember {
+                TerminalPalette.fromBackground(stylingManager.getCurrentScheme().background.toLong())
             }
 
-            TermuxTheme(
-                theme = theme
-            ) {
+            TermuxTheme(palette = palette) {
                 StylingScreen(
                     stylingManager = stylingManager,
                     onClose = { finish() }

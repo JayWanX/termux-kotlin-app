@@ -9,8 +9,7 @@ import android.view.View
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
-import androidx.core.content.ContextCompat
-import com.termux.R
+import com.termux.shared.theme.TermuxUiColorScheme
 
 /**
  * Shows the session list as a side panel.
@@ -35,6 +34,13 @@ class SessionListPanelController(
      * nothing to animate.
      */
     private val panelWidthPx: Int = 0,
+    /**
+     * Resolves the palette from the colours the terminal is currently rendering with.
+     *
+     * A lambda rather than a value because the terminal's colours change while the panel exists: setting
+     * a theme, or a program issuing OSC 4, both repaint the terminal under an open panel.
+     */
+    private val paletteProvider: () -> TermuxUiColorScheme.Scheme = { TerminalPalette.fallback },
 ) {
 
     companion object {
@@ -73,11 +79,8 @@ class SessionListPanelController(
         /** The user tapped the row at [index] (zero-based). */
         fun onSessionClicked(index: Int)
 
-        /** A row's refresh icon was pressed. */
-        fun onRowRefresh(sessionId: String)
-
-        /** A row's close icon was pressed. */
-        fun onRowClose(sessionId: String)
+        /** A row action was pressed. */
+        fun onRowAction(sessionId: String, action: SessionRowAction)
 
         /** The footer's primary button. */
         fun onNewSessionRequested()
@@ -87,21 +90,12 @@ class SessionListPanelController(
 
         /** The header title, which tracks the session count. */
         fun title(): String
-
-        /**
-         * Whether the hint line should still be shown.
-         *
-         * The hint advertises the inline controls, and it stops being true the first time the user uses one.
-         */
-        fun isFirstOpen(): Boolean
-
-        /** Records that the panel has been used, retiring the hint. */
-        fun markUsed()
     }
 
     var listener: Listener? = null
 
-    private val panel: SessionListPanelView = SessionListPanelView(context, side)
+    private val panel: SessionListPanelView =
+        SessionListPanelView(context, side, paletteProvider())
 
     private var visible = false
 
@@ -111,25 +105,23 @@ class SessionListPanelController(
     /**
      * The dim behind the sheet, animated by alpha.
      *
-     * Its opacity comes from the `panel_scrim` colour rather than a constant here, because the two themes
-     * want different values: the light panel's surface is near-white, so the same alpha reads far stronger
-     * against it than against the dark one.
+     * Derived from the palette rather than read from a resource, so a light terminal gets a light wash:
+     * `#66000000` over a white terminal is a visible grey film, not a hint.
      *
      * Light in both cases on purpose. The list is opened to look at the terminal it covers — which session
      * is printing, where a switch lands — and a scrim dark enough to focus attention on the panel would
      * defeat the reason this is a panel and not a dialog. Its job is to say "tap here to close", not to dim
      * the work.
      */
-    private val scrim = ColorDrawable(ContextCompat.getColor(context, R.color.panel_scrim))
+    private val scrim = ColorDrawable(TerminalPalette.scrim(paletteProvider()))
 
     /** The scrim's opaque alpha, captured before any animation has touched it. */
-    private val fullScrimAlpha: Int = scrim.alpha
+    private var fullScrimAlpha: Int = scrim.alpha
 
     init {
-        panel.onSessionClick = { index -> used { listener?.onSessionClicked(index) } }
-        panel.onRowRefresh = { id -> used { listener?.onRowRefresh(id) } }
-        panel.onRowClose = { id -> used { listener?.onRowClose(id) } }
-        panel.onNewSession = { used { listener?.onNewSessionRequested() } }
+        panel.onSessionClick = { index -> listener?.onSessionClicked(index) }
+        panel.onRowAction = { id, action -> listener?.onRowAction(id, action) }
+        panel.onNewSession = { listener?.onNewSessionRequested() }
         panel.canDismiss = { SystemClock.elapsedRealtime() - openedAtMs >= DISMISS_ARM_DELAY_MS }
         panel.onDismissRequest = { hide() }
 
@@ -216,12 +208,26 @@ class SessionListPanelController(
         animateScrim(show = false)
     }
 
-    /** Rebinds rows, title and hint. Safe to call while hidden, and cheap enough to call often. */
+    /**
+     * Rebinds rows and title, and re-reads the palette.
+     *
+     * The palette is re-read here rather than cached at construction because the terminal's colours
+     * can change while the panel is closed — the user picks a theme in Settings, or a program issues
+     * OSC 4 — and a panel that reopened in the old colours would look like the setting did not apply.
+     */
     fun refresh() {
+        applyPalette()
         val listener = this.listener ?: return
         panel.submit(listener.rows())
         panel.setTitle(listener.title())
-        // The redesign shows no hint; the row's refresh/close icons are visible at all times.
+    }
+
+    /** Re-reads the terminal's colours and repaints the sheet. */
+    fun applyPalette() {
+        val palette = paletteProvider()
+        panel.setPalette(palette)
+        scrim.color = TerminalPalette.scrim(palette)
+        fullScrimAlpha = scrim.alpha
     }
 
     /** Releases the panel from its container. The caller removes the container itself. */
@@ -271,18 +277,7 @@ class SessionListPanelController(
     private fun slideDistance(): Float =
         (panel.width.takeIf { it > 0 } ?: panelWidthPx).toFloat()
 
-    /**
-     * Runs [action] and retires the hint.
-     *
-     * Every interaction counts, not just the first: the point of the hint is that the user has now seen the
-     * controls work, and any of them proves it.
-     */
-    private inline fun used(action: () -> Unit) {
-        action()
-        listener?.markUsed()
-    }
-
-    /** Fades the dim in or out, between transparent and the colour's own alpha. */
+    /** Fades the dim in or out, between transparent and the palette's own alpha. */
     private fun animateScrim(show: Boolean) {
         val target = if (show) fullScrimAlpha else 0
         ValueAnimator.ofInt(scrim.alpha, target).apply {

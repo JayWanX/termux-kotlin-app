@@ -11,6 +11,7 @@ import com.termux.shared.activities.ReportActivity
 import com.termux.shared.file.FileUtils
 import com.termux.shared.models.ReportInfo
 import com.termux.app.models.UserAction
+import com.termux.app.terminal.TermuxTerminalSessionActivityClient
 import com.termux.shared.termux.settings.preferences.TermuxAPIAppSharedPreferences
 import com.termux.shared.termux.settings.preferences.TermuxFloatAppSharedPreferences
 import com.termux.shared.termux.settings.preferences.TermuxTaskerAppSharedPreferences
@@ -23,6 +24,15 @@ import com.termux.shared.activity.media.AppCompatActivityUtils
 class SettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Preference screens are inflated from XML, so they cannot be painted from code the way the
+        // Compose surfaces are: the theme has to be chosen before super.onCreate().
+        setTheme(
+            if (TermuxTerminalSessionActivityClient.preferredPaletteIsDark(this)) {
+                R.style.Theme_TermuxApp_Settings
+            } else {
+                R.style.Theme_TermuxApp_Settings_Light
+            }
+        )
         super.onCreate(savedInstanceState)
 
         setContentView(R.layout.activity_settings)
