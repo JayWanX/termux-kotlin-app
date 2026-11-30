@@ -11,6 +11,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.termux.app.terminal.PanelAnimation
 import com.termux.shared.logger.Logger
 import com.termux.shared.terminal.TerminalControl
 import kotlinx.coroutines.Job
@@ -39,9 +40,6 @@ class AiPanelController(
 
     companion object {
         private const val LOG_TAG = "AiPanelController"
-
-        /** Duration of the slide-in and slide-out. Short enough to feel immediate on a gesture. */
-        private const val PANEL_ANIMATION_MS = 180L
     }
 
     private var session: AgentSession? = null
@@ -85,8 +83,13 @@ class AiPanelController(
         if (panelVisible) hide() else show()
     }
 
-    /** Shows the panel, sliding it in from the right edge. */
-    fun show() {
+    /**
+     * Shows the panel, sliding it in from the right edge.
+     *
+     * @param dragProgressPx how far the opening gesture had already pulled the sheet inwards, so the
+     *   animation resumes from there instead of starting at the edge.
+     */
+    fun show(dragProgressPx: Float = 0f) {
         val current = session() ?: run {
             Logger.logWarn(LOG_TAG, "Assistant not configured; ignoring show request")
             return
@@ -111,15 +114,24 @@ class AiPanelController(
         // A side sheet that snaps into place is hard to follow: the terminal beside it changes width
         // instantly and there is no cue about where the panel came from. Sliding it in from its own edge
         // makes the movement legible and ties it to the gesture that opened it.
-        container.animate().cancel()
-        container.translationX = container.width.toFloat().takeIf { it > 0f } ?: 0f
-        container.alpha = 0.7f
-        container.animate()
-            .translationX(0f)
-            .alpha(1f)
-            .setDuration(PANEL_ANIMATION_MS)
-            .setInterpolator(android.view.animation.DecelerateInterpolator())
-            .start()
+        //
+        // Shared with the session panel to the left: same duration, same curve, same fade, so opening one
+        // after the other does not read as two different UIs. Starts where the opening drag left it so the
+        // animation finishes the distance the finger already covered rather than replaying the whole slide.
+        val width = container.width.toFloat().takeIf { it > 0f } ?: 0f
+        val startX = if (dragProgressPx > 0f) {
+            PanelAnimation.revealStartOffset(width, dragProgressPx)
+        } else {
+            width
+        }
+        PanelAnimation.slide(
+            view = container,
+            fromX = startX,
+            toX = 0f,
+            fromAlpha = if (dragProgressPx > 0f) 1f else 0.85f,
+            toAlpha = 1f,
+            reveal = true,
+        )
     }
 
     /** Hides the panel, sliding it back out. Cancels any in-flight turn. */
@@ -144,14 +156,15 @@ class AiPanelController(
             return
         }
 
-        container.animate().cancel()
-        container.animate()
-            .translationX(width.toFloat())
-            .alpha(0.7f)
-            .setDuration(PANEL_ANIMATION_MS)
-            .setInterpolator(android.view.animation.AccelerateInterpolator())
-            .withEndAction(onHidden)
-            .start()
+        PanelAnimation.slide(
+            view = container,
+            fromX = container.translationX,
+            toX = width.toFloat(),
+            fromAlpha = container.alpha,
+            toAlpha = 0.9f,
+            reveal = false,
+            onEnd = onHidden,
+        )
     }
 
     /** Cancels the current turn, if any. */

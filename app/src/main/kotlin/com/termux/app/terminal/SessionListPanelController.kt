@@ -6,8 +6,6 @@ import android.graphics.drawable.ColorDrawable
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
-import android.view.animation.AccelerateInterpolator
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import com.termux.shared.theme.TermuxUiColorScheme
 
@@ -44,9 +42,6 @@ class SessionListPanelController(
 ) {
 
     companion object {
-        /** Slide duration; matches the assistant's so the two sheets feel like one UI. */
-        private const val ANIMATION_MS = 180L
-
         /**
          * How long after a show the dismiss gesture stays disarmed.
          *
@@ -58,14 +53,21 @@ class SessionListPanelController(
         /**
          * How far from its edge a drag may start and count as reaching for the panel.
          *
-         * The same width the assistant uses on the other side, for the same reason: the system claims the
-         * outermost ~20dp for Back and an app can only reclaim part of that, so the accepted zone has to
-         * begin further in than the system's own.
+         * Wider than the assistant's old value on purpose. The system reserves roughly the outermost
+         * 20dp for Back, so the usable part of the zone begins inside that; 56dp meant most of the
+         * reachable band was eaten and the panel was fiddly to pull out. 88dp leaves a comfortable
+         * thumb-sized strip after the system's share is taken.
          */
-        const val EDGE_ZONE_DP = 56f
+        const val EDGE_ZONE_DP = 88f
 
-        /** Horizontal travel that counts as a deliberate open. */
-        const val OPEN_THRESHOLD_DP = 18f
+        /**
+         * Horizontal travel that counts as a deliberate open.
+         *
+         * Lowered together with the wider zone. A short flick from the edge is what people actually
+         * do; 18dp required a deliberate drag, and a gesture that is hard to trigger reads as broken
+         * rather than as strict.
+         */
+        const val OPEN_THRESHOLD_DP = 10f
 
         /** Vertical travel still tolerated during an open drag. */
         const val MAX_DRIFT_DP = 40f
@@ -157,7 +159,7 @@ class SessionListPanelController(
      * Rows are rebuilt here rather than cached: sessions start and exit while the panel is closed, and a
      * list that opens stale is worse than one that opens a frame late.
      */
-    fun show() {
+    fun show(dragProgressPx: Float = 0f) {
         refresh()
         container.visibility = View.VISIBLE
         panel.visibility = View.VISIBLE
@@ -166,16 +168,24 @@ class SessionListPanelController(
 
         // Slide the sheet, not the container: the container spans the screen, so moving it would move the
         // scrim with it and the whole screen would slide instead of the panel.
+        //
+        // The reveal starts from wherever the opening drag left the panel, so the animation finishes the
+        // distance the finger had already covered instead of replaying the whole slide. Snapping back to
+        // the edge first was what made a fast swipe look like the panel jumped away and slid in again.
         val travel = slideDistance() * side.dismissDirection()
-        panel.animate().cancel()
-        panel.translationX = travel
-        panel.alpha = 0.7f
-        panel.animate()
-            .translationX(0f)
-            .alpha(1f)
-            .setDuration(ANIMATION_MS)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
+        val startX = if (dragProgressPx > 0f) {
+            travel + PanelAnimation.revealStartOffset(travel, dragProgressPx) * side.dismissDirection()
+        } else {
+            travel
+        }
+        PanelAnimation.slide(
+            view = panel,
+            fromX = startX,
+            toX = 0f,
+            fromAlpha = if (dragProgressPx > 0f) 1f else 0.85f,
+            toAlpha = 1f,
+            reveal = true,
+        )
         animateScrim(show = true)
     }
 
@@ -197,14 +207,15 @@ class SessionListPanelController(
             onHidden()
             return
         }
-        panel.animate().cancel()
-        panel.animate()
-            .translationX(travel * side.dismissDirection())
-            .alpha(0.7f)
-            .setDuration(ANIMATION_MS)
-            .setInterpolator(AccelerateInterpolator())
-            .withEndAction(onHidden)
-            .start()
+        PanelAnimation.slide(
+            view = panel,
+            fromX = panel.translationX,
+            toX = travel * side.dismissDirection(),
+            fromAlpha = panel.alpha,
+            toAlpha = 0.9f,
+            reveal = false,
+            onEnd = onHidden,
+        )
         animateScrim(show = false)
     }
 
@@ -281,7 +292,9 @@ class SessionListPanelController(
     private fun animateScrim(show: Boolean) {
         val target = if (show) fullScrimAlpha else 0
         ValueAnimator.ofInt(scrim.alpha, target).apply {
-            duration = ANIMATION_MS
+            duration = PanelAnimation.SCRIM_DURATION_MS
+            // Same curve as the sheet, so the dim does not arrive before the panel it belongs to.
+            interpolator = if (show) PanelAnimation.REVEAL else PanelAnimation.DISMISS
             addUpdateListener { scrim.alpha = it.animatedValue as Int }
             start()
         }

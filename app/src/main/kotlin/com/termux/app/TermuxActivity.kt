@@ -971,9 +971,9 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
      * The panel is mounted as an overlay on top of the terminal rather than being part of the terminal
      * layout, so that enabling or deleting the assistant never affects terminal behaviour.
      */
-    private fun toggleAssistantPanel() {
+    private fun toggleAssistantPanel(dragProgressPx: Float = 0f) {
         try {
-            openAssistantPanel()
+            openAssistantPanel(dragProgressPx)
         } catch (e: Throwable) {
             // An optional feature must never take the terminal down with it. The failure is reported on
             // screen as well as to logcat, because diagnosing it otherwise requires adb access.
@@ -1006,7 +1006,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         }
     }
 
-    private fun openAssistantPanel() {
+    private fun openAssistantPanel(dragProgressPx: Float = 0f) {
         val config = com.termux.app.ai.AiConfig.get(this)
         if (!config.isUsable()) {
             Toast.makeText(this, R.string.assistant_not_configured, Toast.LENGTH_LONG).show()
@@ -1043,7 +1043,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         }
         // Re-apply the toolbar anchor: it may have been toggled since the container was created.
         alignAiPanelToToolbar()
-        controller.toggle()
+        if (controller.isVisible()) controller.hide() else controller.show(dragProgressPx)
     }
 
     /** Creates the overlay container on first use. */
@@ -1227,10 +1227,15 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
 
         if (!open) return
         // Opening on the crossing rather than on release makes the panel appear while the finger is
-        // still moving, which is what makes it feel deliberate.
+        // still moving, which is what makes it feel deliberate. The distance already travelled is handed
+        // to the controller so the slide resumes from where the finger is instead of from the edge.
         edgeGestureSide = null
         assistantEdgeTap = null
-        if (side == PanelSide.LEFT) toggleSessionListPanel() else toggleAssistantPanel()
+        if (side == PanelSide.LEFT) {
+            toggleSessionListPanel(dragProgressPx = dx)
+        } else {
+            toggleAssistantPanel(dragProgressPx = dx)
+        }
     }
 
     /**
@@ -1344,12 +1349,12 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
      * Replaces the session list dialog. The panel is an overlay beside the terminal rather than a window
      * over it, so the list survives the session switch it causes — which is the point of opening it.
      */
-    fun toggleSessionListPanel() {
+    fun toggleSessionListPanel(dragProgressPx: Float = 0f) {
         val controller = sessionListPanel() ?: return
         // Re-apply the toolbar anchor: the toolbar can be toggled from settings while the panel is
         // mounted, and a panel over it would hide the only way to type into the terminal.
         alignSessionPanelToToolbar()
-        controller.toggle()
+        if (controller.isVisible()) controller.hide() else controller.show(dragProgressPx)
     }
 
     /**
@@ -1588,7 +1593,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
          * part — which is exactly the "I swiped left to open the assistant and the app exited" report.
          * Claiming the whole zone keeps one rule instead of two that disagree.
          */
-        private const val ASSISTANT_EDGE_GESTURE_WIDTH_DP = 56
+        private const val ASSISTANT_EDGE_GESTURE_WIDTH_DP = 88
 
         /**
          * How far from the right edge a drag may still start and count as an edge gesture.
@@ -1599,11 +1604,12 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
          * lost as Back. Extending the accepted start zone inwards means the gesture works everywhere,
          * without depending on an exclusion that only partially applies.
          *
-         * 56dp rather than 44dp because the zone is also the target the user aims at: a wider band is
-         * easier to hit without looking, and the horizontal-dominance check below is what keeps the
-         * extra width from opening the panel during a scroll.
+         * 88dp rather than 56dp because the zone is also the target the user aims at: at 56dp most of
+         * the band was consumed by the system's share and the panel was fiddly to pull out. The
+         * horizontal-dominance check below is what keeps the extra width from opening the panel during
+         * a scroll, so width here costs nothing but reach.
          */
-        private const val ASSISTANT_EDGE_GESTURE_INNER_DP = 56
+        private const val ASSISTANT_EDGE_GESTURE_INNER_DP = 88
 
         /**
          * The vertical drift must stay below this fraction of the horizontal travel.
@@ -1617,11 +1623,13 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         /**
          * Horizontal distance that counts as a deliberate swipe.
          *
-         * Was 40dp, which combined with the 20dp strip made the gesture need a long, perfectly
-         * horizontal drag from a narrow starting zone. 18dp is a flick, which is what the gesture is
-         * for; the vertical-drift ceiling below is what keeps it from firing during a scroll.
+         * Was 40dp, which combined with a narrow strip made the gesture need a long, perfectly
+         * horizontal drag. 18dp was a flick but still asked for a measured movement; 10dp is the
+         * shortest travel that cannot be confused with a tap, so the panel comes out on the gesture the
+         * hand was already making. The vertical-drift ceiling below is what keeps it from firing during
+         * a scroll.
          */
-        private const val ASSISTANT_EDGE_GESTURE_THRESHOLD_DP = 18
+        private const val ASSISTANT_EDGE_GESTURE_THRESHOLD_DP = 10
 
         /**
          * Vertical travel still tolerated during a horizontal edge swipe.
@@ -1639,7 +1647,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
          * what the user is reaching for there, and Back is still available from the system bar and the
          * panel closes on Back first.
          */
-        private const val SESSION_LIST_EDGE_GESTURE_WIDTH_DP = 56
+        private const val SESSION_LIST_EDGE_GESTURE_WIDTH_DP = 88
 
         /**
          * Width of the strip that accepts the double-tap shortcut, in dp.

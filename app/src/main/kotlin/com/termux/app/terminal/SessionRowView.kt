@@ -165,13 +165,9 @@ class SessionRowView(
     /**
      * The action buttons, revealed one row at a time.
      *
-     * Laid out as separate pills with a gap between them, rather than the previous single container
-     * split by rules: two labels inside one rounded box read as one two-word button, and the
-     * destructive one sat flush against its neighbour, so it was the easier of the two to hit by
-     * accident. A gap plus its own fill makes each target unmistakably its own.
-     *
-     * Left-aligned at natural width rather than stretched to equal thirds: three full-width slabs
-     * under a single name look like a form, and the longest label sets a height nothing else needs.
+     * Equal thirds. Grouping by product name rather than stretching them to fill the row: a narrower
+     * row would otherwise leave a ragged tail, and the destructive action needs the same hit area as
+     * the others so it cannot be missed or hit by accident.
      */
     private fun actionsRow(): LinearLayout = LinearLayout(context).apply {
         orientation = HORIZONTAL
@@ -182,7 +178,7 @@ class SessionRowView(
         actions.forEachIndexed { index, action ->
             addView(
                 actionButton(action),
-                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
                     if (index > 0) leftMargin = dp(6)
                 },
             )

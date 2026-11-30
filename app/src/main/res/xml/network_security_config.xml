@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext policy for the assistant's endpoint.
+
+  The app targets SDK 28, where cleartext HTTP is blocked by default. That breaks the case the
+  assistant is most useful for: a model running on the phone itself (llama.cpp, Ollama, a local
+  proxy) reached over http://127.0.0.1. The request fails with a socket error, and that error used to
+  be swallowed, so the panel looked like it had ignored the message.
+
+  Cleartext is therefore permitted. It is not narrowed to loopback because the endpoint is
+  user-supplied and a model server on the LAN is an equally valid target — and Android's
+  network-security-config cannot express an IP range, only individual addresses, so any attempt to be
+  selective would reject most real LAN setups.
+
+  The app's own traffic is unaffected: the package repository and every bundled provider preset are
+  HTTPS. Only the endpoint the user types can be plain HTTP, by their own choice.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

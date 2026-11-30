@@ -96,10 +96,20 @@
     <!-- Settings and other preference based screens. -->
     <style name="Theme.TermuxApp.Settings" parent="Theme.TermuxApp">
         <item name="android:windowBackground">@color/surface_dark</item>
+        <!--
+          Opaque status bar, unlike the terminal screen. The terminal wants the bar translucent so its
+          own background shows through; a settings page drawn under a translucent bar runs its title
+          into the clock, because there is no window inset padding to stop it.
+        -->
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:statusBarColor">@color/surface_dark</item>
     </style>
 
     <style name="Theme.TermuxApp.Settings.Light" parent="Theme.TermuxApp.Light">
         <item name="android:windowBackground">@color/surface_light</item>
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:statusBarColor">@color/surface_light</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
     </style>
 
 </resources>

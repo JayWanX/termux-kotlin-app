@@ -584,6 +584,18 @@ if [ -f "${'$'}PREFIX/etc/profile" ]; then
     . "${'$'}PREFIX/etc/profile"
 fi
 
+# Prompt.
+#
+# bash runs with --noprofile --norc below, so nothing else ever sets PS1 and the shell falls back to
+# the compiled-in "bash-5.x$". The prompt shows the working directory instead, which is the one piece
+# of context that changes while the user works. The trailing space keeps typed text off the prompt.
+#
+# `\w` is bash's own idea of the cwd and already shortens ${'$'}HOME to ~. PROMPT_DIRTRIM shortens
+# deeper paths to ~/a/…/z so a long checkout does not push the cursor off screen.
+PROMPT_DIRTRIM=2
+PS1='\w ${'$'} '
+export PS1 PROMPT_DIRTRIM
+
 # Execute bash without its built-in profile sourcing
 # The '-' prefix (via exec -a) makes it a login shell (for PS1, job control, etc.)
 exec -a "-bash" "${ourFilesPrefix}/usr/bin/bash" --noprofile --norc

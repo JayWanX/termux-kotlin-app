@@ -43,6 +43,31 @@ class StreamingChatClient(
             .readTimeout(300, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .build()
+
+        /** Suffix that turns a bare base URL into the chat-completions route. */
+        private const val CHAT_COMPLETIONS_PATH = "/chat/completions"
+
+        /**
+         * Normalises what the user typed into a URL that actually answers.
+         *
+         * Users (and the provider presets) write the endpoint as a base — `http://127.0.0.1:8900/v1`,
+         * as the settings screen even labels it. Posting there returns 404 with an HTML body, which
+         * the stream parser then treats as "no content" and reports as a silent empty turn. Appending
+         * the route here means both spellings work and the failure mode disappears.
+         */
+        fun resolveChatUrl(raw: String): String {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return ""
+            val withoutSlash = trimmed.trimEnd('/')
+            return when {
+                // Already a full route.
+                withoutSlash.endsWith(CHAT_COMPLETIONS_PATH) -> withoutSlash
+                // A base that carries its own version segment; just add the route.
+                withoutSlash.endsWith("/v1") -> withoutSlash + CHAT_COMPLETIONS_PATH
+                // A bare host:port — assume the OpenAI-compatible v1 layout.
+                else -> withoutSlash + "/v1" + CHAT_COMPLETIONS_PATH
+            }
+        }
     }
 
     /**
@@ -56,10 +81,16 @@ class StreamingChatClient(
         tools: List<ToolSpec>,
         onDelta: (String) -> Unit,
     ): Flow<Result<Completion>> = callbackFlow {
-        val apiUrl = config.apiUrl
+        val apiUrl = resolveChatUrl(config.apiUrl)
         val model = config.model
         if (apiUrl.isBlank() || model.isBlank()) {
-            trySend(Result.failure(IllegalStateException("assistant is not configured")))
+            trySend(
+                Result.failure(
+                    IllegalStateException(
+                        if (apiUrl.isBlank()) "endpoint is empty" else "model is empty",
+                    ),
+                ),
+            )
             close()
             return@callbackFlow
         }
@@ -74,9 +105,6 @@ class StreamingChatClient(
             .build()
 
         val call = client.newCall(request)
-
-        // Cancel the HTTP call if the collector goes away mid-stream.
-        trySend(Result.failure(IllegalStateException())).let { /* no-op: placeholder for symmetry */ }
 
         var contentBuilder = StringBuilder()
         val toolAccumulator = ToolCallAccumulator()

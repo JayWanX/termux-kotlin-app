@@ -1,40 +1,32 @@
 package com.termux.app.ai
 
+import com.termux.app.terminal.SidePanelMetrics
+
 /**
  * How wide the assistant side panel should be.
  *
- * Pure arithmetic so the rule is testable without a real screen, and so the tests pin the shipped
- * constants instead of a copy of them that can drift.
+ * Delegates to [SidePanelMetrics], which is shared with the session list. The two panels can be open at
+ * the same time, and separate width rules made the screen lopsided — the session list was noticeably
+ * wider than the assistant for no reason the user could see.
+ *
+ * Kept as a named entry point so the assistant's call sites keep reading naturally; the arithmetic and
+ * its constants live in one place.
  */
 object PanelMetrics {
 
-    /** Share of the screen width the panel targets. */
-    const val WIDTH_FRACTION = 0.32f
+    /** @see SidePanelMetrics.WIDTH_FRACTION */
+    const val WIDTH_FRACTION = SidePanelMetrics.WIDTH_FRACTION
 
-    /**
-     * Upper bound on the panel's floor, as a share of the screen width.
-     *
-     * The floor exists so the panel is never a sliver on a narrow phone, but on a high-density device a
-     * fixed dp floor would resolve to more than half the width and turn the side panel back into a
-     * full-screen cover. Clamping it keeps the terminal readable on every screen.
-     */
-    const val FLOOR_FRACTION = 0.30f
+    /** @see SidePanelMetrics.FLOOR_DP */
+    const val FLOOR_DP = SidePanelMetrics.FLOOR_DP
 
-    /** The floor in dp, before it is clamped by [FLOOR_FRACTION]. */
-    const val FLOOR_DP = 200
-
-    /** The ceiling in dp, so the panel stays a side sheet on tablets. */
-    const val CEILING_DP = 400
+    /** @see SidePanelMetrics.CEILING_DP */
+    const val CEILING_DP = SidePanelMetrics.CEILING_DP
 
     /**
      * @param screenWidthPx the display width in pixels.
      * @param density the display density, used to convert the dp bounds.
      */
-    fun widthPx(screenWidthPx: Int, density: Float): Int {
-        if (screenWidthPx <= 0) return 0
-        val target = (screenWidthPx * WIDTH_FRACTION).toInt()
-        val floor = minOf((FLOOR_DP * density).toInt(), (screenWidthPx * FLOOR_FRACTION).toInt())
-        val ceiling = minOf((CEILING_DP * density).toInt(), screenWidthPx)
-        return maxOf(target, floor).coerceAtMost(ceiling)
-    }
+    fun widthPx(screenWidthPx: Int, density: Float): Int =
+        SidePanelMetrics.widthPx(screenWidthPx, density)
 }

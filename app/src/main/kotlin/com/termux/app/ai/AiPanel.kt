@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -98,6 +101,15 @@ private const val DISMISS_MAX_VERTICAL_RATIO = 0.67f
  * panel appearing, so it costs nothing in practice.
  */
 private const val DISMISS_ARM_DELAY_MS = 250L
+
+/**
+ * Widest a message bubble may get, as a fraction of the panel.
+ *
+ * Below 1 so a bubble never touches the far edge, which is what keeps it readable as a bubble and
+ * makes the side it hangs from obvious. Applied through [androidx.compose.foundation.layout.widthIn]
+ * on a wrap-content box, so short messages stay short.
+ */
+private const val BUBBLE_MAX_WIDTH_FRACTION = 0.86f
 
 /**
  * The assistant panel.
@@ -442,31 +454,38 @@ private fun MessageBubble(
             )
         }
         if (message.text.isNotBlank()) {
-            Box(
-                modifier = Modifier
-                    // A bubble that spans the full width is not a bubble: it is a background. Both
-                    // sides are capped so the shape stays readable and the side it hangs from is
-                    // obvious without reading a single word.
-                    .fillMaxWidth(0.86f)
-                    .background(background, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-            ) {
-                if (isUser) {
-                    // User input is shown verbatim; rendering it as Markdown would mangle commands.
-                    Text(
-                        text = message.text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = textColor,
-                    )
-                } else {
-                    MarkdownText(
-                        markdown = message.text,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        codeBackground = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                        codeColor = MaterialTheme.colorScheme.onSurface,
-                        linkColor = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+            // The cap has to be resolved from the panel's own width, which is only known during
+            // layout: a bubble of a fixed fraction of an unknown width cannot be expressed.
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val maxBubbleWidth = maxWidth * BUBBLE_MAX_WIDTH_FRACTION
+                Box(
+                    modifier = Modifier
+                        // Sized by its content, capped so it never reaches the far edge.
+                        // `wrapContentWidth` is what makes a two-word message a two-word bubble; a
+                        // fixed fraction gave every message the same slab regardless of length, which
+                        // is why short replies looked padded and long ones looked identical.
+                        .wrapContentWidth()
+                        .widthIn(max = maxBubbleWidth)
+                        .background(background, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                ) {
+                    if (isUser) {
+                        // User input is shown verbatim; rendering it as Markdown would mangle commands.
+                        Text(
+                            text = message.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = textColor,
+                        )
+                    } else {
+                        MarkdownText(
+                            markdown = message.text,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            codeBackground = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                            codeColor = MaterialTheme.colorScheme.onSurface,
+                            linkColor = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }

@@ -68,6 +68,10 @@ class AgentSession(
     private val terminal: TerminalControl,
 ) {
 
+    companion object {
+        private const val LOG_TAG = "AgentSession"
+    }
+
     private val _state = MutableStateFlow(
         SessionState(maxRounds = config.maxRounds),
     )
@@ -150,18 +154,35 @@ class AgentSession(
 
         val result = try {
             loop.run(history, context) { event -> handleEvent(assistantMessage.id, event) }
+        } catch (e: Exception) {
+            // The loop reports expected failures as a return value, but a bug or an unexpected
+            // exception would otherwise leave the empty assistant bubble on screen with nothing in it
+            // and no hint that anything went wrong.
+            com.termux.shared.logger.Logger.logStackTraceWithMessage(LOG_TAG, "turn failed", e)
+            AgentResult.Failed(e.message ?: e::class.java.simpleName)
         } finally {
             _state.value = _state.value.copy(isRunning = false)
         }
 
         when (result) {
             is AgentResult.Done -> history += ChatMsg.assistant(result.text)
+            // Surface the reason in the transcript. Without this a failed turn looked identical to a
+            // model that silently chose to say nothing, which is exactly the "no reaction" the panel
+            // used to show when the endpoint was unreachable.
+            is AgentResult.Failed -> showFailure(assistantMessage.id, result.message)
             is AgentResult.RoundLimitReached,
-            is AgentResult.Failed,
             AgentResult.Cancelled,
             -> Unit
         }
         return result
+    }
+
+    /** Puts a failure into the assistant's bubble so it is visible without opening a log. */
+    private fun showFailure(assistantId: String, message: String) {
+        val current = _state.value
+        val bubble = current.messages.find { it.id == assistantId } ?: return
+        if (bubble.text.isNotBlank()) return
+        replaceMessage(bubble.copy(text = "请求失败：${message.ifBlank { "未知错误" }}"))
     }
 
     private fun handleEvent(assistantId: String, event: AgentEvent) {

@@ -271,6 +271,8 @@
     <string name="assistant_preset_summary">Fills in the endpoint and model for a common provider</string>
     <string name="assistant_api_url_title">API endpoint</string>
     <string name="assistant_api_url_empty">Not set</string>
+    <!-- Shown under the endpoint field so the accepted spellings are not a guessing game. -->
+    <string name="assistant_api_url_hint">Base URL or full route, e.g. http://127.0.0.1:8080/v1 or …/v1/chat/completions</string>
     <string name="assistant_api_key_title">API key</string>
     <string name="assistant_api_key_empty">Not set</string>
     <string name="assistant_model_title">Model</string>

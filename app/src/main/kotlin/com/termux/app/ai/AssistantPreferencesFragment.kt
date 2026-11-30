@@ -69,7 +69,7 @@ class AssistantPreferencesFragment : PreferenceFragmentCompat() {
                     // Reflect the preset's endpoint and model in the summary fields.
                     findPreference<EditTextPreference>("assistant_api_url")?.let {
                         it.text = config.apiUrl
-                        it.summary = config.apiUrl
+                        it.summary = apiUrlSummary(config.apiUrl)
                     }
                     findPreference<EditTextPreference>("assistant_model")?.let {
                         it.text = config.model
@@ -84,13 +84,26 @@ class AssistantPreferencesFragment : PreferenceFragmentCompat() {
     private fun bindApiUrl() {
         findPreference<EditTextPreference>("assistant_api_url")?.apply {
             text = config.apiUrl
-            summary = config.apiUrl.ifBlank { getString(R.string.assistant_api_url_empty) }
+            summary = apiUrlSummary(config.apiUrl)
             setOnPreferenceChangeListener { _, value ->
                 config.apiUrl = value as String
-                summary = config.apiUrl.ifBlank { getString(R.string.assistant_api_url_empty) }
+                summary = apiUrlSummary(config.apiUrl)
                 true
             }
         }
+    }
+
+    /**
+     * Shows the address that will actually be called.
+     *
+     * The field accepts a base (`…/v1`) or the full route, and the client appends whatever is missing.
+     * Echoing the resolved URL is the difference between "it did nothing" and knowing that
+     * `http://127.0.0.1:8900/v1` was called as `…/v1/chat/completions`.
+     */
+    private fun apiUrlSummary(raw: String): String {
+        if (raw.isBlank()) return getString(R.string.assistant_api_url_empty)
+        val resolved = StreamingChatClient.resolveChatUrl(raw)
+        return if (resolved == raw.trim()) raw.trim() else "$raw\n→ $resolved"
     }
 
     private fun bindApiKey() {
