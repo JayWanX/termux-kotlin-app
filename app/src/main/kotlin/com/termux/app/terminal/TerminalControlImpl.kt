@@ -162,10 +162,28 @@ class TerminalControlImpl(
         val sessions = runCatching { sessionsProvider() }.getOrDefault(emptyList())
         val current = sessionProvider()
         if (current !== lastSession) {
+            // The observed session changed, so both trackers are now measuring the wrong thing.
+            //
+            // Resetting only the outgoing session's tracker (which is what this did) left the *incoming*
+            // session's own tracker holding the previous session's scroll-counter baseline. Its very next
+            // sample therefore saw a counter that did not match, concluded "output arrived", and reported
+            // Busy — so switching sessions lit the newly current row up as active for half a second, and
+            // the session switched away from briefly kept a stale baseline too. Both are discarded here.
+            lastSession?.let {
+                sessionTrackers.remove(it.mHandle)
+                sessionStates.remove(it.mHandle)
+            }
+            current?.let {
+                sessionTrackers.remove(it.mHandle)
+                sessionStates.remove(it.mHandle)
+            }
             lastSession = current
-            // A freshly attached session has no history to be silent about, so its tracker starts
-            // over rather than inheriting whatever the previous session had accumulated.
-            current?.let { sessionTrackers.remove(it.mHandle) }
+            tracker.reset()
+            // The cached counter belongs to the session we just left, and it is read by its own coroutine
+            // on its own schedule. Without re-reading it here, the reset tracker would establish its
+            // baseline from the *old* session's counter and then see the new session's real counter
+            // differ on the following tick — which reads as output and is the other half of the flash.
+            refreshScrollCounter()
         }
 
         val now = SystemClock.elapsedRealtime()

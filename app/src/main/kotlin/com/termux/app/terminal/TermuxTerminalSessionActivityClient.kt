@@ -630,20 +630,59 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
     /**
      * Replaces a session's shell with a fresh one, in the same list position.
      *
-     * The old shell is finished first, and the new one is created only once the service has removed it:
-     * creating it while the old one is still alive would put the two side by side, which is not what a
-     * "restart this session" action promises.
+     * The old session is dropped from the service's list **by position, not by asking it to finish**.
+     * That distinction is the bug this action had: `finishIfRunning()` only sends SIGKILL, and
+     * `TermuxSession.finish()` refuses to do anything while the process still reports itself alive —
+     * which it does until the signal is delivered. So the removal was silently a no-op, the new shell
+     * was appended *beside* the old one, and every tap of "restart" both grew the list and shifted every
+     * row below it. Tapping it repeatedly hit the eight-session cap and crashed.
      *
-     * The name is carried over and the current session is left alone. Losing the name made a restart
-     * look like the session had been replaced by an unrelated one, and switching to the new shell
-     * made a restart act as a jump — neither of which "restart this one" implies.
+     * Removing the entry first makes the replacement atomic: the list never contains both shells, so
+     * positions never shift and the count never grows.
+     *
+     * The name is carried over, and the terminal only follows if this session was already the current
+     * one — "restart this session" must not also be a jump.
      */
     private fun restartSession(session: TerminalSession) {
+        val service = mActivity.termuxService ?: return
+        val index = service.getIndexOfSession(session)
+        if (index < 0) return
+
         val name = session.mSessionName
+        val workingDirectory = session.getCwd()
         val wasCurrent = session === mActivity.currentSession
+
         session.finishIfRunning()
-        removeFinishedSession(session, switchAway = false)
-        addNewSession(false, name, switchTo = wasCurrent)
+
+        // By position, and before creating the replacement. The service's own remove path would call
+        // `finish()`, which declines while the killed process is still winding down — see above.
+        val removed = service.removeTermuxSessionAt(index)
+
+        val newTermuxSession = service.createTermuxSession(
+            executablePath = null,
+            arguments = null,
+            stdin = null,
+            workingDirectory = workingDirectory,
+            isFailSafe = false,
+            sessionName = name,
+        )
+        val newTerminalSession = newTermuxSession?.terminalSession
+        if (newTermuxSession == null || newTerminalSession == null) {
+            // The shell could not be started. The old one was already dropped from the list, so putting
+            // it back keeps the row count honest rather than making the list quietly lose an entry when
+            // a restart fails.
+            removed?.let { service.insertTermuxSession(it, index) }
+            mActivity.showToast(mActivity.getString(R.string.msg_restart_failed), true)
+            mSessionListPanel?.refresh()
+            return
+        }
+        if (!name.isNullOrBlank()) newTerminalSession.mSessionName = name
+
+        // Put it back where the old one was, so a restart cannot reorder the list.
+        service.moveTermuxSessionTo(newTermuxSession, index)
+
+        if (wasCurrent) setCurrentSession(newTerminalSession)
+        mSessionListPanel?.refresh()
     }
 
     override fun onNewSessionRequested() {

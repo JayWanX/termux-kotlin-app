@@ -56,7 +56,13 @@ class TerminalStateTracker(
             startedAtMs = nowMs
             lastScrollCounter = scrollCounter
             lastOutputAtMs = nowMs
-            return TerminalState.Busy(nowMs, nowMs)
+            // Idle, not Busy. A tracker is created for a session that already exists — its shell was
+            // started before we began watching, so there is no output in flight for us to have missed.
+            // Reporting Busy here made every row in the session list flash as active for half a second
+            // whenever a tracker was created: once for each row when the app started, and again for the
+            // two rows involved in every session switch. Real output on the next sample still turns the
+            // session Busy, so nothing is actually missed.
+            return TerminalState.Idle(0L)
         }
 
         if (scrollCounter != lastScrollCounter) {

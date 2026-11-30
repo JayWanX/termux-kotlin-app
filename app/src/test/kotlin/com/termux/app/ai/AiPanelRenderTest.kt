@@ -156,6 +156,59 @@ class AiPanelRenderTest {
     }
 
     @Test
+    fun `renders a turn that reasoned before answering`() {
+        // The thinking is a collapsed single row above the reply, styled like a tool summary. It must not
+        // become part of the bubble: a chain of thought streamed into the reply is what made the panel
+        // jitter, and a side bar has no room to read it.
+        val bitmap = render(
+            "reasoning",
+            380,
+            780,
+            SessionState(
+                messages = listOf(
+                    TurnMessage(role = ChatMsg.ROLE_USER, text = "重构一下这个文件"),
+                    TurnMessage(
+                        role = ChatMsg.ROLE_ASSISTANT,
+                        text = "已按职责拆成三个类。",
+                        reasoningChars = 1840,
+                    ),
+                ),
+                reasoningEnabled = true,
+            ),
+        )
+        assertPainted(bitmap)
+    }
+
+    @Test
+    fun `a turn without reasoning draws no reasoning row`() {
+        // The row must be driven by the count, not by the setting: a model that did not reason should not
+        // claim it did just because the user enabled the option.
+        val withReasoning = render(
+            "reasoning-absent-none",
+            380,
+            780,
+            SessionState(
+                messages = listOf(TurnMessage(role = ChatMsg.ROLE_ASSISTANT, text = "ok")),
+                reasoningEnabled = true,
+            ),
+        )
+        val withoutReasoning = render(
+            "reasoning-absent-plain",
+            380,
+            780,
+            SessionState(
+                messages = listOf(TurnMessage(role = ChatMsg.ROLE_ASSISTANT, text = "ok")),
+                reasoningEnabled = false,
+            ),
+        )
+        // Same transcript with and without the setting, because there was nothing to show either way.
+        assertTrue(
+            "the reasoning row must follow the count, not the setting",
+            withReasoning.sameAs(withoutReasoning),
+        )
+    }
+
+    @Test
     fun `renders the light palette when the terminal background is light`() {
         // The palette follows the terminal's background, not the system theme, so this is the case
         // that used to render a light panel over a dark terminal (and vice versa).

@@ -18,10 +18,23 @@ class TerminalStateTrackerTest {
     }
 
     @Test
-    fun `first sample is busy because output baseline is unknown`() {
+    fun `first sample is idle because the shell predates our baseline`() {
+        // Was Busy. A tracker is created for a session that already exists, so there is no output in
+        // flight that we could have missed; reporting Busy made every row flash active whenever a
+        // tracker was created — once per row at startup, and again for the two rows involved in every
+        // session switch. Real output on the next sample still turns it Busy.
         val tracker = TerminalStateTracker(threshold)
         val state = tracker.sample(isRunning = true, scrollCounter = 10, nowMs = 1000L)
-        assertTrue(state is TerminalState.Busy)
+        assertTrue("a session we have just started watching is not busy: $state", state is TerminalState.Idle)
+    }
+
+    @Test
+    fun `output on the sample after attachment turns the session busy`() {
+        // The other half of the contract: going idle first must not swallow real output.
+        val tracker = TerminalStateTracker(threshold)
+        tracker.sample(isRunning = true, scrollCounter = 10, nowMs = 1000L)
+        val state = tracker.sample(isRunning = true, scrollCounter = 11, nowMs = 1100L)
+        assertTrue("output must be seen as busy: $state", state is TerminalState.Busy)
     }
 
     @Test
@@ -72,9 +85,11 @@ class TerminalStateTrackerTest {
         tracker.sample(isRunning = true, scrollCounter = 10, nowMs = 1000L)
         tracker.sample(isRunning = false, scrollCounter = 10, nowMs = 2000L, exitStatus = 1)
 
-        // A brand new session starts from scratch, so the first sample is busy again.
+        // A brand new session starts from scratch rather than inheriting the dead one's baseline...
         val state = tracker.sample(isRunning = true, scrollCounter = 99, nowMs = 3000L)
-        assertTrue(state is TerminalState.Busy)
+        assertTrue("a restarted shell must not inherit the dead one's state: $state", state is TerminalState.Idle)
+        // ...and it does watch for output from there.
+        assertTrue(tracker.sample(isRunning = true, scrollCounter = 100, nowMs = 3100L) is TerminalState.Busy)
     }
 
     @Test

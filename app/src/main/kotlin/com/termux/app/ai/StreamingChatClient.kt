@@ -131,7 +131,11 @@ class StreamingChatClient(
                                 parser.consume(line)?.let { onDelta(it) }
                             }
                             val completion = parser.result()
-                            if (completion.content == null && completion.toolCalls.isEmpty()) {
+                            // Uses the parser's own verdict rather than re-testing content here:
+                            // reasoning now lives in its own field, so a reply that reasoned but said
+                            // nothing would otherwise look like the empty-body failure below, and a
+                            // model that spent its turn thinking would be reported as broken.
+                            if (parser.isEmpty()) {
                                 // A successful status with nothing usable in it is still a failure, and
                                 // has to say so. Reported with the body so the reason (an HTML error
                                 // page, a proxy notice, a provider that needs a different model name)

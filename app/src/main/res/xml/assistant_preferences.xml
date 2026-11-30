@@ -63,6 +63,17 @@
             app:summary="@string/assistant_confirm_edits_summary"
             app:defaultValue="true" />
 
+        <!--
+          Off by default: a reasoning model's chain of thought is long, is not the answer, and the side
+          panel is too narrow to read it in. Switching it on keeps the thinking but shows it collapsed,
+          as one line, rather than as message text.
+        -->
+        <SwitchPreferenceCompat
+            app:key="assistant_reasoning"
+            app:title="@string/assistant_reasoning_title"
+            app:summary="@string/assistant_reasoning_summary"
+            app:defaultValue="false" />
+
     </PreferenceCategory>
 
 </PreferenceScreen>

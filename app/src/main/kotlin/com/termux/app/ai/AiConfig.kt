@@ -27,6 +27,7 @@ class AiConfig private constructor(private val context: Context) {
         private const val KEY_MAX_ROUNDS = "max_rounds"
         private const val KEY_CONFIRM_COMMANDS = "confirm_commands"
         private const val KEY_CONFIRM_FILE_EDITS = "confirm_file_edits"
+        private const val KEY_REASONING = "reasoning"
 
         /** Presets. All of them speak the OpenAI chat-completions protocol. */
         val PRESETS: List<Preset> = listOf(
@@ -118,6 +119,21 @@ class AiConfig private constructor(private val context: Context) {
     var confirmFileEdits: Boolean
         get() = prefs.getBoolean(KEY_CONFIRM_FILE_EDITS, true)
         set(value) = prefs.edit().putBoolean(KEY_CONFIRM_FILE_EDITS, value).apply()
+
+    /**
+     * Whether the model may think before answering, and whether its thinking is kept at all.
+     *
+     * Off by default. A reasoning model spends its first seconds producing text that is not the answer,
+     * and a side panel is the wrong place to read several hundred words of it. It also has a concrete
+     * cost: the panel re-lays-out on every delta, so a long reasoning stream visibly jitters the bubble
+     * it is being written into.
+     *
+     * When switched on, the thinking is kept and shown — collapsed, as one line — rather than rendered
+     * as message text. See [TurnMessage.reasoning].
+     */
+    var reasoning: Boolean
+        get() = prefs.getBoolean(KEY_REASONING, false)
+        set(value) = prefs.edit().putBoolean(KEY_REASONING, value).apply()
 
     /** True when the assistant both is enabled and has enough configuration to run. */
     fun isUsable(): Boolean = enabled && apiUrl.isNotBlank() && model.isNotBlank()

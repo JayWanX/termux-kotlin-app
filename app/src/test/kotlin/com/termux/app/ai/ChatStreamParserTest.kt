@@ -104,24 +104,65 @@ class ChatStreamParserTest {
     }
 
     @Test
-    fun `reasoning content streams when no content field is present`() {
-        // Several reasoning models only ever fill `reasoning_content`; the old parser read `content`
-        // alone and therefore reported an empty turn for a reply that had arrived in full.
+    fun `reasoning is kept out of the answer`() {
+        // The answer is what the preview and the transcript show. Reasoning models put their chain of
+        // thought in `reasoning_content` and the answer in `content`; taking whichever arrived first
+        // put the thinking in the reply bubble, hundreds of words of it, one delta at a time.
         val parser = ChatStreamParser()
-        parser.consume(
-            """data: {"choices":[{"delta":{"reasoning_content":"thinking"}}]}""",
-        )
-        parser.consume(
-            """data: {"choices":[{"delta":{"content":"answer"}}]}""",
-        )
+        parser.consume("""data: {"choices":[{"delta":{"reasoning_content":"thinking"}}]}""")
+        parser.consume("""data: {"choices":[{"delta":{"content":"answer"}}]}""")
         assertEquals("answer", parser.result().content)
+        assertEquals("thinking", parser.result().reasoning)
     }
 
     @Test
-    fun `a reasoning-only reply still produces text`() {
+    fun `reasoning deltas are never streamed as answer text`() {
+        // consume()'s return value drives the render. Returning reasoning here is what made the bubble
+        // jitter: each fragment re-measured a bubble the user was reading.
+        val parser = ChatStreamParser()
+        val emitted = parser.consume(
+            """data: {"choices":[{"delta":{"reasoning_content":"step one"}}]}""",
+        )
+        assertEquals(null, emitted)
+        // The content delta is still streamed normally.
+        assertEquals(
+            "answer",
+            parser.consume("""data: {"choices":[{"delta":{"content":"answer"}}]}"""),
+        )
+    }
+
+    @Test
+    fun `a reasoning-only reply keeps the reasoning separate`() {
+        // Previously folded into `content` as a fallback, which is why the thinking showed up as the
+        // message. It is now reported through its own field and the answer stays empty.
         val parser = ChatStreamParser()
         parser.consume("""data: {"choices":[{"delta":{"reasoning_content":"only this"}}]}""")
-        assertEquals("only this", parser.result().content)
+        val completion = parser.result()
+        assertEquals(null, completion.content)
+        assertEquals("only this", completion.reasoning)
+    }
+
+    @Test
+    fun `a body with only reasoning is not reported as an empty turn`() {
+        // The body did contain something; reporting it as empty produced a failure for a reply that did
+        // arrive. isEmpty() therefore counts reasoning as content.
+        val parser = ChatStreamParser()
+        parser.consume("""data: {"choices":[{"delta":{"reasoning_content":"only this"}}]}""")
+        assertFalse(parser.isEmpty())
+    }
+
+    @Test
+    fun `reasoning in a non-streamed body is also kept separate`() {
+        val parser = ChatStreamParser()
+        parser.consume(
+            """
+            {"choices":[{"message":{"content":"answer","reasoning_content":"thinking"},
+            "finish_reason":"stop"}]}
+            """.trimIndent(),
+        )
+        val completion = parser.result()
+        assertEquals("answer", completion.content)
+        assertEquals("thinking", completion.reasoning)
     }
 
     @Test

@@ -614,6 +614,45 @@ class TermuxService : Service(), AppShell.AppShellClient, TermuxSession.TermuxSe
         return index
     }
 
+    /**
+     * Drops the session at [index] from the list, without waiting for its process to finish.
+     *
+     * [removeTermuxSession] goes through `TermuxSession.finish()`, which returns immediately while the
+     * shell process is still alive — and it stays alive until the SIGKILL it was just sent is delivered.
+     * That makes it useless for replacing a session: the caller ends up adding the replacement beside
+     * one that is still in the list, which is why "restart" grew the list and shifted every row.
+     *
+     * This is only safe when the caller has already signalled the process (as a restart does). Dropping
+     * a session whose process is still expected to report output would leak it, because the exit
+     * callback resolves its target by looking this list up.
+     */
+    @Synchronized
+    fun removeTermuxSessionAt(index: Int): TermuxSession? =
+        com.termux.app.terminal.SessionListOps.removeAt(mShellManager.mTermuxSessions, index)
+
+    /**
+     * Puts a session back at [index].
+     *
+     * Only for undoing a [removeTermuxSessionAt] when the replacement could not be created, so a failed
+     * restart does not lose a row.
+     */
+    @Synchronized
+    fun insertTermuxSession(termuxSession: TermuxSession, index: Int) {
+        val sessions = mShellManager.mTermuxSessions
+        sessions.add(index.coerceIn(0, sessions.size), termuxSession)
+    }
+
+    /**
+     * Moves [termuxSession] to [index].
+     *
+     * Used to put a restarted session back where its predecessor was: appending it would renumber every
+     * row below, so a restart would visibly shuffle a list the user had just been reading.
+     */
+    @Synchronized
+    fun moveTermuxSessionTo(termuxSession: TermuxSession, index: Int) {
+        com.termux.app.terminal.SessionListOps.moveTo(mShellManager.mTermuxSessions, termuxSession, index)
+    }
+
     /** Callback received when a [TermuxSession] finishes. */
     override fun onTermuxSessionExited(termuxSession: TermuxSession) {
         val executionCommand = termuxSession.executionCommand

@@ -20,6 +20,15 @@ data class TurnMessage(
      * lines at full size buries the reply the user actually asked for.
      */
     val stepsExpanded: Boolean = false,
+    /**
+     * How much the model thought before answering, in characters.
+     *
+     * A count rather than the text. The panel is a side bar, so several hundred words of chain of thought
+     * read to the user as the answer having gone wrong — and rendering it into the bubble means the
+     * bubble re-lays-out on every delta, which is where the reported jitter came from. Zero means the
+     * model did not reason, or reasoning is switched off.
+     */
+    val reasoningChars: Int = 0,
 ) {
     /** A one-line summary of the steps, shown while collapsed. */
     val stepsSummary: String
@@ -53,6 +62,8 @@ data class SessionState(
     val round: Int = 0,
     val maxRounds: Int = AiConfig.DEFAULT_MAX_ROUNDS,
     val pendingConfirmation: String? = null,
+    /** Whether reasoning is enabled, so the panel can show it as a collapsible section. */
+    val reasoningEnabled: Boolean = false,
 )
 
 /**
@@ -73,7 +84,7 @@ class AgentSession(
     }
 
     private val _state = MutableStateFlow(
-        SessionState(maxRounds = config.maxRounds),
+        SessionState(maxRounds = config.maxRounds, reasoningEnabled = config.reasoning),
     )
     val state: StateFlow<SessionState> = _state.asStateFlow()
 
@@ -93,7 +104,19 @@ class AgentSession(
     /** Clears the conversation. */
     fun reset() {
         history.clear()
-        _state.value = SessionState(maxRounds = config.maxRounds)
+        _state.value = SessionState(
+            maxRounds = config.maxRounds,
+            reasoningEnabled = config.reasoning,
+        )
+    }
+
+    /**
+     * Re-reads the reasoning setting, so toggling it in settings takes effect without a restart.
+     *
+     * Only the next turn is affected: messages already in the transcript keep whatever they recorded.
+     */
+    fun refreshReasoningSetting() {
+        _state.value = _state.value.copy(reasoningEnabled = config.reasoning)
     }
 
     /** Answers a pending confirmation. No-op when nothing is pending. */
@@ -234,6 +257,13 @@ class AgentSession(
                 // Append incrementally so the panel shows the reply as it is generated.
                 val message = current.messages.find { it.id == assistantId } ?: return
                 replaceMessage(message.copy(text = message.text + event.text))
+            }
+
+            is AgentEvent.ReasoningProgress -> {
+                // A count, never the text: the panel shows "thought for a moment" as a collapsed line
+                // rather than pouring the chain of thought into the reply bubble.
+                val message = current.messages.find { it.id == assistantId } ?: return
+                replaceMessage(message.copy(reasoningChars = event.chars))
             }
 
             is AgentEvent.ConfirmationRequired -> {

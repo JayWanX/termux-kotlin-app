@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
@@ -71,10 +72,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.termux.R
 import com.termux.app.terminal.ComposerSpec
 import com.termux.app.terminal.ComposerTint
 import com.termux.app.terminal.PanelChrome
@@ -530,6 +533,9 @@ private fun MessageBubble(
     }
 
     Column(Modifier.fillMaxWidth(), horizontalAlignment = alignment) {
+        if (message.reasoningChars > 0) {
+            ReasoningSection(chars = message.reasoningChars, compact = compact)
+        }
         if (message.steps.isNotEmpty()) {
             StepsSection(
                 message = message,
@@ -672,6 +678,54 @@ private fun StepsSection(
             ) {
                 message.steps.forEach { step -> ToolStepRow(step, compact) }
             }
+        }
+    }
+}
+
+/**
+ * One collapsed line saying the model thought before answering.
+ *
+ * Deliberately not expandable and deliberately not the text. The user's report was that the thinking
+ * appears in the message bubble and makes it jitter: a chain of thought is hundreds of words streamed a
+ * token at a time, so the bubble re-measures and re-wraps on every delta. A side panel is also the wrong
+ * place to read it — the reply is what the panel is for.
+ *
+ * The character count is the only detail kept, which is enough to tell "it thought for a while" from
+ * "it ignored the setting", without putting the thought itself on screen. Same shape as a tool summary
+ * row so the two read as one family of secondary content.
+ */
+@Composable
+private fun ReasoningSection(chars: Int, compact: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(7.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .padding(horizontal = 7.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Psychology,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(15.dp),
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = stringResource(R.string.assistant_reasoning_section),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!compact) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "$chars chars",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

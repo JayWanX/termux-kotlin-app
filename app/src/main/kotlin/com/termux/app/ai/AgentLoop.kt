@@ -27,6 +27,14 @@ sealed interface AgentEvent {
     /** A chunk of assistant text, so the panel can render it as it arrives. */
     data class TextDelta(val text: String) : AgentEvent
 
+    /**
+     * The model's reasoning arrived, without its content.
+     *
+     * Carries only a length, because the point is to say "it is thinking" without putting the thinking
+     * on screen. Never emitted unless reasoning is enabled.
+     */
+    data class ReasoningProgress(val chars: Int) : AgentEvent
+
     /** Final answer, or an explanation of why the turn ended. */
     data class Final(val text: String) : AgentEvent
 }
@@ -153,8 +161,31 @@ class AgentLoop(
                             ?: "请求没有返回任何内容（连接可能被中断）",
                     )
 
+                // Reasoning is reported as progress only, and only when the user asked for it. Its text
+                // is never streamed into the reply, so a model that thinks for a long time does not
+                // visibly rewrite the message bubble. With the setting off nothing is reported at all:
+                // an unexplained "it thought" row on every turn is noise for a user who did not ask for
+                // reasoning in the first place.
+                if (config.reasoning) {
+                    outcome.reasoning?.length?.takeIf { it > 0 }?.let {
+                        onEvent(AgentEvent.ReasoningProgress(it))
+                    }
+                }
+
                 if (outcome.toolCalls.isEmpty()) {
                     val text = outcome.content?.trim().orEmpty()
+                    // A model that reasoned and then said nothing — or whose whole reply was thinking,
+                    // with the setting off — would otherwise finish the turn with an empty bubble, which
+                    // reads on screen as the assistant having failed silently. Say what happened.
+                    if (text.isEmpty() && (outcome.reasoning?.isNotBlank() == true)) {
+                        val note = if (config.reasoning) {
+                            "模型这次只输出了思考内容，没有给出回答。"
+                        } else {
+                            "模型这次只输出了思考内容，没有给出回答。可以在设置里开启推理查看模型的思路。"
+                        }
+                        onEvent(AgentEvent.Final(note))
+                        return AgentResult.Done(note)
+                    }
                     onEvent(AgentEvent.Final(text))
                     return AgentResult.Done(text)
                 }

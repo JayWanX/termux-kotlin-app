@@ -159,6 +159,13 @@ class AssistantPreferencesFragment : PreferenceFragmentCompat() {
                 true
             }
         }
+        findPreference<SwitchPreferenceCompat>("assistant_reasoning")?.apply {
+            isChecked = config.reasoning
+            setOnPreferenceChangeListener { _, value ->
+                config.reasoning = value as Boolean
+                true
+            }
+        }
     }
 
     /** Shows only the first and last few characters of a key. */

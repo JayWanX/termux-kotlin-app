@@ -28,6 +28,14 @@ data class ToolCall(val id: String, val name: String, val arguments: String)
 data class Completion(
     val content: String?,
     val toolCalls: List<ToolCall>,
+    /**
+     * The model's reasoning, when it produced any.
+     *
+     * Separate from [content] on purpose. It used to be folded into the body as a fallback, so a
+     * reasoning model's chain of thought was rendered as its answer — hundreds of words arriving a token
+     * at a time into a bubble that re-laid-out on every delta, which is what made the panel jitter.
+     */
+    val reasoning: String? = null,
 )
 
 /**

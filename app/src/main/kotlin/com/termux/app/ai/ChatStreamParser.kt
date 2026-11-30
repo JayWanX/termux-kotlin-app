@@ -30,8 +30,8 @@ class ChatStreamParser {
         /** Cap on the retained raw body, used only for the single-object fallback. */
         const val RAW_BODY_LIMIT = 64 * 1024
 
-        /** Delta fields that carry text, in the order they should be preferred. */
-        private val DELTA_TEXT_FIELDS = arrayOf("content", "reasoning_content", "reasoning")
+        /** Delta fields that carry reasoning, in the order they should be preferred. */
+        private val REASONING_FIELDS = arrayOf("reasoning_content", "reasoning")
     }
 
     /** Everything received, for the fallback. Bounded; the fallback only matters for short bodies. */
@@ -49,9 +49,11 @@ class ChatStreamParser {
         private set
 
     /**
-     * Feeds one line of the response.
+     * Feeds one response line.
      *
-     * @return the text to render immediately, or null when the line carries no text.
+     * @return the text to render immediately, or null when the line carries no text. Reasoning deltas
+     *   are never returned: they are not the answer, and putting them in the answer's place is what made
+     *   the thinking appear in the message bubble.
      */
     fun consume(line: String): String? {
         if (raw.length < RAW_BODY_LIMIT) raw.append(line).append('\n')
@@ -76,11 +78,23 @@ class ChatStreamParser {
 
         choice.optJSONObject("delta")?.let { delta ->
             delta.optJSONArray("tool_calls")?.let { toolAccumulator.add(it) }
-            val text = firstText(delta)
+            // Reasoning fields are read even though their text is not returned, so the count is known
+            // and the panel can say the model thought without showing what it thought.
+            reasoningDelta(delta)?.let { reasoning.append(it) }
+            val text = delta.optString("content", "")
             if (text.isNotEmpty()) {
-                if (isReasoningOnly(delta, text)) reasoning.append(text) else content.append(text)
+                content.append(text)
                 return text
             }
+        }
+        return null
+    }
+
+    /** The reasoning fragment of a delta, from whichever field this provider uses. */
+    private fun reasoningDelta(delta: JSONObject): String? {
+        for (field in REASONING_FIELDS) {
+            val value = delta.optString(field, "")
+            if (value.isNotEmpty()) return value
         }
         return null
     }
@@ -96,18 +110,23 @@ class ChatStreamParser {
         if (!sawSseData) {
             singleObjectCompletion()?.let { return it }
         }
-        val text = content.toString().ifEmpty { reasoning.toString() }
+        val text = content.toString()
         val toolCalls = toolAccumulator.build()
         return Completion(
             content = text.ifEmpty { null },
             toolCalls = toolCalls,
+            // Kept separately so the panel decides what to do with it. It is deliberately *not* used as
+            // a fallback for [content] any more: doing that put hundreds of words of chain of thought
+            // into the reply bubble, which is what the "thinking jitters the bubble" report was about.
+            reasoning = reasoning.toString().ifEmpty { null },
         )
     }
 
     /** True when the body carried nothing usable at all. */
     fun isEmpty(): Boolean {
         val completion = result()
-        return completion.content == null && completion.toolCalls.isEmpty()
+        return completion.content == null && completion.toolCalls.isEmpty() &&
+            completion.reasoning == null
     }
 
     /** A short slice of what was received, for an error message the user can act on. */
@@ -116,17 +135,6 @@ class ChatStreamParser {
         if (text.isEmpty()) return "empty response body"
         return text.take(300)
     }
-
-    private fun firstText(delta: JSONObject): String {
-        for (field in DELTA_TEXT_FIELDS) {
-            val value = delta.optString(field, "")
-            if (value.isNotEmpty()) return value
-        }
-        return ""
-    }
-
-    private fun isReasoningOnly(delta: JSONObject, text: String): Boolean =
-        delta.optString("content", "").isEmpty() && text.isNotEmpty()
 
     /**
      * Reads a non-streaming `chat.completion` body.
@@ -141,9 +149,11 @@ class ChatStreamParser {
             ?: return null
         val message = choice.optJSONObject("message") ?: return null
 
-        val body = message.optString("content", "").ifEmpty {
-            message.optString("reasoning_content", "")
-        }
+        // Reasoning is kept out of the body here for the same reason as in the streaming path: a
+        // reasoning-only reply must not be rendered as the answer.
+        val body = message.optString("content", "")
+        val reasoningText = message.optString("reasoning_content", "")
+            .ifEmpty { message.optString("reasoning", "") }
         choice.optString("finish_reason", "").takeIf { it.isNotEmpty() }?.let { finishReason = it }
 
         val calls = mutableListOf<ToolCall>()
@@ -162,6 +172,10 @@ class ChatStreamParser {
             }
         }
 
-        return Completion(content = body.ifEmpty { null }, toolCalls = calls)
+        return Completion(
+            content = body.ifEmpty { null },
+            toolCalls = calls,
+            reasoning = reasoningText.ifEmpty { null },
+        )
     }
 }
