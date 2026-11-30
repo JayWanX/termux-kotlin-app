@@ -5,7 +5,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
@@ -13,6 +15,16 @@ import androidx.core.view.WindowCompat
 import com.termux.app.terminal.TerminalPalette
 import com.termux.shared.theme.TermuxUiColorScheme
 import com.termux.app.ui.settings.data.Theme as AppTheme
+
+/**
+ * The resolved palette, available as-is to composables.
+ *
+ * [MaterialTheme] only maps the roles Material needs, so a component that wants a role the app has but
+ * Material does not — [TermuxUiColorScheme.Scheme.onSurfaceMuted] is the one that matters here — would
+ * otherwise have to approximate it with an alpha, and then the Compose side and the XML side of the
+ * same control would disagree by a few percent. Reading the palette itself keeps them equal.
+ */
+val LocalTermuxPalette = staticCompositionLocalOf { TermuxUiColorScheme.DARK }
 
 /**
  * Compose theme for every screen in the app.
@@ -90,6 +102,8 @@ fun TermuxTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        content = content
+        content = {
+            CompositionLocalProvider(LocalTermuxPalette provides scheme, content = content)
+        }
     )
 }

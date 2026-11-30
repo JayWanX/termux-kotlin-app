@@ -3,7 +3,10 @@ package com.termux.app.activities
 import android.content.Context
 import android.os.Bundle
 import android.os.Environment
+import android.view.View
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import com.termux.R
@@ -45,6 +48,44 @@ class SettingsActivity : AppCompatActivity() {
 
         AppCompatActivityUtils.setToolbar(this, com.termux.shared.R.id.toolbar)
         AppCompatActivityUtils.setShowBackButtonInActionBar(this, true)
+        applyStatusBarInset()
+    }
+
+    /**
+     * Pushes the content down out from under the status bar.
+     *
+     * The window is translucent-status like the terminal screen, so the layout starts at y = 0 and the
+     * toolbar's title ran into the clock. The fix is to inset the content by the height the system
+     * actually reports, not to make the bar opaque: an opaque bar only hides the overlap while the bar
+     * and the toolbar happen to be the same colour, and it makes this screen's chrome jump relative to
+     * the terminal's.
+     *
+     * Done here rather than with `android:fitsSystemWindows="true"` on the root layout. That flag asks
+     * the root to inset its *children*, which for this layout means the frame holding the preference
+     * list also loses the height — the list then ends above the navigation bar with a gap that nothing
+     * paints. Padding on the root keeps the child's own bounds intact and only moves it down.
+     *
+     * Accumulated rather than assigned: the listener runs on every inset change (keyboard, rotation,
+     * cutout), and overwriting the padding would also discard the horizontal insets in landscape.
+     */
+    private fun applyStatusBarInset() {
+        val root = findViewById<View>(R.id.activity_settings_root) ?: return
+        val initialPaddingTop = root.paddingTop
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.statusBars())
+            var insetTop = bars.top
+            // Keep the content clear of the cutout as well, which is taller than the status bar on
+            // some devices and is reported under a separate type.
+            insetTop = maxOf(insetTop, insets.getInsets(WindowInsetsCompat.Type.displayCutout()).top)
+            view.setPadding(
+                view.paddingLeft,
+                initialPaddingTop + insetTop,
+                view.paddingRight,
+                view.paddingBottom,
+            )
+            insets
+        }
+        ViewCompat.requestApplyInsets(root)
     }
 
     @Suppress("DEPRECATION")

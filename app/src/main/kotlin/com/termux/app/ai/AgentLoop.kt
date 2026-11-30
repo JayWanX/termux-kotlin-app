@@ -146,7 +146,11 @@ class AgentLoop(
 
                 val outcome = completion
                     ?: return AgentResult.Failed(
-                        streamError?.message ?: "request failed or was cancelled",
+                        // Deliberately specific. This used to be the constant "request failed or was
+                        // cancelled", which told the user nothing and had no way to distinguish a
+                        // timeout from a proxy reset from a provider that closed the stream early.
+                        streamError?.let { it.message ?: it::class.java.simpleName }
+                            ?: "请求没有返回任何内容（连接可能被中断）",
                     )
 
                 if (outcome.toolCalls.isEmpty()) {

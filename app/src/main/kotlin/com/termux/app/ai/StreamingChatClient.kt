@@ -6,7 +6,6 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -106,61 +105,55 @@ class StreamingChatClient(
 
         val call = client.newCall(request)
 
-        var contentBuilder = StringBuilder()
-        val toolAccumulator = ToolCallAccumulator()
-
         val thread = Thread {
-            try {
+            val parser = ChatStreamParser()
+            // Exactly one result is delivered.
+            //
+            // This used to be a `try { call.execute().use { ...; return@use } ... }` block, where
+            // `return@use` only left the `use` lambda: after a failed response the thread went on to
+            // build a Completion from nothing and send it as a *success*. The success overwrote the
+            // failure in the collector, so every HTTP error became a silent empty turn. A single
+            // emit path with an explicit terminal branch is what prevents that class of bug.
+            val outcome: Result<Completion> = try {
                 call.execute().use { response ->
                     if (!response.isSuccessful) {
                         val errorBody = response.body?.string().orEmpty()
-                        trySend(Result.failure(IllegalStateException("HTTP ${response.code}: ${errorBody.take(500)}")))
-                        return@use
-                    }
-                    val source = response.body?.source()
-                    if (source == null) {
-                        trySend(Result.failure(IllegalStateException("empty response")))
-                        return@use
-                    }
-
-                    while (!source.exhausted()) {
-                        val line = source.readUtf8Line() ?: break
-                        if (line.isBlank()) continue
-                        if (!line.startsWith("data:")) continue
-
-                        val payload = line.removePrefix("data:").trim()
-                        if (payload == "[DONE]") break
-                        if (!payload.startsWith("{")) continue
-
-                        val choice = runCatching {
-                            JSONObject(payload).getJSONArray("choices").getJSONObject(0)
-                        }.getOrNull() ?: continue
-
-                        val delta = choice.optJSONObject("delta") ?: continue
-
-                        // Text comes as a delta; accumulate and forward it for live rendering.
-                        val text = delta.optString("content", "")
-                        if (text.isNotEmpty()) {
-                            contentBuilder.append(text)
-                            onDelta(text)
+                        Result.failure(
+                            IllegalStateException("HTTP ${response.code}: ${errorBody.take(500)}"),
+                        )
+                    } else {
+                        val source = response.body?.source()
+                        if (source == null) {
+                            Result.failure(IllegalStateException("empty response body"))
+                        } else {
+                            while (!source.exhausted()) {
+                                val line = source.readUtf8Line() ?: break
+                                parser.consume(line)?.let { onDelta(it) }
+                            }
+                            val completion = parser.result()
+                            if (completion.content == null && completion.toolCalls.isEmpty()) {
+                                // A successful status with nothing usable in it is still a failure, and
+                                // has to say so. Reported with the body so the reason (an HTML error
+                                // page, a proxy notice, a provider that needs a different model name)
+                                // is visible in the transcript instead of needing logcat.
+                                Result.failure(
+                                    IllegalStateException(
+                                        "the response contained no reply (${parser.bodyPreview()})",
+                                    ),
+                                )
+                            } else {
+                                Result.success(completion)
+                            }
                         }
-
-                        // Tool calls arrive as partial objects keyed by index.
-                        delta.optJSONArray("tool_calls")?.let { toolAccumulator.add(it) }
                     }
                 }
-
-                val completion = Completion(
-                    content = contentBuilder.toString().ifEmpty { null },
-                    toolCalls = toolAccumulator.build(),
-                )
-                trySend(Result.success(completion))
             } catch (e: Exception) {
                 Logger.logError(LOG_TAG, "stream failed: ${e.message}")
-                trySend(Result.failure(e))
-            } finally {
-                close()
+                Result.failure(e)
             }
+
+            trySend(outcome)
+            close()
         }.apply { isDaemon = true }
         thread.start()
 

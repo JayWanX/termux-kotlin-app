@@ -11,6 +11,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.termux.shared.terminal.TerminalState
 import com.termux.shared.theme.NightMode
+import com.termux.shared.theme.TermuxUiColorScheme
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,11 +84,11 @@ class AiPanelRenderTest {
         widthPx: Int,
         heightPx: Int,
         state: SessionState,
-        nightMode: NightMode = NightMode.TRUE,
+        palette: TermuxUiColorScheme.Scheme = TermuxUiColorScheme.DARK,
     ): Bitmap {
         val controller = Robolectric.buildActivity(HostActivity::class.java).setup()
         val activity = controller.get()
-        NightMode.setAppNightMode(nightMode.modeName)
+        NightMode.setAppNightMode(NightMode.TRUE.modeName)
 
         val view = ComposeView(activity).apply {
             layoutParams = FrameLayout.LayoutParams(widthPx, heightPx)
@@ -104,6 +105,10 @@ class AiPanelRenderTest {
                     onReset = {},
                     onClose = {},
                     compact = widthPx < 700,
+                    // Passed explicitly: the panel resolves its palette from the terminal's background
+                    // now, not from the system night mode, so a test that only flipped the night mode
+                    // would render the dark palette twice and prove nothing.
+                    palette = palette,
                 )
             }
         }
@@ -151,10 +156,34 @@ class AiPanelRenderTest {
     }
 
     @Test
-    fun `renders the light palette when the app is pinned to light`() {
-        // The app theme is independent of the system theme, so this is the case that used to render a
-        // light panel over a dark terminal (and vice versa).
-        val bitmap = render("light", 380, 780, sampleState(expanded = true), nightMode = NightMode.FALSE)
+    fun `renders the light palette when the terminal background is light`() {
+        // The palette follows the terminal's background, not the system theme, so this is the case
+        // that used to render a light panel over a dark terminal (and vice versa).
+        val bitmap = render(
+            "light",
+            380,
+            780,
+            sampleState(expanded = true),
+            palette = TermuxUiColorScheme.LIGHT,
+        )
         assertPainted(bitmap)
     }
+
+    @Test
+    fun `the light palette is actually light`() {
+        // Without this, the test above would pass on the dark palette: it only asserts that something
+        // was drawn. The header band is the panel's own surface, so its top-left pixel is the surface
+        // colour and is enough to tell the two apart.
+        val dark = render("palette-dark-check", 380, 780, SessionState())
+        val light = render("palette-light-check", 380, 780, SessionState(), palette = TermuxUiColorScheme.LIGHT)
+        val darkCorner = dark.getPixel(4, 4)
+        val lightCorner = light.getPixel(4, 4)
+        assertTrue(
+            "dark panel corner was #${Integer.toHexString(darkCorner)}, light was #${Integer.toHexString(lightCorner)}",
+            value(lightCorner) > value(darkCorner),
+        )
+    }
+
+    private fun value(color: Int): Int =
+        ((color shr 16 and 0xFF) + (color shr 8 and 0xFF) + (color and 0xFF)) / 3
 }

@@ -7,9 +7,11 @@ import android.widget.EditText
 import android.widget.ImageButton
 import androidx.core.content.ContextCompat
 import com.termux.R
+import com.termux.app.terminal.ComposerSpec
+import com.termux.app.terminal.ComposerTint
 
 /**
- * Paints the terminal toolbar's composer to match the assistant's.
+ * Paints the terminal toolbar's composer to match the assistant's, and toggles its send button.
  *
  * The two composers are the same control on the same screen — one writes a command to the shell, the
  * other a question to the model — so they share a shape, a fill, a border and a send button. Before
@@ -19,6 +21,11 @@ import com.termux.R
  * The colours are resolved at bind time rather than baked into the shape drawables: a `shape` cannot
  * reference theme attributes, and the fill has to follow the terminal's light/dark state, which only
  * the activity theme knows.
+ *
+ * The disabled appearance matters as much as the enabled one. The assistant's send button has always
+ * been disabled until there is something to send; the terminal's was permanently enabled, so it looked
+ * live while the field was empty and answered a press with a "Nothing to send" toast. Now both go
+ * through [setSendEnabled], which is the only thing that paints the button.
  */
 object ToolbarComposerStyle {
 
@@ -28,7 +35,7 @@ object ToolbarComposerStyle {
         val stroke = attrColor(context, R.attr.toolbarInputStrokeColor, R.color.composer_stroke_dark)
         (editText.background as? GradientDrawable)?.apply {
             setColor(fill)
-            setStroke(dp(context, 1f), stroke)
+            setStroke(dp(context, ComposerSpec.STROKE_DP), stroke)
         }
         editText.setTextColor(attrColor(context, R.attr.toolbarInputTextColor, R.color.composer_text_dark))
         editText.setHintTextColor(
@@ -37,17 +44,33 @@ object ToolbarComposerStyle {
     }
 
     /**
-     * Applies the circular fill and a contrasting icon to [button].
+     * Paints [button] for its current enabled state.
      *
-     * The glyph colour comes from the theme rather than being assumed black or white: the fill is the
-     * palette's accent, and which of the two reads better on it differs between the variants.
+     * One entry point rather than `applySend` plus a separate disable path, because two functions that
+     * both paint the button is how the button ends up in one state's colours while being in the other
+     * state. Call it after every change to `isEnabled`.
      */
-    fun applySend(button: ImageButton, context: Context) {
-        (button.background as? GradientDrawable)?.setColor(
-            attrColor(context, R.attr.toolbarSendBackgroundColor, R.color.composer_accent_dark),
-        )
-        val icon = attrColor(context, R.attr.toolbarSendIconColor, R.color.composer_on_accent_dark)
-        button.imageTintList = ColorStateList.valueOf(icon)
+    fun setSendEnabled(button: ImageButton, context: Context, enabled: Boolean) {
+        val fillAttr = if (enabled) {
+            R.attr.toolbarSendBackgroundColor
+        } else {
+            R.attr.toolbarSendDisabledBackgroundColor
+        }
+        val iconAttr = if (enabled) {
+            R.attr.toolbarSendIconColor
+        } else {
+            R.attr.toolbarSendDisabledIconColor
+        }
+        val fillFallback = if (enabled) R.color.composer_accent_dark else R.color.composer_send_disabled_dark
+        val iconFallback = if (enabled) R.color.composer_on_accent_dark else R.color.composer_on_send_disabled_dark
+
+        (button.background as? GradientDrawable)?.setColor(attrColor(context, fillAttr, fillFallback))
+        button.imageTintList =
+            ColorStateList.valueOf(attrColor(context, iconAttr, iconFallback))
+        button.isEnabled = enabled
+        // The glyph is drawn by the platform with an alpha of its own for a disabled view; since the
+        // colours above already encode the state, that would compound and dim it twice.
+        button.alpha = 1f
     }
 
     /**

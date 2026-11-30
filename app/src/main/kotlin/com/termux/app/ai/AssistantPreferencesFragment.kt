@@ -94,17 +94,16 @@ class AssistantPreferencesFragment : PreferenceFragmentCompat() {
     }
 
     /**
-     * Shows the address that will actually be called.
+     * Shows the endpoint as the user entered it.
      *
-     * The field accepts a base (`…/v1`) or the full route, and the client appends whatever is missing.
-     * Echoing the resolved URL is the difference between "it did nothing" and knowing that
-     * `http://127.0.0.1:8900/v1` was called as `…/v1/chat/completions`.
+     * The resolved route used to be echoed underneath (`…/v1` → `…/v1/chat/completions`). It was added
+     * to make a mis-formed endpoint diagnosable, but it is a second line of URL on a settings row,
+     * which reads as clutter and tells the user nothing they can act on — the client appends the route
+     * itself, so both spellings work. The failure path now reports the endpoint that was actually
+     * called when a request fails, which is where that information is useful.
      */
-    private fun apiUrlSummary(raw: String): String {
-        if (raw.isBlank()) return getString(R.string.assistant_api_url_empty)
-        val resolved = StreamingChatClient.resolveChatUrl(raw)
-        return if (resolved == raw.trim()) raw.trim() else "$raw\n→ $resolved"
-    }
+    private fun apiUrlSummary(raw: String): String =
+        raw.trim().ifBlank { getString(R.string.assistant_api_url_empty) }
 
     private fun bindApiKey() {
         findPreference<EditTextPreference>("assistant_api_key")?.apply {

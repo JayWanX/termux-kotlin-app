@@ -1,6 +1,7 @@
 package com.termux.app.ai
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -35,13 +38,10 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,6 +57,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -64,10 +66,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.termux.app.terminal.ComposerSpec
+import com.termux.app.terminal.ComposerTint
+import com.termux.app.terminal.PanelChrome
+import com.termux.app.ui.compose.theme.LocalTermuxPalette
 import com.termux.app.ui.compose.theme.TermuxTheme
 import com.termux.app.ui.settings.data.Theme
 import com.termux.shared.terminal.TerminalState
@@ -372,22 +381,44 @@ private fun PanelHeader(
     onClose: () -> Unit,
     compact: Boolean,
 ) {
+    // One line, exactly like the session list's header: "Assistant · idle" against "Sessions · 4".
+    //
+    // This was two lines — a title with the terminal state underneath. Both headers are 56dp and both
+    // sheets can be on screen at once, so a two-line title block centred in that band put this title
+    // ~9dp above the session list's. Matching the font sizes was not enough; the baselines still did
+    // not line up, and that is what "the two sides are not symmetrical" looked like. The state is
+    // genuinely useful, so it is folded into the same line rather than dropped.
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+            .height(PanelChrome.HEADER_HEIGHT_DP.dp)
+            .padding(
+                start = PanelChrome.HEADER_START_PADDING_DP.dp,
+                end = PanelChrome.HEADER_END_PADDING_DP.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text("Assistant", style = MaterialTheme.typography.titleSmall)
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                text = buildString {
-                    append(describeTerminalState(terminalState))
-                    if (state.isRunning) {
-                        append(" · ${state.round}/${state.maxRounds}")
-                    }
-                },
-                style = MaterialTheme.typography.bodySmall,
+                "Assistant",
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = PanelChrome.TITLE_SIZE_SP.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            // The state, in the muted role at the same size, so it reads as one line with a quiet
+            // suffix rather than as a heading with a caption.
+            Text(
+                text = headerState(state, terminalState),
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = PanelChrome.TITLE_SIZE_SP.sp,
+                ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -412,14 +443,29 @@ private fun PanelHeader(
     }
 }
 
-/** A compact, consistently sized icon button for the panel header. */
+/** The muted suffix on the header line: `· idle`, or ` · running 3/12` while a turn is in flight. */
+private fun headerState(state: SessionState, terminalState: TerminalState): String = buildString {
+    append(" · ")
+    append(describeTerminalState(terminalState))
+    if (state.isRunning) {
+        append(" ${state.round}/${state.maxRounds}")
+    }
+}
+
+/**
+ * A compact, consistently sized icon button for the panel header.
+ *
+ * 32dp with an 18dp glyph, matching the session list's close button. The two headers are compared
+ * directly by the user when both panels are open, and a 30dp/17dp button beside a 32dp/18dp one reads
+ * as a mistake rather than as two deliberate sizes.
+ */
 @Composable
 private fun HeaderIconButton(icon: @Composable () -> Unit, onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
-        modifier = Modifier.size(30.dp),
+        modifier = Modifier.size(PanelChrome.CLOSE_BUTTON_DP.dp),
     ) {
-        Box(Modifier.size(17.dp), contentAlignment = Alignment.Center) { icon() }
+        Box(Modifier.size(PanelChrome.CLOSE_GLYPH_DP.dp), contentAlignment = Alignment.Center) { icon() }
     }
 }
 
@@ -688,66 +734,128 @@ private fun InputBar(
     onSend: () -> Unit,
 ) {
     val density = LocalDensity.current.density
+    val palette = LocalTermuxPalette.current
     // Measured rather than assumed: the field grows with the text, and the send button has to follow it.
     var fieldHeight by remember { mutableIntStateOf(0) }
     val centered = ComposerLayout.sendButtonCentered(fieldHeight, density)
 
+    val fill = Color(ComposerTint.fill(palette))
+    val stroke = Color(ComposerTint.stroke(palette))
+    val textColor = Color(ComposerTint.text(palette))
+    val hintColor = Color(ComposerTint.hint(palette))
+    val canSend = enabled && value.isNotBlank()
+
     Row(
-        modifier = Modifier.fillMaxWidth().padding(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(ComposerSpec.OUTER_PADDING_DP.dp),
         // Centred against a single line, bottom-aligned once the field wraps: a centred button next to a
         // four-line field ends up floating halfway up the text, which is harder to hit than it looks.
         verticalAlignment = if (centered) Alignment.CenterVertically else Alignment.Bottom,
     ) {
-        OutlinedTextField(
+        // A BasicTextField in a decorated box rather than an OutlinedTextField. Material's outlined
+        // field has a 56dp minimum height baked into its decoration box, and the terminal's composer
+        // is 40dp, so the two could not be made to match as long as one of them was Material's. Drawing
+        // the field here also means the border and fill come from the same ComposerTint functions that
+        // paint the terminal's composer, instead of from two independently typed colour literals.
+        BasicTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier
                 .weight(1f)
-                .heightIn(max = 96.dp)
+                .heightIn(
+                    min = ComposerSpec.FIELD_MIN_HEIGHT_DP.dp,
+                    max = ComposerSpec.FIELD_MAX_HEIGHT_DP.dp,
+                )
                 .onSizeChanged { fieldHeight = it.height },
             enabled = enabled,
-            placeholder = {
-                Text(
-                    "Ask about the terminal…",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-            textStyle = MaterialTheme.typography.bodySmall,
-            maxLines = 4,
-            // Explicit colours: with the defaults, the container is transparent and the border is
-            // drawn in `outline`, which sits within a couple of percent of the surface on a dark
-            // palette. The result reads as a floating caret with no field, which is what made the
-            // composer look broken. A faintly filled container plus a border that is actually visible
-            // is what makes it look typable.
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                // Lifted off the container rather than left at `outline`: the container is
-                // surfaceVariant, and outline-vs-surfaceVariant is the pair that disappeared.
-                unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                disabledBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                cursorColor = MaterialTheme.colorScheme.primary,
+            textStyle = TextStyle(
+                color = textColor,
+                fontSize = ComposerSpec.TEXT_SIZE_SP.sp,
+                lineHeight = (ComposerSpec.TEXT_SIZE_SP * 1.35f).sp,
             ),
-            shape = RoundedCornerShape(10.dp),
+            cursorBrush = SolidColor(Color(ComposerTint.cursor(palette))),
+            maxLines = 4,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { onSend() }),
+            decorationBox = { innerTextField ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(fill, RoundedCornerShape(ComposerSpec.CORNER_RADIUS_DP.dp))
+                        .border(
+                            width = ComposerSpec.STROKE_DP.dp,
+                            color = stroke,
+                            shape = RoundedCornerShape(ComposerSpec.CORNER_RADIUS_DP.dp),
+                        )
+                        .padding(
+                            horizontal = ComposerSpec.PADDING_HORIZONTAL_DP.dp,
+                            vertical = ComposerSpec.PADDING_VERTICAL_DP.dp,
+                        ),
+                    contentAlignment = Alignment.TopStart,
+                ) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = "Ask about the terminal…",
+                            style = TextStyle(
+                                color = hintColor,
+                                fontSize = ComposerSpec.TEXT_SIZE_SP.sp,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    innerTextField()
+                }
+            },
         )
-        Spacer(Modifier.width(6.dp))
-        FilledIconButton(
-            onClick = onSend,
-            enabled = enabled && value.isNotBlank(),
-            modifier = Modifier
-                .size(40.dp)
-                .semantics { contentDescription = "Send" },
-        ) {
-            Icon(Icons.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
-        }
+        Spacer(Modifier.width(ComposerSpec.SEND_GAP_DP.dp))
+        SendButton(canSend = canSend, palette = palette, onSend = onSend)
+    }
+}
+
+/**
+ * The circular send button, in both of its states.
+ *
+ * The disabled state is a separate pair of colours rather than the accent at reduced alpha: the
+ * assistant's button is disabled whenever the field is empty, which is most of the time, and a faint
+ * accent still reads as a live control. The terminal's composer uses the same two states, so the two
+ * buttons look identical whatever the field contains.
+ *
+ * Drawn as a bare box rather than with `FilledIconButton`: Material's button paints its own container
+ * in its own disabled colour, which would override the palette here and dim the glyph a second time.
+ */
+@Composable
+private fun SendButton(
+    canSend: Boolean,
+    palette: TermuxUiColorScheme.Scheme,
+    onSend: () -> Unit,
+) {
+    val fill = if (canSend) {
+        Color(ComposerTint.sendFill(palette))
+    } else {
+        Color(ComposerTint.sendFillDisabled(palette))
+    }
+    val glyph = if (canSend) {
+        Color(ComposerTint.sendGlyph(palette))
+    } else {
+        Color(ComposerTint.sendGlyphDisabled(palette))
+    }
+    Box(
+        modifier = Modifier
+            .size(ComposerSpec.SEND_SIZE_DP.dp)
+            .clip(CircleShape)
+            .background(fill)
+            .clickable(enabled = canSend, onClick = onSend)
+            .semantics { contentDescription = "Send" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Send,
+            contentDescription = null,
+            tint = glyph,
+            modifier = Modifier.size(ComposerSpec.SEND_GLYPH_DP.dp),
+        )
     }
 }
 

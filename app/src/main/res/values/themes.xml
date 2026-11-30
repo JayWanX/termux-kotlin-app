@@ -95,6 +95,8 @@
         <item name="toolbarInputCursorColor">@color/composer_accent_dark</item>
         <item name="toolbarSendBackgroundColor">@color/composer_accent_dark</item>
         <item name="toolbarSendIconColor">@color/composer_on_accent_dark</item>
+        <item name="toolbarSendDisabledBackgroundColor">@color/composer_send_disabled_dark</item>
+        <item name="toolbarSendDisabledIconColor">@color/composer_on_send_disabled_dark</item>
     </style>
 
     <style name="Theme.TermuxActivity.Light" parent="Theme.TermuxApp.Light">
@@ -113,25 +115,25 @@
         <item name="toolbarInputCursorColor">@color/composer_accent_light</item>
         <item name="toolbarSendBackgroundColor">@color/composer_accent_light</item>
         <item name="toolbarSendIconColor">@color/composer_on_accent_light</item>
+        <item name="toolbarSendDisabledBackgroundColor">@color/composer_send_disabled_light</item>
+        <item name="toolbarSendDisabledIconColor">@color/composer_on_send_disabled_light</item>
     </style>
 
     <!-- Settings and other preference based screens. -->
     <style name="Theme.TermuxApp.Settings" parent="Theme.TermuxApp">
         <item name="android:windowBackground">@color/surface_dark</item>
         <!--
-          Opaque status bar, unlike the terminal screen. The terminal wants the bar translucent so its
-          own background shows through; a settings page drawn under a translucent bar runs its title
-          into the clock, because there is no window inset padding to stop it.
+          The status bar stays translucent, like the terminal screen: an opaque bar on one screen and
+          a see-through one on the next is a visible jump, and it is not what fixes the overlap.
+
+          What fixes the overlap is that the toolbar is inset by the status bar's measured height —
+          see SettingsActivity.applyStatusBarInset. Turning the bar opaque only hid the symptom, and
+          only for as long as the bar happened to be the same colour as the toolbar behind it.
         -->
-        <item name="android:windowTranslucentStatus">false</item>
-        <item name="android:statusBarColor">@color/surface_dark</item>
     </style>
 
     <style name="Theme.TermuxApp.Settings.Light" parent="Theme.TermuxApp.Light">
         <item name="android:windowBackground">@color/surface_light</item>
-        <item name="android:windowTranslucentStatus">false</item>
-        <item name="android:statusBarColor">@color/surface_light</item>
-        <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
     </style>
 
 </resources>

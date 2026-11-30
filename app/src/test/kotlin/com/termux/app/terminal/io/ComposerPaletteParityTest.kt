@@ -3,6 +3,7 @@ package com.termux.app.terminal.io
 import android.content.Context
 import androidx.core.content.ContextCompat
 import com.termux.R
+import com.termux.app.terminal.ComposerTint
 import com.termux.shared.theme.TermuxUiColorScheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -18,6 +19,9 @@ import org.robolectric.annotation.Config
  * ([TermuxUiColorScheme], through Compose) and the other from XML colour resources resolved by
  * [ToolbarComposerStyle]. Nothing in the build connects them, so without this a palette change to one
  * would silently leave the other behind — which is exactly how they drifted apart before.
+ *
+ * The expected values are now taken from [ComposerTint], which is the single place both sides derive
+ * from, so these assertions check the resources rather than restating a colour literal a third time.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -31,32 +35,65 @@ class ComposerPaletteParityTest {
 
     @Test
     fun `the dark composer fill is the palette's surfaceVariant`() {
-        assertEquals(TermuxUiColorScheme.DARK.surfaceVariant, color(R.color.composer_surface_dark))
+        assertEquals(ComposerTint.fill(TermuxUiColorScheme.DARK), color(R.color.composer_surface_dark))
     }
 
     @Test
     fun `the light composer fill is the palette's surfaceVariant`() {
-        assertEquals(TermuxUiColorScheme.LIGHT.surfaceVariant, color(R.color.composer_surface_light))
+        assertEquals(ComposerTint.fill(TermuxUiColorScheme.LIGHT), color(R.color.composer_surface_light))
     }
 
     @Test
     fun `composer text follows onSurface in both variants`() {
-        assertEquals(TermuxUiColorScheme.DARK.onSurface, color(R.color.composer_text_dark))
-        assertEquals(TermuxUiColorScheme.LIGHT.onSurface, color(R.color.composer_text_light))
+        assertEquals(ComposerTint.text(TermuxUiColorScheme.DARK), color(R.color.composer_text_dark))
+        assertEquals(ComposerTint.text(TermuxUiColorScheme.LIGHT), color(R.color.composer_text_light))
     }
 
     @Test
     fun `composer hints follow onSurfaceVariant in both variants`() {
-        assertEquals(TermuxUiColorScheme.DARK.onSurfaceVariant, color(R.color.composer_hint_dark))
-        assertEquals(TermuxUiColorScheme.LIGHT.onSurfaceVariant, color(R.color.composer_hint_light))
+        assertEquals(ComposerTint.hint(TermuxUiColorScheme.DARK), color(R.color.composer_hint_dark))
+        assertEquals(ComposerTint.hint(TermuxUiColorScheme.LIGHT), color(R.color.composer_hint_light))
     }
 
     @Test
     fun `the send button uses the accent, with the palette's onPrimary for the glyph`() {
-        assertEquals(TermuxUiColorScheme.DARK.primary, color(R.color.composer_accent_dark))
-        assertEquals(TermuxUiColorScheme.DARK.onPrimary, color(R.color.composer_on_accent_dark))
-        assertEquals(TermuxUiColorScheme.LIGHT.primary, color(R.color.composer_accent_light))
-        assertEquals(TermuxUiColorScheme.LIGHT.onPrimary, color(R.color.composer_on_accent_light))
+        assertEquals(ComposerTint.sendFill(TermuxUiColorScheme.DARK), color(R.color.composer_accent_dark))
+        assertEquals(ComposerTint.sendGlyph(TermuxUiColorScheme.DARK), color(R.color.composer_on_accent_dark))
+        assertEquals(ComposerTint.sendFill(TermuxUiColorScheme.LIGHT), color(R.color.composer_accent_light))
+        assertEquals(ComposerTint.sendGlyph(TermuxUiColorScheme.LIGHT), color(R.color.composer_on_accent_light))
+    }
+
+    @Test
+    fun `the disabled send button follows ComposerTint too`() {
+        // Exact, not approximate: the whole point of ComposerTint is that the Compose side and the XML
+        // side cannot diverge, and a "close enough" assertion would let them.
+        assertEquals(
+            ComposerTint.sendFillDisabled(TermuxUiColorScheme.DARK),
+            color(R.color.composer_send_disabled_dark),
+        )
+        assertEquals(
+            ComposerTint.sendFillDisabled(TermuxUiColorScheme.LIGHT),
+            color(R.color.composer_send_disabled_light),
+        )
+        assertEquals(
+            ComposerTint.sendGlyphDisabled(TermuxUiColorScheme.DARK),
+            color(R.color.composer_on_send_disabled_dark),
+        )
+        assertEquals(
+            ComposerTint.sendGlyphDisabled(TermuxUiColorScheme.LIGHT),
+            color(R.color.composer_on_send_disabled_light),
+        )
+    }
+
+    @Test
+    fun `the disabled fill is not the accent`() {
+        listOf(TermuxUiColorScheme.DARK to R.color.composer_accent_dark, TermuxUiColorScheme.LIGHT to R.color.composer_accent_light)
+            .forEach { (palette, accentRes) ->
+                val disabled = ComposerTint.sendFillDisabled(palette)
+                val accent = color(accentRes)
+                org.junit.Assert.assertNotEquals(disabled, accent)
+                org.junit.Assert.assertNotEquals(disabled and 0x00FFFFFF, accent and 0x00FFFFFF)
+            }
     }
 
     @Test
@@ -75,6 +112,18 @@ class ComposerPaletteParityTest {
             stroke = color(R.color.composer_stroke_light),
             label = "light",
         )
+    }
+
+    @Test
+    fun `the stroke resource is exactly what ComposerTint produces`() {
+        assertEquals(ComposerTint.stroke(TermuxUiColorScheme.DARK), color(R.color.composer_stroke_dark))
+        assertEquals(ComposerTint.stroke(TermuxUiColorScheme.LIGHT), color(R.color.composer_stroke_light))
+    }
+
+    @Test
+    fun `the cursor uses the accent`() {
+        assertEquals(ComposerTint.cursor(TermuxUiColorScheme.DARK), color(R.color.composer_accent_dark))
+        assertEquals(ComposerTint.cursor(TermuxUiColorScheme.LIGHT), color(R.color.composer_accent_light))
     }
 
     private fun assertVisiblyDifferent(fill: Int, stroke: Int, label: String) {
@@ -109,6 +158,8 @@ class ComposerPaletteParityTest {
                 R.attr.toolbarInputCursorColor,
                 R.attr.toolbarSendBackgroundColor,
                 R.attr.toolbarSendIconColor,
+                R.attr.toolbarSendDisabledBackgroundColor,
+                R.attr.toolbarSendDisabledIconColor,
             ).forEach { attr ->
                 val typed = activity.theme.obtainStyledAttributes(intArrayOf(attr))
                 val resolved = try {

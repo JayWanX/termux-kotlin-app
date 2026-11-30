@@ -83,6 +83,7 @@ class SessionListPanelView(
     private val titleView: TextView
     private val emptyView: TextView
     private val rowsStack: LinearLayout
+    private val dividerView: View
     private var newSessionButton: LinearLayout? = null
 
     private var dragX = 0f
@@ -99,9 +100,12 @@ class SessionListPanelView(
         applyRoundedCorners()
 
         titleView = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, PanelChrome.TITLE_SIZE_SP)
             setTextColor(palette.onSurface)
             isAllCaps = false
+            // The same 15sp bold as the assistant's title. Both headers are the top edge of two sheets
+            // that can be on screen together, so a different size or weight on one of them made the
+            // pair look mis-aligned even when their baselines matched.
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
@@ -130,18 +134,32 @@ class SessionListPanelView(
             addView(rowsStack, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
-        addView(header(), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        dividerView = divider()
+        addView(header(), LayoutParams(LayoutParams.MATCH_PARENT, dp(PanelChrome.HEADER_HEIGHT_DP.toInt())))
+        addView(dividerView, LayoutParams(LayoutParams.MATCH_PARENT, dp(PanelChrome.DIVIDER_HEIGHT_DP.toInt())))
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         addView(footer(), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            setMargins(dp(12), dp(6), dp(12), dp(12))
+            val inset = dp(PanelChrome.FOOTER_PADDING_DP.toInt())
+            setMargins(inset, inset, inset, inset)
         })
     }
 
-    /** The title and the panel's close button. */
+    /**
+     * The title and the panel's close button.
+     *
+     * Fixed height, and the same height as the assistant's header. Both sheets are visible at once
+     * when both are open, so two different header bands put their titles on two different baselines
+     * and the pair read as two unrelated pieces of UI.
+     */
     private fun header(): LinearLayout = LinearLayout(context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(16), dp(12), dp(6), dp(4))
+        setPadding(
+            dp(PanelChrome.HEADER_START_PADDING_DP.toInt()),
+            0,
+            dp(PanelChrome.HEADER_END_PADDING_DP.toInt()),
+            0,
+        )
         addView(titleView, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         addView(
             ImageButton(context).apply {
@@ -152,13 +170,33 @@ class SessionListPanelView(
                 background = null
                 scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
                 imageTintList = android.content.res.ColorStateList.valueOf(palette.onSurfaceMuted)
-                setPadding(dp(6), dp(6), dp(6), dp(6))
+                // The padding is the difference between the touch target and the glyph, so the button
+                // is comfortably tappable while the X stays the same drawn size as the assistant's.
+                val pad = dp(
+                    ((PanelChrome.CLOSE_BUTTON_DP - PanelChrome.CLOSE_GLYPH_DP) / 2f).toInt(),
+                )
+                setPadding(pad, pad, pad, pad)
                 // Closes the sheet. This is the affordance that was missing: hiding the panel used to
                 // depend on a swipe from a specific edge, which is undiscoverable if you never learn it.
                 setOnClickListener { onDismissRequest?.invoke() }
             },
-            LayoutParams(dp(34), dp(34)),
+            LayoutParams(
+                dp(PanelChrome.CLOSE_BUTTON_DP.toInt()),
+                dp(PanelChrome.CLOSE_BUTTON_DP.toInt()),
+            ),
         )
+    }
+
+    /**
+     * The hairline under the header.
+     *
+     * The assistant has always had one and the session list did not, which is most of why the two
+     * panels looked like different generations of the same idea. Drawn as a plain view rather than as
+     * a bottom border on the header so it can carry the palette's divider colour without a patch
+     * drawable.
+     */
+    private fun divider(): View = View(context).apply {
+        setBackgroundColor(palette.outline)
     }
 
     /**
@@ -178,7 +216,7 @@ class SessionListPanelView(
             isClickable = true
             isFocusable = true
             contentDescription = context.getString(R.string.action_new_session)
-            minimumHeight = dp(42)
+            minimumHeight = dp(PanelChrome.FOOTER_CONTROL_HEIGHT_DP.toInt())
             setPadding(dp(12), dp(0), dp(12), dp(0))
             background = GradientDrawable().apply {
                 cornerRadius = dp(9).toFloat()
@@ -231,6 +269,7 @@ class SessionListPanelView(
         setBackgroundColor(palette.surface)
         titleView.setTextColor(palette.onSurface)
         emptyView.setTextColor(palette.onSurfaceMuted)
+        dividerView.setBackgroundColor(palette.outline)
         newSessionButton?.let { button ->
             (button.background as? GradientDrawable)?.apply {
                 setColor(palette.surfaceVariant)

@@ -177,12 +177,24 @@ class AgentSession(
         return result
     }
 
-    /** Puts a failure into the assistant's bubble so it is visible without opening a log. */
+    /**
+     * Puts a failure into the assistant's bubble so it is visible without opening a log.
+     *
+     * The endpoint is included. It is the single fact needed to tell a wrong URL from a wrong model
+     * name from a server that is not running, and the settings screen no longer echoes the resolved
+     * route, so this is the one place a user can see what was actually called.
+     *
+     * Appended rather than only used when the bubble is empty: a turn can stream half an answer and
+     * then fail, and replacing that text would throw away the part that did arrive. Leaving it alone
+     * (the previous behaviour) hid the failure entirely, which is the "no reaction, no error" case.
+     */
     private fun showFailure(assistantId: String, message: String) {
         val current = _state.value
         val bubble = current.messages.find { it.id == assistantId } ?: return
-        if (bubble.text.isNotBlank()) return
-        replaceMessage(bubble.copy(text = "请求失败：${message.ifBlank { "未知错误" }}"))
+        val endpoint = StreamingChatClient.resolveChatUrl(config.apiUrl).ifBlank { "（未设置）" }
+        val note = "请求失败：${message.ifBlank { "未知错误" }}\n\n端点：$endpoint\n模型：${config.model.ifBlank { "（未设置）" }}"
+        val text = if (bubble.text.isBlank()) note else bubble.text.trimEnd() + "\n\n" + note
+        replaceMessage(bubble.copy(text = text))
     }
 
     private fun handleEvent(assistantId: String, event: AgentEvent) {

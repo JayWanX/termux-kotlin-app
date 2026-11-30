@@ -42,6 +42,15 @@
     <color name="composer_on_accent_dark">#FF0E1413</color>
     <color name="composer_on_accent_light">#FFFFFFFF</color>
 
+    <!--
+      Disabled send button: a surface-toned disc with a muted glyph, in both themes. Dimming the
+      accent instead would still read as a live button; see ComposerTint.sendFillDisabled.
+    -->
+    <color name="composer_send_disabled_dark">#FF282C2F</color>
+    <color name="composer_send_disabled_light">#FFE2E4E5</color>
+    <color name="composer_on_send_disabled_dark">#FF7A8087</color>
+    <color name="composer_on_send_disabled_light">#FF797F86</color>
+
     <!-- Selection highlight, shared: a translucent accent reads against both fills. -->
     <color name="toolbar_input_highlight">#4D8AA9A4</color>
 </resources>

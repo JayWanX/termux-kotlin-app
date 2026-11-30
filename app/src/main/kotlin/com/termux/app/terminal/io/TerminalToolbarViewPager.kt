@@ -107,7 +107,7 @@ object TerminalToolbarViewPager {
                 // Painted from the same palette as the assistant's composer so the two controls on
                 // screen look like one design rather than two apps.
                 ToolbarComposerStyle.applyInput(editText, mActivity)
-                ToolbarComposerStyle.applySend(sendButton, mActivity)
+                ToolbarComposerStyle.setSendEnabled(sendButton, mActivity, enabled = false)
 
                 if (mSavedTextInput != null) {
                     editText.setText(mSavedTextInput)
@@ -125,6 +125,14 @@ object TerminalToolbarViewPager {
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
 
                     override fun afterTextChanged(s: Editable?) {
+                        // The send button is live only when there is something to send, exactly as in
+                        // the assistant's composer. Keeping it permanently enabled meant the button
+                        // looked live while empty and answered a press with "Nothing to send".
+                        ToolbarComposerStyle.setSendEnabled(
+                            sendButton,
+                            mActivity,
+                            enabled = s != null && s.isNotBlank(),
+                        )
                         editText.post { applyMeasuredHeight(editText) }
                     }
                 })
@@ -136,6 +144,16 @@ object TerminalToolbarViewPager {
                         editText.post { applyMeasuredHeight(editText) }
                     }
                 }
+
+                // Reconcile once after the listener is attached. Restoring a saved draft happens
+                // before this point, so without an explicit call the button would stay disabled on a
+                // page that already has text in it and the user would have to edit it to wake the
+                // button up.
+                ToolbarComposerStyle.setSendEnabled(
+                    sendButton,
+                    mActivity,
+                    enabled = editText.text?.isNotBlank() == true,
+                )
 
                 sendButton.setOnClickListener {
                     sendTextInput(editText)

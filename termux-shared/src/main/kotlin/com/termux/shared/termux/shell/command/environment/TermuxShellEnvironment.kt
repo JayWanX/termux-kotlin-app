@@ -36,6 +36,21 @@ open class TermuxShellEnvironment : AndroidShellEnvironment() {
         environment[ENV_HOME] = TermuxConstants.TERMUX_HOME_DIR_PATH
         environment[ENV_PREFIX] = TermuxConstants.TERMUX_PREFIX_DIR_PATH
 
+        // The prompt.
+        //
+        // Set here, in the environment handed to every session, rather than only in the login script.
+        // The login script is written once, when the bootstrap is unpacked, so a correction made to it
+        // after that never reaches an installation that already exists — which is exactly what happened
+        // with this prompt: the fix shipped, but only took effect on a fresh install, and every existing
+        // install kept showing bash's compiled-in `bash-5.x$`.
+        //
+        // An exported PS1 is inherited by the interactive bash the login script execs (it runs with
+        // --noprofile --norc, so nothing overwrites it). `\w` is bash's own idea of the working
+        // directory and shortens $HOME to `~`; PROMPT_DIRTRIM then collapses deep paths to
+        // `~/a/…/z` so a long checkout cannot push the cursor off the line.
+        environment[ENV_PS1] = ENV_PROMPT
+        environment[ENV_PROMPT_DIRTRIM] = ENV_PROMPT_DIRTRIM_VALUE
+
         // If failsafe is not enabled, then we keep default PATH and TMPDIR so that system binaries can be used
         if (!isFailSafe) {
             environment[ENV_TMPDIR] = TermuxConstants.TERMUX_TMP_PREFIX_DIR_PATH
@@ -89,6 +104,23 @@ open class TermuxShellEnvironment : AndroidShellEnvironment() {
 
         /** Environment variable for the termux [TermuxConstants.TERMUX_PREFIX_DIR_PATH]. */
         const val ENV_PREFIX = "PREFIX"
+
+        /** Environment variable for the interactive shell prompt. */
+        const val ENV_PS1 = "PS1"
+
+        /** Environment variable controlling how many trailing path components the prompt keeps. */
+        const val ENV_PROMPT_DIRTRIM = "PROMPT_DIRTRIM"
+
+        /**
+         * The prompt: the working directory, then a space.
+         *
+         * The directory is the one piece of context that changes while the user works, and the reason
+         * bash's own default (`bash-5.3$`) was useless: it says nothing about where you are.
+         */
+        const val ENV_PROMPT = "\\w $ "
+
+        /** Keep two trailing components, so `~/src/app/lib/x` reads `~/…/lib/x`. */
+        const val ENV_PROMPT_DIRTRIM_VALUE = "2"
         
         /** Environment variable for dpkg administrative directory (database location). */
         const val ENV_DPKG_ADMINDIR = "DPKG_ADMINDIR"

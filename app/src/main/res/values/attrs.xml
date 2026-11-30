@@ -17,4 +17,11 @@
     <attr name="toolbarInputCursorColor" format="color|reference" />
     <attr name="toolbarSendBackgroundColor" format="color|reference" />
     <attr name="toolbarSendIconColor" format="color|reference" />
+    <!--
+      Disabled send button. A separate pair rather than an alpha on the accent: the button becomes
+      inert whenever the field is empty, which is its resting state, so "disabled" is the appearance
+      the user sees most of the time and it has to look deliberately inert rather than faintly active.
+    -->
+    <attr name="toolbarSendDisabledBackgroundColor" format="color|reference" />
+    <attr name="toolbarSendDisabledIconColor" format="color|reference" />
 </resources>

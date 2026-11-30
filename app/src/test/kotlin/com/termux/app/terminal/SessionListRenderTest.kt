@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
 import com.termux.shared.terminal.SessionInfo
 import com.termux.shared.terminal.TerminalState
+import com.termux.shared.theme.TermuxUiColorScheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -103,6 +104,31 @@ class SessionListRenderTest {
         val width = 720
         val height = 1280
         render(buildPanel(activity, PanelSide.LEFT, width, height), width, height, "panel.png")
+    }
+
+    @Test
+    fun `renders the light palette`() {
+        // The assistant's panel is rendered light and dark elsewhere; this one was only ever drawn in
+        // the dark palette, so a colour that only worked on dark could ship unnoticed on this side.
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        val width = 720
+        val height = 1280
+        val panel = SessionListPanelView(activity, PanelSide.LEFT, TermuxUiColorScheme.LIGHT).apply {
+            submit(sampleRows())
+            setTitle("Sessions  ·  4")
+            measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
+            )
+            layout(0, 0, width, height)
+        }
+        val bitmap = render(panel, width, height, "panel-light.png")
+        // A light panel must actually be light: the assertion above only proves something was drawn.
+        val corner = bitmap.getPixel(4, 4)
+        assertTrue(
+            "light panel corner was #${Integer.toHexString(corner)}",
+            (corner shr 16 and 0xFF) > 200 && (corner and 0xFF) > 200,
+        )
     }
 
     @Test
