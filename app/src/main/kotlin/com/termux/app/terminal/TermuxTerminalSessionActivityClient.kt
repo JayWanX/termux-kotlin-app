@@ -630,11 +630,36 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
             SessionRowAction.REFRESH -> restartSession(session)
             SessionRowAction.RENAME -> renameSession(session)
             // Ends the process; the row disappears when the service reports the exit.
-            SessionRowAction.FINISH -> session.finishIfRunning()
+            SessionRowAction.FINISH -> finishSession(session)
             // A dead session has no process left, so it only has to be dropped from the list.
             SessionRowAction.CLOSE -> removeFinishedSession(session)
         }
         mSessionListPanel?.refresh()
+    }
+
+    /**
+     * Ends a session, whether or not it has a process.
+     *
+     * A session's shell is started by `TerminalSession.updateSize()`, which only runs when the session is
+     * attached to the terminal view. A session that was created and never switched to — including one
+     * produced by restarting a session that was not the current one — therefore has `mShellPid == 0` and
+     * no process at all.
+     *
+     * Signalling that is not merely useless, it is destructive: `kill(0, SIGKILL)` targets the caller's
+     * own process group. `TerminalSession.finishIfRunning()` refuses it, so before this the action did
+     * nothing at all for those rows — and no amount of closing and reopening the panel could help,
+     * because there was never a process to end.
+     *
+     * Such a session is simply removed from the list. Nothing is left running, so nothing needs killing.
+     */
+    private fun finishSession(session: TerminalSession) {
+        if (session.getPid() > 0) {
+            session.finishIfRunning()
+            // The exit arrives asynchronously through onSessionFinished, which removes the row.
+            return
+        }
+        Logger.logDebug(LOG_TAG, "Removing \"${session.mSessionName}\" which has no process to end")
+        removeFinishedSession(session)
     }
 
     /**
@@ -692,14 +717,29 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
             }
             if (!name.isNullOrBlank()) newTerminalSession.mSessionName = name
 
+            // A session's process is started by `updateSize()`, which runs only when the session is
+            // attached to the terminal view. Restarting a session that was *not* the current one
+            // therefore produced a session with no shell at all: it looked alive (`isRunning` is
+            // `pid != -1`) but had no process, so "Finish" could never end it and reopening the panel
+            // could not help either — there was nothing running to stop.
+            //
+            // Attaching is what starts it, and `attachSession` calls `updateSize` synchronously, so the
+            // process exists by the time it returns. The previous session is re-attached immediately
+            // afterwards, which is what keeps a background restart from moving the user.
+            if (!wasCurrent) {
+                val previous = mActivity.currentSession
+                setCurrentSession(newTerminalSession)
+                if (previous != null) setCurrentSession(previous)
+            } else {
+                setCurrentSession(newTerminalSession)
+            }
+
             // Put it back where the old one was, so a restart cannot reorder the list.
             service.moveTermuxSessionTo(newTermuxSession, index)
 
-            if (wasCurrent) setCurrentSession(newTerminalSession)
             // Tells the panel that the row which was expanded is now this session. The replacement has
             // a new handle, so without this the expansion was dropped and the row's actions became
-            // unreachable until the panel was reopened — the reported "ending a restarted session does
-            // nothing".
+            // unreachable.
             mSessionListPanel?.refresh(keepExpandedFor = session.mHandle)
         } finally {
             restartGuard.set(false)
