@@ -12,6 +12,11 @@
     -->
     <attr name="toolbarInputBackgroundColor" format="color|reference" />
     <attr name="toolbarInputStrokeColor" format="color|reference" />
+    <!--
+      Border of the field while it has keyboard focus. Same accent strength as the session panel's
+      "New session" outline, so "focused" and "actionable" are one visual language.
+    -->
+    <attr name="toolbarInputFocusStrokeColor" format="color|reference" />
     <attr name="toolbarInputTextColor" format="color|reference" />
     <attr name="toolbarInputHintColor" format="color|reference" />
     <attr name="toolbarInputCursorColor" format="color|reference" />

@@ -1,20 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Container for the terminal toolbar's text input.
+  Container for the terminal toolbar's text input, with a focused state.
 
-  Shaped to match the assistant's composer: the same 10dp radius and a 1dp border, with the fill and
-  the border supplied by the theme (toolbarInputBackgroundColor / toolbarInputStrokeColor) rather than
-  hardcoded here. The previous version baked in white at 8% and 15% alpha, which only worked on a dark
-  terminal; on a light one the field disappeared.
+  Same 10dp radius and 1dp border as the assistant's field. Two states, so the border can brighten to
+  the accent while the field has keyboard focus — that is the only cue telling the user their typing
+  will land here rather than in the terminal behind it.
 
-  A shape drawable cannot reference theme attrs on its own, so the colours are applied at bind time in
-  TerminalToolbarViewPager. This file is the shape; see ToolbarComposerStyle.
+  All four colours are transparent placeholders: a selector cannot reference theme attributes, and the
+  fill has to follow the terminal's light/dark state, which only the activity theme knows. They are
+  replaced at bind time in ToolbarComposerStyle, which also keeps the two states from disagreeing.
 -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="#00000000" />
-    <corners android:radius="10dp" />
-    <stroke
-        android:width="1dp"
-        android:color="#00000000" />
-</shape>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="#00000000" />
+            <corners android:radius="10dp" />
+            <stroke
+                android:width="1dp"
+                android:color="#00000000" />
+        </shape>
+    </item>
+
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#00000000" />
+            <corners android:radius="10dp" />
+            <stroke
+                android:width="1dp"
+                android:color="#00000000" />
+        </shape>
+    </item>
+
+</selector>

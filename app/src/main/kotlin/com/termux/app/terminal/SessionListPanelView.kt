@@ -131,6 +131,11 @@ class SessionListPanelView(
 
         val scroll = ScrollView(context).apply {
             isFillViewport = true
+            // The rows start a little below the header rule rather than flush against it. The
+            // assistant's transcript opens with the same gap, so the two panels' bodies begin at the
+            // same distance from their titles instead of one looking cramped against the other.
+            setPadding(0, dp(PanelChrome.BODY_PADDING_DP.toInt()), 0, 0)
+            clipToPadding = false
             addView(rowsStack, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
@@ -169,6 +174,9 @@ class SessionListPanelView(
                 isFocusable = true
                 background = null
                 scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+                // The same palette role as the assistant's close button — onSurfaceMuted, not
+                // onSurface. They were on different roles, so one glyph was brighter than the other
+                // even after the two were given the same size and the same vector.
                 imageTintList = android.content.res.ColorStateList.valueOf(palette.onSurfaceMuted)
                 // The padding is the difference between the touch target and the glyph, so the button
                 // is comfortably tappable while the X stays the same drawn size as the assistant's.
@@ -221,7 +229,10 @@ class SessionListPanelView(
             background = GradientDrawable().apply {
                 cornerRadius = dp(9).toFloat()
                 setColor(palette.surfaceVariant)
-                setStroke(dp(1), TerminalPalette.withAlpha(palette.primary, 0.55f))
+                // Same accent strength as the composers' focused border, via the same function: this
+                // outline was the reference those borders were asked to match, so it has to come from
+                // one place or the two drift the moment either is retuned.
+                setStroke(dp(1), ComposerTint.focusStroke(palette))
             }
             setOnClickListener { onNewSession?.invoke() }
             addView(
@@ -273,7 +284,7 @@ class SessionListPanelView(
         newSessionButton?.let { button ->
             (button.background as? GradientDrawable)?.apply {
                 setColor(palette.surfaceVariant)
-                setStroke(dp(1), TerminalPalette.withAlpha(palette.primary, 0.55f))
+                setStroke(dp(1), ComposerTint.focusStroke(palette))
             }
             (button.getChildAt(0) as? ImageView)?.imageTintList =
                 android.content.res.ColorStateList.valueOf(palette.primary)

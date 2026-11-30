@@ -901,6 +901,13 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
                 appVisible = mIsVisible,
             )
         }
+        // A session that is not the current one changed what it is doing. The "session list updated"
+        // callback only fires when sessions are created or removed, so without this a row for a session
+        // running a build in the background kept whatever state it had when the panel was opened —
+        // which is the mismatch between the row and the real state.
+        terminalControlImpl?.sessionsChangedListener = {
+            mTermuxTerminalSessionActivityClient?.onSessionStatesChanged()
+        }
     }
 
     /** Thin strip above the terminal showing busy/exited state; hidden while idle. */

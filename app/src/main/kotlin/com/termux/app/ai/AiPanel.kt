@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -235,7 +237,14 @@ fun AiPanel(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(10.dp),
+                        // The top inset is the shared gap under the header rule, so the transcript
+                        // begins at the same distance from the title as the session list's rows do.
+                        contentPadding = PaddingValues(
+                            start = 10.dp,
+                            end = 10.dp,
+                            top = PanelChrome.BODY_PADDING_DP.dp,
+                            bottom = 10.dp,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(state.messages, key = { it.id }) { message ->
@@ -427,21 +436,50 @@ private fun PanelHeader(
         if (state.isRunning) {
             CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
             HeaderIconButton(
-                icon = { Icon(Icons.Filled.Stop, contentDescription = "Stop") },
+                icon = {
+                    Icon(
+                        Icons.Filled.Stop,
+                        contentDescription = "Stop",
+                        tint = headerIconTint(),
+                    )
+                },
                 onClick = onStop,
             )
         } else if (state.messages.isNotEmpty()) {
             HeaderIconButton(
-                icon = { Icon(Icons.Filled.Delete, contentDescription = "Clear conversation") },
+                icon = {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = "Clear conversation",
+                        tint = headerIconTint(),
+                    )
+                },
                 onClick = onReset,
             )
         }
         HeaderIconButton(
-            icon = { Icon(Icons.Filled.Close, contentDescription = "Close panel") },
+            icon = {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = "Close panel",
+                    tint = headerIconTint(),
+                )
+            },
             onClick = onClose,
         )
     }
 }
+
+/**
+ * The palette role every header icon in this panel is drawn in.
+ *
+ * `onSurfaceMuted`, the same role the session list's close button is tinted with. Without it the icons
+ * inherited `LocalContentColor` — which resolves to `onSurface`, a full-strength text colour — so the
+ * assistant's X was `#E6E8EA` beside the session list's `#7A8087`. Two identical glyphs, at the same
+ * size, in two different colours, which is exactly what was reported.
+ */
+@Composable
+private fun headerIconTint(): Color = Color(LocalTermuxPalette.current.onSurfaceMuted)
 
 /** The muted suffix on the header line: `· idle`, or ` · running 3/12` while a turn is in flight. */
 private fun headerState(state: SessionState, terminalState: TerminalState): String = buildString {
@@ -502,7 +540,14 @@ private fun MessageBubble(
         if (message.text.isNotBlank()) {
             // The cap has to be resolved from the panel's own width, which is only known during
             // layout: a bubble of a fixed fraction of an unknown width cannot be expressed.
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            BoxWithConstraints(
+                Modifier.fillMaxWidth(),
+                // The alignment has to be repeated here, and this is what was wrong before: this box
+                // fills the width, so the column's horizontalAlignment only positions the box itself,
+                // not the bubble inside it. Without a content alignment the bubble fell to the start
+                // of a full-width box, and every message — the user's included — sat on the left.
+                contentAlignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart,
+            ) {
                 val maxBubbleWidth = maxWidth * BUBBLE_MAX_WIDTH_FRACTION
                 Box(
                     modifier = Modifier
@@ -741,9 +786,16 @@ private fun InputBar(
 
     val fill = Color(ComposerTint.fill(palette))
     val stroke = Color(ComposerTint.stroke(palette))
+    val focusStroke = Color(ComposerTint.focusStroke(palette))
     val textColor = Color(ComposerTint.text(palette))
     val hintColor = Color(ComposerTint.hint(palette))
     val canSend = enabled && value.isNotBlank()
+
+    // The border brightens to the accent while the field has focus. This was present before the field
+    // became a BasicTextField and was dropped in that rewrite; it is the only cue that typing will go
+    // into this field rather than the terminal behind it, so it is not decorative.
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
 
     Row(
         modifier = Modifier
@@ -776,6 +828,7 @@ private fun InputBar(
             ),
             cursorBrush = SolidColor(Color(ComposerTint.cursor(palette))),
             maxLines = 4,
+            interactionSource = interactionSource,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { onSend() }),
             decorationBox = { innerTextField ->
@@ -785,7 +838,9 @@ private fun InputBar(
                         .background(fill, RoundedCornerShape(ComposerSpec.CORNER_RADIUS_DP.dp))
                         .border(
                             width = ComposerSpec.STROKE_DP.dp,
-                            color = stroke,
+                            // Same accent strength as the session panel's "New session" outline, so
+                            // "focused" and "actionable" are expressed at one strength rather than two.
+                            color = if (focused) focusStroke else stroke,
                             shape = RoundedCornerShape(ComposerSpec.CORNER_RADIUS_DP.dp),
                         )
                         .padding(

@@ -30,6 +30,14 @@
     <color name="composer_stroke_dark">#FF464A4E</color>
     <color name="composer_stroke_light">#FFC0C3C5</color>
 
+    <!--
+      Border while the field has focus: the accent at the same strength as the session panel's
+      "New session" outline. Pre-composited over the fill, because a <stroke> colour cannot composite
+      against the fill beneath it — ComposerTint.focusStroke produces exactly these values.
+    -->
+    <color name="composer_stroke_focus_dark">#FF576A68</color>
+    <color name="composer_stroke_focus_light">#FF99B1AF</color>
+
     <!-- Text and hint. -->
     <color name="composer_text_dark">#FFE6E8EA</color>
     <color name="composer_text_light">#FF1A1C1E</color>

@@ -90,6 +90,7 @@
         -->
         <item name="toolbarInputBackgroundColor">@color/composer_surface_dark</item>
         <item name="toolbarInputStrokeColor">@color/composer_stroke_dark</item>
+        <item name="toolbarInputFocusStrokeColor">@color/composer_stroke_focus_dark</item>
         <item name="toolbarInputTextColor">@color/composer_text_dark</item>
         <item name="toolbarInputHintColor">@color/composer_hint_dark</item>
         <item name="toolbarInputCursorColor">@color/composer_accent_dark</item>
@@ -110,6 +111,7 @@
 
         <item name="toolbarInputBackgroundColor">@color/composer_surface_light</item>
         <item name="toolbarInputStrokeColor">@color/composer_stroke_light</item>
+        <item name="toolbarInputFocusStrokeColor">@color/composer_stroke_focus_light</item>
         <item name="toolbarInputTextColor">@color/composer_text_light</item>
         <item name="toolbarInputHintColor">@color/composer_hint_light</item>
         <item name="toolbarInputCursorColor">@color/composer_accent_light</item>

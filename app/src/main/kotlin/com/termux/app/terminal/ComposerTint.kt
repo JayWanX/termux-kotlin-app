@@ -45,6 +45,25 @@ object ComposerTint {
     /** The caret. */
     fun cursor(palette: TermuxUiColorScheme.Scheme): Int = palette.primary
 
+    /**
+     * How much of the accent the focused border carries.
+     *
+     * The same value the session panel's "New session" button uses for its outline, so "this control
+     * has focus" and "this control is a button" are said in the same voice rather than in two
+     * different strengths of the same colour.
+     */
+    const val FOCUS_STROKE_MIX = 0.55f
+
+    /**
+     * Field border while the field has focus.
+     *
+     * Returned pre-composited over [fill] rather than as `primary` with alpha: the XML side draws its
+     * border as an opaque colour (a `<stroke>` cannot composite against the fill beneath it), and
+     * alpha-over-fill is exactly what this blend produces, so the two composers agree to the byte.
+     */
+    fun focusStroke(palette: TermuxUiColorScheme.Scheme): Int =
+        TerminalPalette.mix(palette.surfaceVariant, palette.primary, FOCUS_STROKE_MIX)
+
     /** Fill of the circular send button while it can be pressed. */
     fun sendFill(palette: TermuxUiColorScheme.Scheme): Int = palette.primary
 

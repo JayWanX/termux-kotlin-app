@@ -307,7 +307,13 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
         }
     }
 
-    fun addNewSession(isFailSafe: Boolean, sessionName: String?) {
+    /**
+     * Creates a session.
+     *
+     * @param switchTo whether to make it the current session. False for a restart of a session the
+     *   user was not looking at: the terminal must stay where it is.
+     */
+    fun addNewSession(isFailSafe: Boolean, sessionName: String?, switchTo: Boolean = true) {
         val service = mActivity.termuxService ?: return
 
         if (service.termuxSessionsSize >= MAX_SESSIONS) {
@@ -327,7 +333,10 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
                 ?: return
 
             val newTerminalSession = newTermuxSession.terminalSession
-            setCurrentSession(newTerminalSession)
+            // The shell has to be told its name, not only the execution command: the command's name
+            // is read when the session is created, and a rename written to it later does not stick.
+            if (!sessionName.isNullOrBlank()) newTerminalSession.mSessionName = sessionName
+            if (switchTo) setCurrentSession(newTerminalSession)
         }
     }
 
@@ -361,15 +370,36 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
             return service.getTerminalSessionForHandle(sessionHandle)
         }
 
-    fun removeFinishedSession(finishedSession: TerminalSession) {
+    /**
+     * Drops a finished session from the list.
+     *
+     * @param switchAway whether to move the terminal to a surviving session. False for a restart: the
+     *   new shell is about to take this row's place, and switching to a neighbour in between made the
+     *   terminal flash through an unrelated session before settling on the new one.
+     */
+    fun removeFinishedSession(finishedSession: TerminalSession, switchAway: Boolean = true) {
         val service = mActivity.termuxService ?: return
 
         val index = service.removeTermuxSession(finishedSession)
+
+        if (!switchAway) {
+            // The row is being replaced rather than removed, so nothing else needs to change; the
+            // caller creates the replacement immediately after this returns.
+            mSessionListPanel?.refresh()
+            return
+        }
 
         val size = service.termuxSessionsSize
         if (size == 0) {
             mActivity.finishActivityIfNotFinishing()
         } else {
+            // Only follow the shift if the session being removed is the one on screen. Removing a
+            // different session used to move the terminal anyway, which switched the user away from
+            // whatever they were looking at.
+            if (finishedSession !== mActivity.currentSession) {
+                mSessionListPanel?.refresh()
+                return
+            }
             val newIndex = if (index >= size) size - 1 else index
             val termuxSession = service.getTermuxSession(newIndex)
             if (termuxSession != null)
@@ -391,6 +421,16 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
     private fun refreshSessionListPanelIfShowing() {
         val panel = mSessionListPanel ?: return
         if (panel.isVisible() && mActivity.termuxService != null) panel.refresh()
+    }
+
+    /**
+     * A session that is not the current one changed what it is doing.
+     *
+     * Cheap to call repeatedly: the panel is only rebuilt while it is actually on screen, and the
+     * caller has already suppressed changes that do not alter what a row draws.
+     */
+    fun onSessionStatesChanged() {
+        refreshSessionListPanelIfShowing()
     }
 
     fun toToastTitle(session: TerminalSession?): String? {
@@ -472,7 +512,10 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
             val terminalSession = termuxSession.terminalSession
             names.add(terminalSession.mSessionName)
 
-            val id = terminalSession.mSessionName ?: terminalSession.getPid().toString()
+            // Same id the live snapshot uses, so a row keeps its identity across a rename and across
+            // the session dying. The fallback stays only for a session object the sampler has not
+            // reached yet.
+            val id = terminalSession.mHandle
             infos.add(
                 live[id] ?: SessionInfo(
                     id = id,
@@ -546,12 +589,16 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
      * The panel reports ids rather than positions because it keeps an expansion open across refreshes, and
      * a position captured at build time is wrong by the time the button is pressed if a session was created
      * or finished in between.
+     *
+     * Matched on [TerminalSession.mHandle]: the id used to be derived from the session name, which a
+     * rename rewrites, and from the pid, which is -1 for a session that has already exited — so both
+     * a rename and an exit used to make the row stop resolving to its own session.
      */
     private fun indexOfSessionId(id: String): Int {
         val service = mActivity.termuxService ?: return -1
         for (i in 0 until service.termuxSessionsSize) {
             val terminal = service.getTermuxSession(i)?.terminalSession ?: continue
-            if ((terminal.mSessionName ?: terminal.getPid().toString()) == id) return i
+            if (terminal.mHandle == id) return i
         }
         return -1
     }
@@ -586,12 +633,17 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
      * The old shell is finished first, and the new one is created only once the service has removed it:
      * creating it while the old one is still alive would put the two side by side, which is not what a
      * "restart this session" action promises.
+     *
+     * The name is carried over and the current session is left alone. Losing the name made a restart
+     * look like the session had been replaced by an unrelated one, and switching to the new shell
+     * made a restart act as a jump — neither of which "restart this one" implies.
      */
     private fun restartSession(session: TerminalSession) {
-        val index = indexOfSessionId(session.mSessionName ?: session.getPid().toString())
+        val name = session.mSessionName
+        val wasCurrent = session === mActivity.currentSession
         session.finishIfRunning()
-        if (index >= 0) removeFinishedSession(session)
-        addNewSession(false, null)
+        removeFinishedSession(session, switchAway = false)
+        addNewSession(false, name, switchTo = wasCurrent)
     }
 
     override fun onNewSessionRequested() {

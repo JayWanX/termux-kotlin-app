@@ -48,6 +48,14 @@ object PanelChrome {
     /** Thickness of the rule under the header. */
     const val DIVIDER_HEIGHT_DP = 1f
 
+    /**
+     * Gap between the header rule and the panel's body.
+     *
+     * Shared so the two panels open with the same breathing room under their titles: the assistant's
+     * transcript and the session list both start this far below the rule.
+     */
+    const val BODY_PADDING_DP = 10f
+
     /** Outer inset of the footer row, on all four sides. */
     const val FOOTER_PADDING_DP = 8f
 

@@ -96,6 +96,34 @@ class TerminalControlImpl(
 
     private var scrollCounterReadJob: Job? = null
 
+    /**
+     * Per-session output tracking, so a session the user is *not* looking at still reports its real
+     * state.
+     *
+     * Without this, [sessions] could only report the current session's state honestly and had to guess
+     * "idle" for every other one, which is what made the session list disagree with reality: a build
+     * started in another session never turned that row green, and a row that went busy stayed looking
+     * idle until the user switched to it.
+     *
+     * Keyed by session handle, which is stable for the lifetime of the shell and unlike [TerminalSession.mSessionName]
+     * is never reassigned by a rename.
+     */
+    private val sessionTrackers = HashMap<String, TerminalStateTracker>()
+
+    /** Last observed scroll counter per session handle. */
+    private val sessionScrollCounters = HashMap<String, Int>()
+
+    /** Last published state per session handle, used to detect changes worth notifying about. */
+    private val sessionStates = HashMap<String, TerminalState>()
+
+    /**
+     * Called when a session other than the current one changed state.
+     *
+     * The activity uses this to refresh the session list panel, which otherwise only heard about the
+     * session it was already showing.
+     */
+    var sessionsChangedListener: (() -> Unit)? = null
+
     override fun isAttached(): Boolean = sessionProvider()?.isRunning == true
 
     /** Starts periodic sampling. Safe to call repeatedly. */
@@ -131,21 +159,22 @@ class TerminalControlImpl(
     // ---------------------------------------------------------------- sampling
 
     private suspend fun sampleOnce() {
-        val session = sessionProvider()
-        if (session !== lastSession) {
-            lastSession = session
-            tracker.reset()
+        val sessions = runCatching { sessionsProvider() }.getOrDefault(emptyList())
+        val current = sessionProvider()
+        if (current !== lastSession) {
+            lastSession = current
+            // A freshly attached session has no history to be silent about, so its tracker starts
+            // over rather than inheriting whatever the previous session had accumulated.
+            current?.let { sessionTrackers.remove(it.mHandle) }
         }
 
         val now = SystemClock.elapsedRealtime()
-        val isRunning = session?.isRunning == true
-        val exitStatus = if (session != null && !isRunning) session.exitStatus else null
 
         var state = tracker.sample(
-            isRunning = isRunning,
+            isRunning = current?.isRunning == true,
             scrollCounter = cachedScrollCounter,
             nowMs = now,
-            exitStatus = exitStatus,
+            exitStatus = current?.takeIf { !it.isRunning }?.exitStatus,
         )
 
         // When the output says "idle" but a child process is still in the foreground, the command is
@@ -158,8 +187,101 @@ class TerminalControlImpl(
         _state.value = state
 
         if (previous != state) {
-            notifyStateListener(session, state)
+            notifyStateListener(current, state)
         }
+
+        sampleOtherSessions(sessions, current, now)
+    }
+
+    /**
+     * Tracks every session that is not the current one.
+     *
+     * The current session is excluded only because `tracker` above already has it; the state it is
+     * given here would otherwise be computed twice from two trackers that could disagree. Everything
+     * else is sampled so that a row reports what its shell is really doing — a build that is printing
+     * in a session the user is not looking at is the whole reason the list exists.
+     */
+    private suspend fun sampleOtherSessions(
+        sessions: List<TerminalSession>,
+        current: TerminalSession?,
+        now: Long,
+    ) {
+        if (sessions.isEmpty()) {
+            if (sessionStates.isNotEmpty()) {
+                sessionStates.clear()
+                sessionTrackers.clear()
+                sessionScrollCounters.clear()
+            }
+            return
+        }
+
+        // Scroll counters must be read on the main thread, so they are gathered in one hop instead of
+        // one per session. Reading the field is what makes this cheap enough to run every tick.
+        val counters = HashMap<String, Int>(sessions.size)
+        mainThread {
+            for (session in sessions) {
+                counters[session.mHandle] = session.emulator?.getScrollCounter() ?: 0
+            }
+        }
+
+        var visualsChanged = false
+        val live = HashSet<String>(sessions.size)
+        for (session in sessions) {
+            val handle = session.mHandle
+            live += handle
+            if (session === current) continue
+
+            val counter = counters[handle] ?: 0
+            val previousCounter = sessionScrollCounters.put(handle, counter)
+            val running = session.isRunning
+            val state = trackerFor(handle).sample(
+                isRunning = running,
+                scrollCounter = counter,
+                nowMs = now,
+                exitStatus = if (running) null else session.exitStatus,
+            )
+            val signature = visualSignature(state)
+            val previousState = sessionStates.put(handle, state)
+            if (previousState == null || visualSignature(previousState) != signature) {
+                visualsChanged = true
+            }
+            if (previousCounter == null) visualsChanged = true
+        }
+
+        // Forget sessions that no longer exist: without this the maps grow for as long as the process
+        // lives, and a long-running instance that creates and closes sessions would keep dead handles.
+        val stale = sessionStates.keys.filterNot { it in live }
+        if (stale.isNotEmpty()) {
+            stale.forEach {
+                sessionStates.remove(it)
+                sessionTrackers.remove(it)
+                sessionScrollCounters.remove(it)
+            }
+            visualsChanged = true
+        }
+
+        if (visualsChanged) {
+            runCatching { sessionsChangedListener?.invoke() }
+                .onFailure { Logger.logVerbose(LOG_TAG, "sessionsChangedListener failed: ${it.message}") }
+        }
+    }
+
+    private fun trackerFor(handle: String): TerminalStateTracker =
+        sessionTrackers.getOrPut(handle) { TerminalStateTracker() }
+
+    /**
+     * What the session list actually draws for a state.
+     *
+     * Compared instead of the [TerminalState] itself because those carry timestamps that change on
+     * every sample: `Idle(silenceMs)` reports a new silence on each tick, so comparing the states
+     * directly would report a change eight times a second and rebuild the whole panel that often —
+     * which resets its scroll position and would make the list flicker while any command runs.
+     */
+    private fun visualSignature(state: TerminalState): String = when (state) {
+        TerminalState.NoSession -> "none"
+        is TerminalState.Dead -> "dead:${state.exitStatus}"
+        is TerminalState.Busy -> "busy"
+        is TerminalState.Idle -> "idle"
     }
 
     /**
@@ -419,16 +541,40 @@ class TerminalControlImpl(
 
     override fun sessions(): List<SessionInfo> = sessionsProvider().map { session ->
         SessionInfo(
-            id = session.mSessionName ?: session.getPid().toString(),
+            // The handle, not the name: `mSessionName` is what a rename rewrites, so an id derived
+            // from it changed identity the moment the user renamed a session — the panel's expansion
+            // collapsed, and any action in flight lost its target. The pid does not work either: it is
+            // assigned when the shell starts and is -1 for one that has already exited.
+            id = session.mHandle,
             title = session.title.orEmpty(),
             pid = session.getPid(),
             isRunning = session.isRunning,
             exitStatus = if (session.isRunning) null else session.exitStatus,
             cwd = readCwd(session),
             isAltBuffer = session.emulator?.isAlternateBufferActive() == true,
-            state = if (session === sessionProvider()) _state.value
-            else if (session.isRunning) TerminalState.Idle(0L)
-            else TerminalState.Dead(session.exitStatus),
+            // The tracked state for this session, whatever it is. The previous version reported the
+            // live state for the current session and a hardcoded "idle" for everything else, so every
+            // row but the current one claimed to be quiet no matter what its shell was doing.
+            state = stateFor(session),
+        )
+    }
+
+    /**
+     * The most recent state observed for [session].
+     *
+     * Falls back to one computed on the spot for a session the sampler has not seen yet — a session
+     * created since the last tick. Computing it instead of guessing matters: guessing is what made the
+     * rows lie.
+     */
+    private fun stateFor(session: TerminalSession): TerminalState {
+        if (session === sessionProvider()) return _state.value
+        sessionStates[session.mHandle]?.let { return it }
+        if (!session.isRunning) return TerminalState.Dead(session.exitStatus)
+        val counter = runCatching { session.emulator?.getScrollCounter() ?: 0 }.getOrDefault(0)
+        return trackerFor(session.mHandle).sample(
+            isRunning = true,
+            scrollCounter = counter,
+            nowMs = SystemClock.elapsedRealtime(),
         )
     }
 
@@ -448,9 +594,9 @@ class TerminalControlImpl(
 
 
     override fun selectSession(sessionId: String): Boolean {
-        val target = sessionsProvider().firstOrNull {
-            (it.mSessionName ?: it.getPid().toString()) == sessionId
-        } ?: return false
+        // Matched on the same id `sessions()` reports: the handle. Matching on the name would fail
+        // for an unnamed session and break after a rename.
+        val target = sessionsProvider().firstOrNull { it.mHandle == sessionId } ?: return false
         selectSessionAction(target)
         return true
     }

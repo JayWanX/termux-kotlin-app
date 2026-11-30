@@ -3,6 +3,7 @@ package com.termux.app.terminal.io
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.widget.EditText
 import android.widget.ImageButton
 import androidx.core.content.ContextCompat
@@ -33,14 +34,44 @@ object ToolbarComposerStyle {
     fun applyInput(editText: EditText, context: Context) {
         val fill = attrColor(context, R.attr.toolbarInputBackgroundColor, R.color.composer_surface_dark)
         val stroke = attrColor(context, R.attr.toolbarInputStrokeColor, R.color.composer_stroke_dark)
-        (editText.background as? GradientDrawable)?.apply {
-            setColor(fill)
-            setStroke(dp(context, ComposerSpec.STROKE_DP), stroke)
+        // The focused border, from the same pre-composited pair the assistant's field blends on the
+        // fly: `focusStroke` mixes the accent over the fill, which is what an alpha stroke would do
+        // anyway, so the two composers cannot disagree about how strong "focused" looks.
+        val focusStroke = attrColor(
+            context,
+            R.attr.toolbarInputFocusStrokeColor,
+            R.color.composer_stroke_focus_dark,
+        )
+
+        (editText.background as? StateListDrawable)?.let { selector ->
+            // Two shapes, in the order the selector file declares them: focused first, then resting.
+            forEachShapeLayer(selector) { index, layer ->
+                layer.setColor(fill)
+                layer.setStroke(dp(context, ComposerSpec.STROKE_DP), if (index == 0) focusStroke else stroke)
+            }
         }
         editText.setTextColor(attrColor(context, R.attr.toolbarInputTextColor, R.color.composer_text_dark))
         editText.setHintTextColor(
             attrColor(context, R.attr.toolbarInputHintColor, R.color.composer_hint_dark),
         )
+    }
+
+    /**
+     * Walks the shape layers of a [StateListDrawable] in declaration order.
+     *
+     * A selector exposes its states as a flat array rather than a list, and the shapes are reachable
+     * only through it. Positional because the selector file has exactly the two states this needs and
+     * the order is fixed by that file; a third state would have to be added here too, which is the
+     * point of keeping both in one place.
+     */
+    private fun forEachShapeLayer(
+        selector: StateListDrawable,
+        action: (index: Int, layer: GradientDrawable) -> Unit,
+    ) {
+        val stateCount = selector.stateCount
+        for (i in 0 until stateCount) {
+            (selector.getStateDrawable(i) as? GradientDrawable)?.let { action(i, it) }
+        }
     }
 
     /**

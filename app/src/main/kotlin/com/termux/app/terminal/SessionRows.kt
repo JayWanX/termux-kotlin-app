@@ -93,7 +93,12 @@ object SessionRowBuilder {
             isCurrent = position == currentIndex,
             // "Running" here means executing a command, not merely holding a live shell. Sessions whose
             // shell is alive but sitting at a prompt are Idle, and must not be drawn as active.
-            isRunning = info.state is TerminalState.Busy,
+            //
+            // Gated on the process as well: the state comes from the sampler and liveness from the
+            // process, so a shell that exited between samples can be reported as Busy. The process is
+            // the fact, and a row showing a spinner for a shell that is gone is worse than one showing
+            // nothing — so a dead session is never drawn as active, and never as both at once.
+            isRunning = !dead && info.state is TerminalState.Busy,
             isError = dead,
             isAltBuffer = info.isAltBuffer,
         )

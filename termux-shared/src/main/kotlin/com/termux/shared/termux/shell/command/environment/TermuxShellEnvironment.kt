@@ -44,11 +44,16 @@ open class TermuxShellEnvironment : AndroidShellEnvironment() {
         // with this prompt: the fix shipped, but only took effect on a fresh install, and every existing
         // install kept showing bash's compiled-in `bash-5.x$`.
         //
-        // An exported PS1 is inherited by the interactive bash the login script execs (it runs with
-        // --noprofile --norc, so nothing overwrites it). `\w` is bash's own idea of the working
-        // directory and shortens $HOME to `~`; PROMPT_DIRTRIM then collapses deep paths to
-        // `~/a/…/z` so a long checkout cannot push the cursor off the line.
-        environment[ENV_PS1] = ENV_PROMPT
+        // PROMPT_COMMAND rather than PS1, and that is the whole subtlety. An exported PS1 does *not*
+        // survive: bash resets PS1 when it starts an interactive shell as a login shell (argv[0] starts
+        // with `-`, which is exactly how the login script execs it), so the value from this environment
+        // was discarded and the compiled-in default shown instead. PROMPT_COMMAND *is* inherited, and
+        // it runs before every prompt, so re-assigning PS1 from it takes effect — including on the very
+        // first prompt, which is the one the user actually looks at.
+        //
+        // `\w` is bash's own idea of the working directory and shortens $HOME to `~`; PROMPT_DIRTRIM
+        // then collapses deep paths to `~/a/…/z` so a long checkout cannot push the cursor off the line.
+        environment[ENV_PROMPT_COMMAND] = ENV_PROMPT_COMMAND_VALUE
         environment[ENV_PROMPT_DIRTRIM] = ENV_PROMPT_DIRTRIM_VALUE
 
         // If failsafe is not enabled, then we keep default PATH and TMPDIR so that system binaries can be used
@@ -105,19 +110,23 @@ open class TermuxShellEnvironment : AndroidShellEnvironment() {
         /** Environment variable for the termux [TermuxConstants.TERMUX_PREFIX_DIR_PATH]. */
         const val ENV_PREFIX = "PREFIX"
 
-        /** Environment variable for the interactive shell prompt. */
-        const val ENV_PS1 = "PS1"
+        /** Environment variable holding a command that bash runs before printing each prompt. */
+        const val ENV_PROMPT_COMMAND = "PROMPT_COMMAND"
 
         /** Environment variable controlling how many trailing path components the prompt keeps. */
         const val ENV_PROMPT_DIRTRIM = "PROMPT_DIRTRIM"
 
         /**
-         * The prompt: the working directory, then a space.
+         * Re-assigns PS1 from `PROMPT_COMMAND`.
          *
-         * The directory is the one piece of context that changes while the user works, and the reason
-         * bash's own default (`bash-5.3$`) was useless: it says nothing about where you are.
+         * Not an exported PS1 directly: bash discards an inherited PS1 when it starts as a login shell,
+         * which is how the login script execs it. PROMPT_COMMAND survives that, and runs before each
+         * prompt, so the assignment lands — on the first prompt as well as later ones.
+         *
+         * Single-quoted inside the double-quoted shell command so the `\w` reaches bash as a prompt
+         * escape rather than being expanded by the outer shell.
          */
-        const val ENV_PROMPT = "\\w $ "
+        const val ENV_PROMPT_COMMAND_VALUE = "PS1='\\w \$ '"
 
         /** Keep two trailing components, so `~/src/app/lib/x` reads `~/…/lib/x`. */
         const val ENV_PROMPT_DIRTRIM_VALUE = "2"
