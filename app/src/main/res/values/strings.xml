@@ -288,6 +288,10 @@
     <string name="assistant_reasoning_title">Enable reasoning</string>
     <string name="assistant_reasoning_summary">Let models that support it think before answering. The thinking is shown collapsed, never as the reply</string>
     <string name="assistant_reasoning_section">Thought for a moment</string>
+    <string name="assistant_export_saved">Saved %1$s</string>
+    <string name="assistant_export_failed">Could not save the export: %1$s</string>
+    <string name="assistant_export_failed_no_picker">No app available to choose a file location</string>
+    <string name="assistant_export_failed_setup">Could not open the save dialog</string>
 
     <!-- Terminal status strip -->
     <string name="status_running">Running</string>
