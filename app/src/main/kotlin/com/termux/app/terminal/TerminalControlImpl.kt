@@ -184,6 +184,13 @@ class TerminalControlImpl(
             // baseline from the *old* session's counter and then see the new session's real counter
             // differ on the following tick — which reads as output and is the other half of the flash.
             refreshScrollCounter()
+            // Same problem, one flag over: `shellInForeground` describes the session we just left. The
+            // check below turns an Idle into Busy when a child process is in the foreground, so a stale
+            // `false` from a session that was running a command made the *newly current* session report
+            // Busy for one tick — that is the highlight that appears on the session being switched to.
+            // Clearing it means the flag reads "unknown" until it is re-measured, which suppresses the
+            // override for that tick instead of inventing activity.
+            shellInForeground = null
         }
 
         val now = SystemClock.elapsedRealtime()

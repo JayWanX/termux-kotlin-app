@@ -218,14 +218,32 @@ class TerminalSession(
         notifyScreenUpdate()
     }
 
-    /** Finish this terminal session by sending SIGKILL to the shell. */
+    /**
+     * Finish this terminal session by sending SIGKILL to the shell.
+     *
+     * Refuses to signal pid 0 or below. A session is constructed before `updateSize()` starts its
+     * process — `mShellPid` is 0 until then — and `isRunning` is `mShellPid != -1`, so a freshly created
+     * session looks alive with no process behind it. `Os.kill(0, SIGKILL)` is not a no-op: **pid 0 means
+     * "the caller's process group"**, so it kills the app itself along with every session it owns.
+     *
+     * That is what a second quick tap on "restart" was doing: the first tap left a replacement whose
+     * process had not started, and the second tap asked that not-yet-started session to finish.
+     */
     fun finishIfRunning() {
-        if (isRunning) {
-            try {
-                Os.kill(mShellPid, OsConstants.SIGKILL)
-            } catch (e: ErrnoException) {
-                Logger.logWarn(mClient, LOG_TAG, "Failed sending SIGKILL: ${e.message}")
-            }
+        if (!isRunning) return
+        val pid = mShellPid
+        if (!canSignal(pid)) {
+            Logger.logWarn(
+                mClient,
+                LOG_TAG,
+                "Ignoring SIGKILL for session with pid $pid: it has no process yet",
+            )
+            return
+        }
+        try {
+            Os.kill(pid, OsConstants.SIGKILL)
+        } catch (e: ErrnoException) {
+            Logger.logWarn(mClient, LOG_TAG, "Failed sending SIGKILL: ${e.message}")
         }
     }
 
@@ -325,6 +343,19 @@ class TerminalSession(
         private const val MSG_NEW_INPUT = 1
         private const val MSG_PROCESS_EXITED = 4
         private const val LOG_TAG = "TerminalSession"
+
+        /**
+         * Whether [pid] identifies a process this session may signal.
+         *
+         * `kill(2)` reads a non-positive pid as a *group*: 0 means the caller's own process group and a
+         * negative value means the group `-pid`. Either would take out the app itself, and pid 0 is
+         * reachable because a session exists with that pid between construction and `updateSize()`.
+         *
+         * Public so the guard is covered by a test in the app module: this is a module boundary, and
+         * duplicating the predicate in a test would let the two drift apart.
+         */
+        @JvmStatic
+        fun canSignal(pid: Int): Boolean = pid > 0
 
         private fun wrapFileDescriptor(fileDescriptor: Int, client: TerminalSessionClient): FileDescriptor {
             val result = FileDescriptor()

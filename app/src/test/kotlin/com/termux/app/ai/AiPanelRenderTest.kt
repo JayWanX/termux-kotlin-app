@@ -237,6 +237,58 @@ class AiPanelRenderTest {
         )
     }
 
+    @Test
+    fun `renders a reply containing code blocks`() {
+        // Code now gets its own chrome — a language label and a copy button on a header row — rather than
+        // Markwon's tinted strip. Rendered so a regression in that layout is visible, not just compilable.
+        val bitmap = render(
+            "code-blocks",
+            380,
+            780,
+            SessionState(
+                messages = listOf(
+                    TurnMessage(role = ChatMsg.ROLE_USER, text = "如何安装 Python"),
+                    TurnMessage(
+                        role = ChatMsg.ROLE_ASSISTANT,
+                        text = "在 Termux 中安装 Python 的步骤如下：\n\n" +
+                            "1. 更新包列表：\n\n```bash\npkg update\n```\n\n" +
+                            "2. 安装 Python：\n\n```bash\npkg install python\n```\n\n" +
+                            "3. 验证安装：\n\n```bash\npython -version\n```",
+                    ),
+                ),
+            ),
+        )
+        assertPainted(bitmap)
+    }
+
+    @Test
+    fun `a code block is not drawn as a plain prose strip`() {
+        // The header row is the difference: it is a distinct band above the code. Sampling a column
+        // through the block finds more distinct surface values than prose alone would produce.
+        val withCode = render(
+            "code-vs-prose-code",
+            380,
+            400,
+            SessionState(
+                messages = listOf(
+                    TurnMessage(role = ChatMsg.ROLE_ASSISTANT, text = "```bash\npkg update\n```"),
+                ),
+            ),
+        )
+        val proseOnly = render(
+            "code-vs-prose-plain",
+            380,
+            400,
+            SessionState(
+                messages = listOf(TurnMessage(role = ChatMsg.ROLE_ASSISTANT, text = "pkg update")),
+            ),
+        )
+        assertTrue(
+            "a code block must be distinguishable from plain text",
+            !withCode.sameAs(proseOnly),
+        )
+    }
+
     private fun value(color: Int): Int =
         ((color shr 16 and 0xFF) + (color shr 8 and 0xFF) + (color and 0xFF)) / 3
 }

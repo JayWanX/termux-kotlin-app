@@ -1,5 +1,6 @@
 package com.termux.app.ai
 
+import android.os.SystemClock
 import com.termux.shared.terminal.TerminalControl
 import com.termux.shared.terminal.TerminalSnapshot
 import kotlinx.coroutines.CancellationException
@@ -13,10 +14,20 @@ import org.json.JSONObject
 /** Events surfaced to the UI while a turn is running. */
 sealed interface AgentEvent {
     /** A tool is about to run. */
-    data class ToolStep(val label: String, val detail: String) : AgentEvent
+    data class ToolStep(
+        val label: String,
+        val detail: String,
+        /** The arguments as the model sent them, untruncated, for the detail dialog. */
+        val fullArguments: String = "",
+    ) : AgentEvent
 
     /** A tool finished. */
-    data class ToolFinished(val label: String, val summary: String) : AgentEvent
+    data class ToolFinished(
+        val label: String,
+        val summary: String,
+        /** The complete result, untruncated, for the detail dialog. */
+        val fullResult: String = "",
+    ) : AgentEvent
 
     /** Progress within the round budget. */
     data class RoundProgress(val current: Int, val max: Int) : AgentEvent
@@ -33,7 +44,7 @@ sealed interface AgentEvent {
      * Carries only a length, because the point is to say "it is thinking" without putting the thinking
      * on screen. Never emitted unless reasoning is enabled.
      */
-    data class ReasoningProgress(val chars: Int) : AgentEvent
+    data class ReasoningProgress(val chars: Int, val elapsedMs: Long = 0L) : AgentEvent
 
     /** Final answer, or an explanation of why the turn ended. */
     data class Final(val text: String) : AgentEvent
@@ -127,6 +138,10 @@ class AgentLoop(
                 // Refresh the snapshot every round so the model reasons about the screen as it is now.
                 replaceEphemeralSnapshot(working, context.terminal)
 
+                // When this round's request went out. The gap to the completed stream is how long the
+                // model spent thinking, which the panel reports beside the reasoning row.
+                val roundStartedAt = SystemClock.elapsedRealtime()
+
                 // Streaming so the panel can render text as it is generated instead of waiting for the
                 // whole reply. Tool calls are still delivered whole at the end of the stream.
                 //
@@ -168,7 +183,14 @@ class AgentLoop(
                 // reasoning in the first place.
                 if (config.reasoning) {
                     outcome.reasoning?.length?.takeIf { it > 0 }?.let {
-                        onEvent(AgentEvent.ReasoningProgress(it))
+                        onEvent(
+                            AgentEvent.ReasoningProgress(
+                                chars = it,
+                                // Measured rather than inferred: the stream is the only place the wait is
+                                // observable, and it is what the user is waiting through.
+                                elapsedMs = SystemClock.elapsedRealtime() - roundStartedAt,
+                            ),
+                        )
                     }
                 }
 
@@ -218,7 +240,8 @@ class AgentLoop(
         val risk = registry.riskOf(call.name)
         val arguments = parseArguments(call.arguments)
         val label = describeCall(call.name, arguments)
-        onEvent(AgentEvent.ToolStep(label, call.name))
+        // The row shows a one-line form; the dialog needs what was actually sent.
+        onEvent(AgentEvent.ToolStep(label, call.name, fullArguments = formatArguments(call.arguments)))
 
         val needsConfirmation = when (risk) {
             RiskLevel.DESTRUCTIVE -> true
@@ -235,14 +258,31 @@ class AgentLoop(
             val approved = context.requestConfirmation(label)
             if (!approved) {
                 val denied = ToolResult.Denied("the user declined this action")
-                onEvent(AgentEvent.ToolFinished(label, denied.asToolText()))
+                onEvent(
+                    AgentEvent.ToolFinished(label, denied.asToolText(), fullResult = denied.asToolText()),
+                )
                 return denied
             }
         }
 
         val result = registry.invoke(call.name, arguments, context)
-        onEvent(AgentEvent.ToolFinished(label, result.asToolText().take(500)))
+        val full = result.asToolText()
+        // Truncated for the row, complete for the dialog. The truncation used to be the only copy, so a
+        // long command's output was unrecoverable from the panel.
+        onEvent(AgentEvent.ToolFinished(label, full.take(500), fullResult = full))
         return result
+    }
+
+    /**
+     * Formats the raw argument JSON for display.
+     *
+     * Pretty-printed where possible: a one-line JSON blob of a file edit is unreadable, and this text is
+     * only ever shown in a dialog where there is room for it.
+     */
+    private fun formatArguments(raw: String): String {
+        if (raw.isBlank()) return ""
+        val parsed = runCatching { JSONObject(raw) }.getOrNull() ?: return raw
+        return runCatching { parsed.toString(2) }.getOrDefault(raw)
     }
 
     private fun parseArguments(raw: String): JSONObject = try {

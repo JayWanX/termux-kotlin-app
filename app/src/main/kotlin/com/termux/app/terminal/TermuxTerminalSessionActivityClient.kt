@@ -45,6 +45,15 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
      */
     private var mSessionListPanel: SessionListPanelController? = null
 
+    /**
+     * Held while a restart is in flight.
+     *
+     * A restart is asynchronous: it signals a process, drops a list entry and starts a new shell. A
+     * second tap arriving mid-flight would act on the replacement, whose process may not exist yet —
+     * which is how a double tap used to reach a session with pid 0.
+     */
+    private val restartGuard = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /** Called by the activity when it creates the panel. */
     fun attachSessionListPanel(panel: SessionListPanelController) {
         mSessionListPanel = panel
@@ -648,41 +657,48 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
         val index = service.getIndexOfSession(session)
         if (index < 0) return
 
-        val name = session.mSessionName
-        val workingDirectory = session.getCwd()
-        val wasCurrent = session === mActivity.currentSession
+        // A second tap while the first restart is still settling acts on the replacement, whose process
+        // may not have started yet. Guarding here keeps that tap from being a no-op that looks like a
+        // missed press, and keeps the intermediate state from being torn down and rebuilt again.
+        if (!restartGuard.compareAndSet(false, true)) return
+        try {
+            val name = session.mSessionName
+            val workingDirectory = session.getCwd()
+            val wasCurrent = session === mActivity.currentSession
 
-        session.finishIfRunning()
+            session.finishIfRunning()
 
-        // By position, and before creating the replacement. The service's own remove path would call
-        // `finish()`, which declines while the killed process is still winding down — see above.
-        val removed = service.removeTermuxSessionAt(index)
+            // By position, and before creating the replacement. The service's own remove path would call
+            // `finish()`, which declines while the killed process is still winding down — see above.
+            val removed = service.removeTermuxSessionAt(index)
 
-        val newTermuxSession = service.createTermuxSession(
-            executablePath = null,
-            arguments = null,
-            stdin = null,
-            workingDirectory = workingDirectory,
-            isFailSafe = false,
-            sessionName = name,
-        )
-        val newTerminalSession = newTermuxSession?.terminalSession
-        if (newTermuxSession == null || newTerminalSession == null) {
-            // The shell could not be started. The old one was already dropped from the list, so putting
-            // it back keeps the row count honest rather than making the list quietly lose an entry when
-            // a restart fails.
-            removed?.let { service.insertTermuxSession(it, index) }
-            mActivity.showToast(mActivity.getString(R.string.msg_restart_failed), true)
+            val newTermuxSession = service.createTermuxSession(
+                executablePath = null,
+                arguments = null,
+                stdin = null,
+                workingDirectory = workingDirectory,
+                isFailSafe = false,
+                sessionName = name,
+            )
+            val newTerminalSession = newTermuxSession?.terminalSession
+            if (newTermuxSession == null || newTerminalSession == null) {
+                // The shell could not be started. The old one was already dropped from the list, so
+                // putting it back keeps the row count honest rather than losing an entry on a failure.
+                removed?.let { service.insertTermuxSession(it, index) }
+                mActivity.showToast(mActivity.getString(R.string.msg_restart_failed), true)
+                mSessionListPanel?.refresh()
+                return
+            }
+            if (!name.isNullOrBlank()) newTerminalSession.mSessionName = name
+
+            // Put it back where the old one was, so a restart cannot reorder the list.
+            service.moveTermuxSessionTo(newTermuxSession, index)
+
+            if (wasCurrent) setCurrentSession(newTerminalSession)
             mSessionListPanel?.refresh()
-            return
+        } finally {
+            restartGuard.set(false)
         }
-        if (!name.isNullOrBlank()) newTerminalSession.mSessionName = name
-
-        // Put it back where the old one was, so a restart cannot reorder the list.
-        service.moveTermuxSessionTo(newTermuxSession, index)
-
-        if (wasCurrent) setCurrentSession(newTerminalSession)
-        mSessionListPanel?.refresh()
     }
 
     override fun onNewSessionRequested() {

@@ -3,6 +3,8 @@ package com.termux.app.ai
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -31,11 +33,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
@@ -55,6 +60,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +71,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.contentDescription
@@ -75,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.termux.R
@@ -86,6 +94,8 @@ import com.termux.app.ui.compose.theme.TermuxTheme
 import com.termux.app.ui.settings.data.Theme
 import com.termux.shared.terminal.TerminalState
 import com.termux.shared.theme.TermuxUiColorScheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Travel that counts as a deliberate dismiss swipe inside the panel.
@@ -124,6 +134,18 @@ private const val DISMISS_ARM_DELAY_MS = 250L
  * on a wrap-content box, so short messages stay short.
  */
 private const val BUBBLE_MAX_WIDTH_FRACTION = 0.86f
+
+/**
+ * How much of a tool step's detail the row shows before eliding.
+ *
+ * Short enough that the row stays a row, long enough that an ordinary `ls` or a one-line result is
+ * complete without opening the dialog. Only applied to steps that have full text behind them; a step
+ * with nothing more to show keeps its whole detail, since truncating it would promise a dialog.
+ */
+private const val TRUNCATED_DETAIL_CHARS = 120
+
+/** How long the copy button shows its confirmation before returning to "Copy". */
+private const val COPY_CONFIRM_MS = 1400L
 
 /**
  * The assistant panel.
@@ -534,7 +556,11 @@ private fun MessageBubble(
 
     Column(Modifier.fillMaxWidth(), horizontalAlignment = alignment) {
         if (message.reasoningChars > 0) {
-            ReasoningSection(chars = message.reasoningChars, compact = compact)
+            ReasoningSection(
+                chars = message.reasoningChars,
+                elapsedMs = message.reasoningMs,
+                compact = compact,
+            )
         }
         if (message.steps.isNotEmpty()) {
             StepsSection(
@@ -574,18 +600,126 @@ private fun MessageBubble(
                             color = textColor,
                         )
                     } else {
-                        MarkdownText(
-                            markdown = message.text,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            codeBackground = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                            codeColor = MaterialTheme.colorScheme.onSurface,
-                            linkColor = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        AssistantMarkdown(message.text)
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * Renders an assistant reply, giving fenced code blocks their own chrome.
+ *
+ * Markwon renders a fence as a tinted strip of monospace text. That is legible but offers nothing: no
+ * indication of which language it is, no separation from the prose around it, and — the part that was
+ * asked for — no way to lift the command out. Commands are what a terminal assistant mostly produces, so
+ * copying one is the common case, and a long-press selection on a scrolling bubble is a poor way to do it.
+ *
+ * Prose still goes through [MarkdownText]; only fences are lifted out. Splitting first also means the
+ * code block is laid out by Compose, so it can have rounded corners and a header, which the Markwon
+ * renderer cannot express inside a single TextView.
+ */
+@Composable
+private fun AssistantMarkdown(markdown: String) {
+    val blocks = remember(markdown) { MarkdownBlocks.split(markdown) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        blocks.forEach { block ->
+            when (block) {
+                is MarkdownBlocks.Block.Prose -> MarkdownText(
+                    markdown = block.markdown,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    codeBackground = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    codeColor = MaterialTheme.colorScheme.onSurface,
+                    linkColor = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                is MarkdownBlocks.Block.Code -> CodeBlock(language = block.language, code = block.code)
+            }
+        }
+    }
+}
+
+/**
+ * A fenced code block with a language label and a copy button.
+ *
+ * The header exists so the block reads as code rather than as a quotation, and so the copy button has a
+ * place to live that does not cover the text. The button confirms itself briefly: a copy with no feedback
+ * is indistinguishable from a copy that failed, and this one is a single tap away from being wasted.
+ */
+@Composable
+private fun CodeBlock(language: String, code: String) {
+    val context = LocalContext.current
+    // Reset when the block's content changes, so the confirmation belongs to the tap that caused it.
+    var copied by remember(code) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = language.ifBlank { "code" },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = {
+                    copyToClipboard(context, code)
+                    copied = true
+                    scope.launch {
+                        delay(COPY_CONFIRM_MS)
+                        copied = false
+                    }
+                },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Icon(
+                    imageVector = if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                    contentDescription = null,
+                    tint = if (copied) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(13.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = if (copied) "Copied" else "Copy",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (copied) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
+        // Horizontally scrollable as well as wrapping: a long shell line must not be re-flowed into
+        // something that no longer matches what the user would paste.
+        Text(
+            text = code,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurface,
+            softWrap = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
+        )
     }
 }
 
@@ -610,6 +744,14 @@ private fun StepsSection(
         MaterialTheme.colorScheme.error
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    // Which step's full text is open, if any. Local to this message: two expanded steps in two replies
+    // must be able to open independently, and a single panel-wide value would make the second open
+    // close the first.
+    var detailStep by remember(message.id) { mutableStateOf<TurnStep?>(null) }
+
+    detailStep?.let { step ->
+        ToolDetailDialog(step = step, onDismiss = { detailStep = null })
     }
 
     Column(Modifier.fillMaxWidth()) {
@@ -676,26 +818,33 @@ private fun StepsSection(
                     .padding(top = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                message.steps.forEach { step -> ToolStepRow(step, compact) }
+                message.steps.forEach { step ->
+                    ToolStepRow(
+                        step = step,
+                        compact = compact,
+                        onShowFull = { detailStep = step },
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * One collapsed line saying the model thought before answering.
+ * One collapsed line saying the model thought before answering, and for how long.
  *
  * Deliberately not expandable and deliberately not the text. The user's report was that the thinking
  * appears in the message bubble and makes it jitter: a chain of thought is hundreds of words streamed a
  * token at a time, so the bubble re-measures and re-wraps on every delta. A side panel is also the wrong
  * place to read it — the reply is what the panel is for.
  *
- * The character count is the only detail kept, which is enough to tell "it thought for a while" from
- * "it ignored the setting", without putting the thought itself on screen. Same shape as a tool summary
- * row so the two read as one family of secondary content.
+ * The elapsed time is shown because "thought for a moment" alone cannot tell a two-second deliberation
+ * from a forty-second one, and the second is worth knowing when a turn feels slow. The character count
+ * follows it for the same reason, one step less precise: it is enough to tell that the setting is on and
+ * doing something without putting the thought itself on screen.
  */
 @Composable
-private fun ReasoningSection(chars: Int, compact: Boolean) {
+private fun ReasoningSection(chars: Int, elapsedMs: Long, compact: Boolean) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -716,33 +865,57 @@ private fun ReasoningSection(chars: Int, compact: Boolean) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (!compact) {
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "$chars chars",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            // Always shown, even compact: the duration is the part that explains a slow turn, and it is
+            // three characters of text.
+            text = if (compact) {
+                formatDuration(elapsedMs)
+            } else {
+                "${formatDuration(elapsedMs)} · $chars"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * Formats a duration the way a person reads one at a glance.
+ *
+ * Sub-second durations are reported as `<1s` rather than `0s`: a model that thought for 200ms did think,
+ * and rounding it to zero would make the row look broken.
+ */
+internal fun formatDuration(elapsedMs: Long): String = when {
+    elapsedMs <= 0L -> ""
+    elapsedMs < 1000L -> "<1s"
+    elapsedMs < 60_000L -> "${(elapsedMs + 500L) / 1000L}s"
+    else -> {
+        val totalSeconds = (elapsedMs + 500L) / 1000L
+        "${totalSeconds / 60L}m ${totalSeconds % 60L}s"
     }
 }
 
 @Composable
-private fun ToolStepRow(step: TurnStep, compact: Boolean) {
+private fun ToolStepRow(step: TurnStep, compact: Boolean, onShowFull: () -> Unit) {
     val dot = when {
         step.isError -> MaterialTheme.colorScheme.error
         step.finished -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.secondary
     }
+    // Only a step with more behind it is tappable, so the affordance never promises a dialog that would
+    // just repeat the row.
+    val tappable = step.hasMore
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+            .then(if (tappable) Modifier.clickable(onClick = onShowFull) else Modifier)
             .padding(horizontal = 7.dp, vertical = 5.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -765,7 +938,13 @@ private fun ToolStepRow(step: TurnStep, compact: Boolean) {
             )
             if (step.detail.isNotBlank()) {
                 Text(
-                    text = step.detail.take(if (compact) 80 else 220),
+                    // A truncated row still has to look truncated, otherwise the dialog is the only way
+                    // to discover that there is more — which is exactly what was reported.
+                    text = if (tappable && step.detail.length > TRUNCATED_DETAIL_CHARS) {
+                        step.detail.take(TRUNCATED_DETAIL_CHARS) + "…"
+                    } else {
+                        step.detail.take(if (compact) 80 else 220)
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     // Same reason as the collapsed label: outline has almost no contrast against the
                     // panel surface, so detail lines were being drawn but not read.
@@ -788,7 +967,92 @@ private fun ToolStepRow(step: TurnStep, compact: Boolean) {
                 modifier = Modifier.size(13.dp),
             )
         }
+        if (tappable) {
+            Icon(
+                imageVector = Icons.Filled.OpenInFull,
+                contentDescription = "Show full command and result",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(13.dp),
+            )
+        }
     }
+}
+
+/**
+ * Shows everything a tool step was given and everything it returned.
+ *
+ * The row has to stay two lines, but that truncation used to be the only copy of the value: a long
+ * command or a multi-line result could not be read anywhere in the panel, which is what the request to
+ * "see the complete content and result" was about.
+ *
+ * A dialog rather than an inline expansion because these can be hundreds of lines, and expanding one
+ * inside a side panel would push the reply it belongs to out of view — the opposite of helpful when the
+ * point is to compare a command with what it did.
+ */
+@Composable
+private fun ToolDetailDialog(step: TurnStep, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surface,
+            // Near-full width so long lines and column-aligned output stay readable; a narrower dialog
+            // turned `ps` output and diffs into an unreadable wrap.
+            modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text(
+                    text = step.label,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = if (step.isError) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(8.dp))
+                // Scrollable: a file edit's arguments can be longer than the screen.
+                Box(
+                    Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = step.fullText,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        // Selectable so a command can be lifted out and re-run, which is the main reason
+                        // to look at this dialog in the first place.
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = {
+                            copyToClipboard(context, step.fullText)
+                            onDismiss()
+                        },
+                    ) { Text("Copy") }
+                    TextButton(onClick = onDismiss) { Text("Close") }
+                }
+            }
+        }
+    }
+}
+
+/** Puts [text] on the clipboard. Shared by the dialog and the code-block buttons. */
+private fun copyToClipboard(context: android.content.Context, text: String) {
+    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+        as? android.content.ClipboardManager ?: return
+    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Termux", text))
 }
 
 @Composable

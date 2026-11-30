@@ -29,6 +29,14 @@ data class TurnMessage(
      * model did not reason, or reasoning is switched off.
      */
     val reasoningChars: Int = 0,
+    /**
+     * How long the model spent thinking, in milliseconds.
+     *
+     * Shown next to the reasoning row. "Thought for a moment" alone does not distinguish a model that
+     * deliberated for two seconds from one that took forty, and the second case is worth knowing about
+     * when a turn feels slow.
+     */
+    val reasoningMs: Long = 0L,
 ) {
     /** A one-line summary of the steps, shown while collapsed. */
     val stepsSummary: String
@@ -46,14 +54,44 @@ data class TurnMessage(
         }
 }
 
-/** A tool step shown under a message. */
+/**
+ * A tool step shown under a message.
+ *
+ * [detail] is the short form that fits on the row. [fullDetail] carries the whole thing — the complete
+ * arguments for a call, and the complete result for a finished one — so the row can offer it in a dialog.
+ * Keeping them separate is deliberate: the row must stay one or two lines, but truncating the stored
+ * value as well would mean the user could never see what a command actually was or what it returned.
+ */
 data class TurnStep(
     val label: String,
     val detail: String,
     val finished: Boolean = false,
     /** Whether the step produced an error, so the collapsed summary can flag it. */
     val isError: Boolean = false,
-)
+    /** The untruncated arguments the model passed, when this step is a call. */
+    val fullArguments: String = "",
+    /** The untruncated result text, once the step has finished. */
+    val fullResult: String = "",
+) {
+    /** True when there is more than the row shows, so the row can be perused in full. */
+    val hasMore: Boolean
+        get() = fullArguments.isNotBlank() || fullResult.isNotBlank()
+
+    /** The text to show in the detail dialog: what was called, then what came back. */
+    val fullText: String
+        get() = buildString {
+            if (fullArguments.isNotBlank()) {
+                append("ARGUMENTS\n")
+                append(fullArguments.trim())
+            }
+            if (fullResult.isNotBlank()) {
+                if (isNotEmpty()) append("\n\n")
+                append(if (isError) "ERROR\n" else "RESULT\n")
+                append(fullResult.trim())
+            }
+            if (isEmpty()) append(detail)
+        }
+}
 
 /** The panel's observable state. */
 data class SessionState(
@@ -230,7 +268,11 @@ class AgentSession(
             is AgentEvent.ToolStep -> {
                 val message = current.messages.find { it.id == assistantId } ?: return
                 val updated = message.copy(
-                    steps = message.steps + TurnStep(event.label, event.detail),
+                    steps = message.steps + TurnStep(
+                        label = event.label,
+                        detail = event.detail,
+                        fullArguments = event.fullArguments,
+                    ),
                 )
                 replaceMessage(updated)
             }
@@ -246,9 +288,16 @@ class AgentSession(
                         detail = event.summary,
                         finished = true,
                         isError = isError,
+                        fullResult = event.fullResult,
                     )
                 } else {
-                    steps += TurnStep(event.label, event.summary, finished = true, isError = isError)
+                    steps += TurnStep(
+                        label = event.label,
+                        detail = event.summary,
+                        finished = true,
+                        isError = isError,
+                        fullResult = event.fullResult,
+                    )
                 }
                 replaceMessage(message.copy(steps = steps))
             }
@@ -263,7 +312,12 @@ class AgentSession(
                 // A count, never the text: the panel shows "thought for a moment" as a collapsed line
                 // rather than pouring the chain of thought into the reply bubble.
                 val message = current.messages.find { it.id == assistantId } ?: return
-                replaceMessage(message.copy(reasoningChars = event.chars))
+                replaceMessage(
+                    message.copy(
+                        reasoningChars = event.chars,
+                        reasoningMs = event.elapsedMs,
+                    ),
+                )
             }
 
             is AgentEvent.ConfirmationRequired -> {
