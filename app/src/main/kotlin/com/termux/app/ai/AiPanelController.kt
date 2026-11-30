@@ -46,6 +46,20 @@ class AiPanelController(
     private var composeView: ComposeView? = null
     private var runningJob: Job? = null
 
+    /**
+     * Writes the transcript to a file the user picks.
+     *
+     * Registered here rather than inside the panel: `rememberLauncherForActivityResult` needs an
+     * `ActivityResultRegistryOwner` in the composition, and several tests mount the panel into a bare
+     * `FrameLayout` that has none. Keeping the launcher on the activity also means exactly one
+     * registration for the panel's lifetime, instead of one per recomposition.
+     *
+     * Null when the lifecycle owner is not a ComponentActivity, in which case the header omits the
+     * action rather than offering one that cannot work.
+     */
+    private val exporter: ChatExporter? = (lifecycleOwner as? androidx.activity.ComponentActivity)
+        ?.let { ChatExporter(it, lifecycleOwner.lifecycleScope) }
+
     @Volatile
     private var panelVisible = false
 
@@ -216,6 +230,7 @@ class AiPanelController(
                     onConfirm = { approved -> current.answerConfirmation(approved) },
                     onReset = { current.reset() },
                     onClose = { hide() },
+                    onExport = { exportTranscript(panelState) },
                     onToggleSteps = { messageId -> current.toggleSteps(messageId) },
                     compact = compact,
                     openedAtMs = openedAtMs.value,
@@ -233,6 +248,32 @@ class AiPanelController(
             } catch (e: Exception) {
                 Logger.logError(LOG_TAG, "assistant turn failed: ${e.message}")
             }
+        }
+    }
+
+    /**
+     * Opens the save dialog for the transcript currently on screen, then writes it wherever the user
+     * chose.
+     *
+     * The document is produced inside the callback rather than captured now, so the file reflects what
+     * the user was looking at when they confirmed a destination — a turn can finish while the picker is
+     * open.
+     */
+    private fun exportTranscript(state: SessionState) {
+        val exporter = exporter ?: run {
+            Logger.logWarn(LOG_TAG, "export requested but no document picker is available")
+            return
+        }
+        val config = AiConfig.get(container.context)
+        exporter.launch(exporter.suggestedName()) {
+            ChatTranscript.toJson(
+                messages = state.messages,
+                meta = ChatTranscript.Meta(
+                    exportedAtMs = System.currentTimeMillis(),
+                    model = config.model,
+                    endpoint = config.apiUrl,
+                ),
+            )
         }
     }
 }

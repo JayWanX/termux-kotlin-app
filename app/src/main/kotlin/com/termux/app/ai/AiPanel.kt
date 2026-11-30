@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
@@ -169,6 +170,11 @@ fun AiPanel(
     onConfirm: (Boolean) -> Unit,
     onReset: () -> Unit,
     onClose: () -> Unit,
+    /**
+     * Writes the transcript out. A no-op default so the panel still composes in tests and in any caller
+     * that has no exporter wired — the header simply does not offer the action then.
+     */
+    onExport: () -> Unit = {},
     onToggleSteps: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     compact: Boolean = false,
@@ -255,6 +261,7 @@ fun AiPanel(
                         onReset = { confirmReset = true },
                         onStop = onStop,
                         onClose = onClose,
+                        onExport = onExport,
                         compact = compact,
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -413,6 +420,7 @@ private fun PanelHeader(
     onReset: () -> Unit,
     onStop: () -> Unit,
     onClose: () -> Unit,
+    onExport: () -> Unit,
     compact: Boolean,
 ) {
     // One line, exactly like the session list's header: "Assistant · idle" against "Sessions · 4".
@@ -471,6 +479,19 @@ private fun PanelHeader(
                 onClick = onStop,
             )
         } else if (state.messages.isNotEmpty()) {
+            // Export sits to the left of Clear, so the destructive action stays furthest from the thumb
+            // and nearest the close button — the same ordering the two already had relative to each
+            // other. Same HeaderIconButton, so it is indistinguishable in size, tint and hit area.
+            HeaderIconButton(
+                icon = {
+                    Icon(
+                        Icons.Filled.Save,
+                        contentDescription = "Export conversation",
+                        tint = headerIconTint(),
+                    )
+                },
+                onClick = onExport,
+            )
             HeaderIconButton(
                 icon = {
                     Icon(
