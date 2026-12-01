@@ -1,5 +1,6 @@
 package com.termux.app.terminal
 
+import com.termux.R
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -71,6 +72,23 @@ object SessionTemplates {
             isBuiltin = true,
         ),
     )
+
+    /**
+     * Display-name resource for a built-in template, or null for a user-defined one.
+     *
+     * [Template.name] stays the stored English name: it is written to the templates JSON and is what
+     * the app compares against, so translating it would rewrite the user's file. Only the label the
+     * dialog shows is translated, via this lookup.
+     */
+    fun builtinNameRes(template: Template): Int? {
+        if (!template.isBuiltin) return null
+        return when (template.id) {
+            "home" -> R.string.template_builtin_home
+            "downloads" -> R.string.template_builtin_downloads
+            "storage" -> R.string.template_builtin_storage
+            else -> null
+        }
+    }
 
     /** Sanitises a user-supplied template id, returning null when nothing usable remains. */
     fun sanitizeId(raw: String): String? {

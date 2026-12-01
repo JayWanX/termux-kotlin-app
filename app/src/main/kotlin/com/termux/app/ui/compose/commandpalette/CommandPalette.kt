@@ -39,11 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.termux.R
 
 /**
  * Command palette item representing a command or action
@@ -83,85 +85,113 @@ fun CommandPalette(
     var searchQuery by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
 
+    // Resolved outside the remember block below: `remember`'s calculation lambda is
+    // @DisallowComposableCalls, so stringResource cannot run inside it. Keying the remember on these
+    // values is also what makes the list rebuild when the locale changes.
+    val defaultTitles = listOf(
+        stringResource(R.string.command_palette_update_packages),
+        stringResource(R.string.command_palette_install_package),
+        stringResource(R.string.command_palette_clear_screen),
+        stringResource(R.string.command_palette_list_files),
+        stringResource(R.string.command_palette_copy_path),
+        stringResource(R.string.command_palette_setup_storage),
+        stringResource(R.string.command_palette_start_python),
+        stringResource(R.string.command_palette_start_node),
+        stringResource(R.string.command_palette_ssh),
+        stringResource(R.string.command_palette_git_status),
+    )
+    val defaultSubtitles = listOf(
+        stringResource(R.string.command_palette_update_packages_subtitle),
+        stringResource(R.string.command_palette_install_package_subtitle),
+        stringResource(R.string.command_palette_clear_screen_subtitle),
+        stringResource(R.string.command_palette_list_files_subtitle),
+        stringResource(R.string.command_palette_copy_path_subtitle),
+        stringResource(R.string.command_palette_setup_storage_subtitle),
+        stringResource(R.string.command_palette_start_python_subtitle),
+        stringResource(R.string.command_palette_start_node_subtitle),
+        stringResource(R.string.command_palette_ssh_subtitle),
+        stringResource(R.string.command_palette_git_status_subtitle),
+    )
+
     // Default commands
-    val defaultCommands = remember {
+    val defaultCommands = remember(defaultTitles, defaultSubtitles) {
         listOf(
             CommandPaletteItem(
                 id = "pkg_update",
-                title = "Update packages",
-                subtitle = "pkg update && pkg upgrade",
+                title = defaultTitles[0],
+                subtitle = defaultSubtitles[0],
                 command = "pkg update && pkg upgrade -y",
                 icon = Icons.Default.Code,
                 category = CommandCategory.COMMAND
             ),
             CommandPaletteItem(
                 id = "pkg_install",
-                title = "Install package",
-                subtitle = "pkg install <package>",
+                title = defaultTitles[1],
+                subtitle = defaultSubtitles[1],
                 command = "pkg install ",
                 icon = Icons.Default.Code,
                 category = CommandCategory.COMMAND
             ),
             CommandPaletteItem(
                 id = "clear",
-                title = "Clear screen",
-                subtitle = "Clear terminal output",
+                title = defaultTitles[2],
+                subtitle = defaultSubtitles[2],
                 command = "clear",
                 icon = Icons.Default.Terminal,
                 category = CommandCategory.COMMAND
             ),
             CommandPaletteItem(
                 id = "ls",
-                title = "List files",
-                subtitle = "Show directory contents",
+                title = defaultTitles[3],
+                subtitle = defaultSubtitles[3],
                 command = "ls -la",
                 icon = Icons.Default.Folder,
                 category = CommandCategory.COMMAND
             ),
             CommandPaletteItem(
                 id = "copy_path",
-                title = "Copy current path",
-                subtitle = "Copy working directory to clipboard",
+                title = defaultTitles[4],
+                subtitle = defaultSubtitles[4],
                 command = "pwd | termux-clipboard-set",
                 icon = Icons.Default.ContentCopy,
                 category = CommandCategory.ACTION
             ),
             CommandPaletteItem(
                 id = "storage",
-                title = "Setup storage",
-                subtitle = "Access shared storage",
+                title = defaultTitles[5],
+                subtitle = defaultSubtitles[5],
                 command = "termux-setup-storage",
                 icon = Icons.Default.Folder,
                 category = CommandCategory.COMMAND
             ),
             CommandPaletteItem(
                 id = "python",
-                title = "Start Python",
-                subtitle = "Launch Python interpreter",
+                title = defaultTitles[6],
+                subtitle = defaultSubtitles[6],
                 command = "python3",
                 icon = Icons.Default.Code,
                 category = CommandCategory.COMMAND
             ),
             CommandPaletteItem(
                 id = "node",
-                title = "Start Node.js",
-                subtitle = "Launch Node.js REPL",
+                title = defaultTitles[7],
+                subtitle = defaultSubtitles[7],
                 command = "node",
                 icon = Icons.Default.Code,
                 category = CommandCategory.COMMAND
             ),
             CommandPaletteItem(
                 id = "ssh",
-                title = "SSH connection",
-                subtitle = "Connect to remote server",
+                title = defaultTitles[8],
+                subtitle = defaultSubtitles[8],
                 command = "ssh ",
                 icon = Icons.Default.Terminal,
                 category = CommandCategory.COMMAND
             ),
             CommandPaletteItem(
                 id = "git_status",
-                title = "Git status",
-                subtitle = "Show repository status",
+                title = defaultTitles[9],
+                subtitle = defaultSubtitles[9],
                 command = "git status",
                 icon = Icons.Default.Code,
                 category = CommandCategory.COMMAND
@@ -169,13 +199,15 @@ fun CommandPalette(
         )
     }
 
+    val recentLabel = stringResource(R.string.command_palette_recent)
+
     // Convert recent commands to palette items
-    val historyItems = remember(recentCommands) {
+    val historyItems = remember(recentCommands, recentLabel) {
         recentCommands.take(10).mapIndexed { index, cmd ->
             CommandPaletteItem(
                 id = "history_$index",
                 title = cmd,
-                subtitle = "Recent command",
+                subtitle = recentLabel,
                 command = cmd,
                 icon = Icons.Default.History,
                 category = CommandCategory.HISTORY
@@ -220,7 +252,7 @@ fun CommandPalette(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
-                placeholder = { Text("Search commands...") },
+                placeholder = { Text(stringResource(R.string.command_palette_search_hint)) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Search,
@@ -255,7 +287,7 @@ fun CommandPalette(
                 if (filteredCommands.isEmpty()) {
                     item {
                         Text(
-                            text = "No commands found",
+                            text = stringResource(R.string.command_palette_no_results),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp)

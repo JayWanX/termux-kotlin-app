@@ -16,8 +16,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.termux.R
+import com.termux.app.locale.AppLocaleManager
 import com.termux.app.ui.compose.theme.TermuxTheme
 import com.termux.shared.logger.Logger
 import dagger.hilt.android.AndroidEntryPoint
@@ -29,7 +32,12 @@ import javax.inject.Inject
  */
 @AndroidEntryPoint
 class WidgetConfigureActivity : ComponentActivity() {
-    
+
+    /** Applies the language chosen inside the app before any resource is inflated. */
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(AppLocaleManager.wrap(newBase))
+    }
+
     companion object {
         private const val LOG_TAG = "WidgetConfigureActivity"
     }
@@ -118,16 +126,16 @@ fun WidgetConfigureScreen(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Configure Widget") },
+                    title = { Text(stringResource(R.string.widget_configure_title)) },
                     navigationIcon = {
                         IconButton(onClick = onCancel) {
-                            Icon(Icons.Default.Close, "Cancel")
+                            Icon(Icons.Default.Close, stringResource(R.string.action_cancel_generic))
                         }
                     },
                     actions = {
                         // Widget type selector
                         IconButton(onClick = { showTypeSelector = true }) {
-                            Icon(Icons.Default.Settings, "Widget Type")
+                            Icon(Icons.Default.Settings, stringResource(R.string.widget_type_title))
                         }
                     }
                 )
@@ -170,13 +178,13 @@ fun WidgetConfigureScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            "Select a Shortcut",
+                            stringResource(R.string.widget_select_shortcut),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            "Shortcuts are scripts in ~/.shortcuts/\nTasks run in the background without opening Termux.",
+                            stringResource(R.string.widget_select_shortcut_description),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -201,12 +209,12 @@ fun WidgetConfigureScreen(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            "No shortcuts found",
+                            stringResource(R.string.widget_no_shortcuts),
                             style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            "Create scripts in ~/.shortcuts/ to add them as widgets",
+                            stringResource(R.string.widget_no_shortcuts_description),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -279,7 +287,8 @@ fun ShortcutItem(
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    if (shortcut.isTask) "Background task" else shortcut.path,
+                    if (shortcut.isTask) stringResource(R.string.widget_background_task)
+                    else shortcut.path,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -303,26 +312,26 @@ fun WidgetTypeSelector(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Widget Type") },
+        title = { Text(stringResource(R.string.widget_type_title)) },
         text = {
             Column {
                 WidgetTypeOption(
-                    name = "Simple (1x1)",
-                    description = "Icon only",
+                    name = stringResource(R.string.widget_type_simple),
+                    description = stringResource(R.string.widget_type_simple_description),
                     type = WidgetType.SIMPLE,
                     isSelected = selectedType == WidgetType.SIMPLE,
                     onSelect = onTypeSelected
                 )
                 WidgetTypeOption(
-                    name = "With Label (2x1)",
-                    description = "Icon and name",
+                    name = stringResource(R.string.widget_type_label),
+                    description = stringResource(R.string.widget_type_label_description),
                     type = WidgetType.SINGLE_WITH_LABEL,
                     isSelected = selectedType == WidgetType.SINGLE_WITH_LABEL,
                     onSelect = onTypeSelected
                 )
                 WidgetTypeOption(
-                    name = "List (4x1+)",
-                    description = "All shortcuts list",
+                    name = stringResource(R.string.widget_type_list),
+                    description = stringResource(R.string.widget_type_list_description),
                     type = WidgetType.LIST,
                     isSelected = selectedType == WidgetType.LIST,
                     onSelect = onTypeSelected
@@ -331,7 +340,7 @@ fun WidgetTypeSelector(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.action_cancel_generic))
             }
         }
     )

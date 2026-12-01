@@ -18,12 +18,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.termux.R
+import com.termux.app.locale.AppLocaleManager
 import com.termux.app.terminal.TerminalPalette
 import com.termux.app.ui.compose.theme.TermuxTheme
+import com.termux.app.ui.settings.LocalizedNames
 import com.termux.shared.logger.Logger
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -40,7 +44,12 @@ import javax.inject.Inject
  */
 @AndroidEntryPoint
 class StylingActivity : ComponentActivity() {
-    
+
+    /** Applies the language chosen inside the app before any resource is inflated. */
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(AppLocaleManager.wrap(newBase))
+    }
+
     companion object {
         private const val LOG_TAG = "StylingActivity"
     }
@@ -99,10 +108,10 @@ fun StylingScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Terminal Styling") },
+                title = { Text(stringResource(R.string.styling_title)) },
                 navigationIcon = {
                     IconButton(onClick = onClose) {
-                        Icon(Icons.Default.ArrowBack, "Back")
+                        Icon(Icons.Default.ArrowBack, stringResource(R.string.action_back))
                     }
                 }
             )
@@ -118,19 +127,19 @@ fun StylingScreen(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Colors") },
+                    text = { Text(stringResource(R.string.styling_tab_colors)) },
                     icon = { Icon(Icons.Default.Palette, null) }
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Fonts") },
+                    text = { Text(stringResource(R.string.styling_tab_fonts)) },
                     icon = { Icon(Icons.Default.TextFields, null) }
                 )
                 Tab(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
-                    text = { Text("Settings") },
+                    text = { Text(stringResource(R.string.styling_tab_settings)) },
                     icon = { Icon(Icons.Default.Settings, null) }
                 )
             }
@@ -201,7 +210,7 @@ fun ColorSchemesTab(
         // Scheme list
         item {
             Text(
-                "Color Schemes",
+                stringResource(R.string.styling_color_schemes),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(vertical = 8.dp)
             )
@@ -229,7 +238,7 @@ fun ColorSchemePreview(scheme: ColorScheme) {
                 .padding(16.dp)
         ) {
             Text(
-                "Terminal Preview",
+                stringResource(R.string.styling_terminal_preview),
                 color = Color(scheme.foreground),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 14.sp,
@@ -341,13 +350,15 @@ fun ColorSchemeCard(
             
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    scheme.name,
+                    LocalizedNames.colorSchemeNameRes(scheme.name)
+                        ?.let { stringResource(it) } ?: scheme.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium
                 )
                 if (scheme.description.isNotEmpty()) {
                     Text(
-                        scheme.description,
+                        LocalizedNames.colorSchemeDescriptionRes(scheme.description)
+                            ?.let { stringResource(it) } ?: scheme.description,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -357,7 +368,7 @@ fun ColorSchemeCard(
             if (isSelected) {
                 Icon(
                     Icons.Default.CheckCircle,
-                    contentDescription = "Selected",
+                    contentDescription = stringResource(R.string.action_selected),
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
@@ -388,7 +399,7 @@ fun FontsTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "Font Size",
+                            stringResource(R.string.styling_font_size),
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
@@ -456,7 +467,7 @@ fun FontsTab(
         
         item {
             Text(
-                "Available Fonts",
+                stringResource(R.string.styling_available_fonts),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(vertical = 8.dp)
             )
@@ -503,7 +514,10 @@ fun FontCard(
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    if (font.isBuiltIn) "Built-in" else "Custom",
+                    stringResource(
+                        if (font.isBuiltIn) R.string.styling_font_builtin
+                        else R.string.styling_font_custom
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -512,7 +526,7 @@ fun FontCard(
             if (isSelected) {
                 Icon(
                     Icons.Default.CheckCircle,
-                    contentDescription = "Selected",
+                    contentDescription = stringResource(R.string.action_selected),
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
@@ -544,7 +558,7 @@ fun SettingsTab(
     ) {
         item {
             Text(
-                "Text Rendering",
+                stringResource(R.string.styling_text_rendering),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(vertical = 8.dp)
             )
@@ -552,8 +566,8 @@ fun SettingsTab(
         
         item {
             SettingsSwitch(
-                title = "Bold Text",
-                description = "Use bold text for normal text weight",
+                title = stringResource(R.string.styling_bold_text_title),
+                description = stringResource(R.string.styling_bold_text_description),
                 checked = localSettings.boldText,
                 onCheckedChange = { 
                     localSettings = localSettings.copy(boldText = it)
@@ -564,7 +578,7 @@ fun SettingsTab(
         
         item {
             Text(
-                "Cursor",
+                stringResource(R.string.styling_cursor),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(vertical = 8.dp)
             )
@@ -572,8 +586,8 @@ fun SettingsTab(
         
         item {
             SettingsSwitch(
-                title = "Cursor Blink",
-                description = "Animate cursor blinking",
+                title = stringResource(R.string.styling_cursor_blink_title),
+                description = stringResource(R.string.styling_cursor_blink_description),
                 checked = localSettings.cursorBlink,
                 onCheckedChange = { 
                     localSettings = localSettings.copy(cursorBlink = it)
@@ -594,7 +608,7 @@ fun SettingsTab(
         
         item {
             Text(
-                "Bell",
+                stringResource(R.string.styling_bell),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(vertical = 8.dp)
             )
@@ -602,8 +616,8 @@ fun SettingsTab(
         
         item {
             SettingsSwitch(
-                title = "Bell Enabled",
-                description = "Play sound on terminal bell",
+                title = stringResource(R.string.styling_bell_enabled_title),
+                description = stringResource(R.string.styling_bell_enabled_description),
                 checked = localSettings.bellEnabled,
                 onCheckedChange = { 
                     localSettings = localSettings.copy(bellEnabled = it)
@@ -614,8 +628,8 @@ fun SettingsTab(
         
         item {
             SettingsSwitch(
-                title = "Vibrate on Bell",
-                description = "Vibrate device on terminal bell",
+                title = stringResource(R.string.styling_vibrate_on_bell_title),
+                description = stringResource(R.string.styling_vibrate_on_bell_description),
                 checked = localSettings.vibrateOnBell,
                 onCheckedChange = { 
                     localSettings = localSettings.copy(vibrateOnBell = it)
@@ -668,7 +682,7 @@ fun CursorStyleSelector(
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                "Cursor Style",
+                stringResource(R.string.styling_cursor_style),
                 style = MaterialTheme.typography.titleMedium
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -677,21 +691,21 @@ fun CursorStyleSelector(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CursorStyleOption(
-                    name = "Block",
+                    name = stringResource(R.string.styling_cursor_block),
                     style = "block",
                     isSelected = currentStyle == "block",
                     onClick = { onStyleSelected("block") },
                     modifier = Modifier.weight(1f)
                 )
                 CursorStyleOption(
-                    name = "Underline",
+                    name = stringResource(R.string.styling_cursor_underline),
                     style = "underline",
                     isSelected = currentStyle == "underline",
                     onClick = { onStyleSelected("underline") },
                     modifier = Modifier.weight(1f)
                 )
                 CursorStyleOption(
-                    name = "Bar",
+                    name = stringResource(R.string.styling_cursor_bar),
                     style = "bar",
                     isSelected = currentStyle == "bar",
                     onClick = { onStyleSelected("bar") },

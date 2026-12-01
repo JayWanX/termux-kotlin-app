@@ -11,6 +11,7 @@ import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.termux.R
 import com.termux.app.TermuxActivity
 import com.termux.app.core.api.DeviceApiError
 import com.termux.app.core.api.Result
@@ -269,10 +270,10 @@ class DeviceApiService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 NOTIFICATION_CHANNEL_ID,
-                "Device API Service",
+                getString(R.string.device_api_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Running device API operations"
+                description = getString(R.string.device_api_channel_description)
                 setShowBadge(false)
             }
             
@@ -299,11 +300,15 @@ class DeviceApiService : Service() {
         )
         
         return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
-            .setContentTitle("Termux Device API")
-            .setContentText("Device API service running")
+            .setContentTitle(getString(R.string.device_api_notification_title))
+            .setContentText(getString(R.string.device_api_notification_text))
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
             .setContentIntent(pendingIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopIntent)
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                getString(R.string.notification_action_exit),
+                stopIntent
+            )
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()

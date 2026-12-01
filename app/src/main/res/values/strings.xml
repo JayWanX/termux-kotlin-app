@@ -306,4 +306,259 @@
     <string name="template_delete_title">Delete template?</string>
     <string name="template_delete_confirm">Delete</string>
 
+    <!-- ============================================================= -->
+    <!-- Strings externalised from Compose/Kotlin and from the widget   -->
+    <!-- layouts and the manifest, so they can be translated.          -->
+    <!-- ============================================================= -->
+
+    <!-- Shared generic actions -->
+    <string name="action_back">Back</string>
+    <string name="action_cancel_generic">Cancel</string>
+    <string name="action_create">Create</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_export">Export</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_search">Search</string>
+    <string name="action_copy_generic">Copy</string>
+    <string name="action_close">Close</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_allow">Allow</string>
+    <string name="action_deny">Deny</string>
+    <string name="action_selected">Selected</string>
+
+    <!-- Terminal Styling screen -->
+    <string name="styling_title">Terminal Styling</string>
+    <string name="styling_tab_colors">Colors</string>
+    <string name="styling_tab_fonts">Fonts</string>
+    <string name="styling_tab_settings">Settings</string>
+    <string name="styling_color_schemes">Color Schemes</string>
+    <string name="styling_terminal_preview">Terminal Preview</string>
+    <string name="styling_font_size">Font Size</string>
+    <string name="styling_available_fonts">Available Fonts</string>
+    <string name="styling_font_builtin">Built-in</string>
+    <string name="styling_font_custom">Custom</string>
+    <string name="styling_text_rendering">Text Rendering</string>
+    <string name="styling_bold_text_title">Bold Text</string>
+    <string name="styling_bold_text_description">Use bold text for normal text weight</string>
+    <string name="styling_cursor">Cursor</string>
+    <string name="styling_cursor_blink_title">Cursor Blink</string>
+    <string name="styling_cursor_blink_description">Animate cursor blinking</string>
+    <string name="styling_bell">Bell</string>
+    <string name="styling_bell_enabled_title">Bell Enabled</string>
+    <string name="styling_bell_enabled_description">Play sound on terminal bell</string>
+    <string name="styling_vibrate_on_bell_title">Vibrate on Bell</string>
+    <string name="styling_vibrate_on_bell_description">Vibrate device on terminal bell</string>
+    <string name="styling_cursor_style">Cursor Style</string>
+    <string name="styling_cursor_block">Block</string>
+    <string name="styling_cursor_underline">Underline</string>
+    <string name="styling_cursor_bar">Bar</string>
+
+    <!-- Assistant panel -->
+    <string name="assistant_clear_title">Clear conversation?</string>
+    <string name="assistant_clear_message">The messages in this panel will be removed. The terminal and your files are unaffected.</string>
+    <string name="assistant_clear_confirm">Clear</string>
+    <string name="assistant_stop">Stop</string>
+    <string name="assistant_export_conversation">Export conversation</string>
+    <string name="assistant_clear_conversation">Clear conversation</string>
+    <string name="assistant_close_panel">Close panel</string>
+    <string name="assistant_show_full_output">Show full command and result</string>
+    <string name="assistant_approval_required">Approval required</string>
+    <string name="assistant_input_hint">Ask about the terminal…</string>
+
+    <!-- Settings screen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_search_hint">Search settings…</string>
+    <string name="settings_active_profile">Active Profile</string>
+    <string name="settings_default">Default</string>
+    <string name="settings_reset_title">Reset Settings?</string>
+    <string name="settings_reset_message">This will restore all settings to their default values. This action cannot be undone.</string>
+    <string name="settings_category_appearance">Appearance</string>
+    <string name="settings_category_behavior">Behavior</string>
+    <string name="settings_category_terminal">Terminal</string>
+    <string name="settings_category_about">About</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_select">Select a theme</string>
+    <string name="settings_font_size">Font Size</string>
+    <string name="settings_line_spacing">Line Spacing</string>
+    <string name="settings_font_ligatures">Font Ligatures</string>
+    <string name="settings_font_ligatures_description">Display programming ligatures (requires compatible font)</string>
+    <string name="settings_dynamic_colors">Dynamic Colors</string>
+    <string name="settings_dynamic_colors_description">Use system wallpaper colors (Android 12+)</string>
+    <string name="settings_soft_keyboard">Soft Keyboard</string>
+    <string name="settings_soft_keyboard_description">Show on-screen keyboard when terminal is focused</string>
+    <string name="settings_keep_screen_on">Keep Screen On</string>
+    <string name="settings_keep_screen_on_description">Prevent screen from turning off while terminal is active</string>
+    <string name="settings_show_toolbar">Show Toolbar</string>
+    <string name="settings_show_toolbar_description">Display the terminal toolbar</string>
+    <string name="settings_terminal_bell">Terminal Bell</string>
+    <string name="settings_terminal_bell_description">Play sound on terminal bell character</string>
+    <string name="settings_vibration">Vibration</string>
+    <string name="settings_vibration_description">Vibrate on keyboard input</string>
+    <string name="settings_scroll_sensitivity">Scroll Sensitivity</string>
+    <string name="settings_back_key_behavior">Back Key Behavior</string>
+    <string name="settings_back_key_behavior_description">Action when pressing the back key</string>
+    <string name="settings_back_key_navigate">Navigate Back</string>
+    <string name="settings_back_key_escape">Send Escape</string>
+    <string name="settings_volume_keys_behavior">Volume Keys Behavior</string>
+    <string name="settings_volume_keys_behavior_description">Action when pressing volume keys</string>
+    <string name="settings_volume_adjust">Adjust Volume</string>
+    <string name="settings_volume_font_size">Adjust Font Size</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_reset_to_defaults">Reset to Defaults</string>
+    <string name="settings_reset_to_defaults_description">Restore all settings to their default values</string>
+    <string name="settings_view_profiles">View profiles</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_search">Search settings</string>
+    <string name="settings_close_search">Close search</string>
+    <string name="settings_clear_search">Clear search</string>
+
+    <!-- Profiles -->
+    <string name="profiles_title">Profiles</string>
+    <string name="profiles_empty">No profiles yet</string>
+    <string name="profiles_empty_description">Create a profile to save your terminal settings</string>
+    <string name="profiles_create">Create Profile</string>
+    <string name="profiles_delete_title">Delete Profile?</string>
+    <string name="profiles_delete_message">Are you sure you want to delete \"%1$s\"? This cannot be undone.</string>
+    <string name="profiles_name_label">Profile Name</string>
+    <string name="profiles_description_label">Description (optional)</string>
+    <string name="profiles_create_hint">The new profile will use your current settings.</string>
+    <string name="profiles_import">Import profile</string>
+    <string name="profiles_create_fab">Create profile</string>
+    <string name="profiles_active">Active</string>
+    <string name="profiles_more_options">More options</string>
+
+    <!-- Theme gallery -->
+    <string name="themes_title">Theme Gallery</string>
+    <string name="themes_import">Import theme</string>
+    <string name="themes_by_author">by %1$s</string>
+
+    <!-- Command palette -->
+    <string name="command_palette_search_hint">Search commands…</string>
+    <string name="command_palette_no_results">No commands found</string>
+    <string name="command_palette_recent">Recent command</string>
+    <string name="command_palette_update_packages">Update packages</string>
+    <string name="command_palette_update_packages_subtitle">pkg update &amp;&amp; pkg upgrade</string>
+    <string name="command_palette_install_package">Install package</string>
+    <string name="command_palette_install_package_subtitle">pkg install &lt;package&gt;</string>
+    <string name="command_palette_clear_screen">Clear screen</string>
+    <string name="command_palette_clear_screen_subtitle">Clear terminal output</string>
+    <string name="command_palette_list_files">List files</string>
+    <string name="command_palette_list_files_subtitle">Show directory contents</string>
+    <string name="command_palette_copy_path">Copy current path</string>
+    <string name="command_palette_copy_path_subtitle">Copy working directory to clipboard</string>
+    <string name="command_palette_setup_storage">Setup storage</string>
+    <string name="command_palette_setup_storage_subtitle">Access shared storage</string>
+    <string name="command_palette_start_python">Start Python</string>
+    <string name="command_palette_start_python_subtitle">Launch Python interpreter</string>
+    <string name="command_palette_start_node">Start Node.js</string>
+    <string name="command_palette_start_node_subtitle">Launch Node.js REPL</string>
+    <string name="command_palette_ssh">SSH connection</string>
+    <string name="command_palette_ssh_subtitle">Connect to remote server</string>
+    <string name="command_palette_git_status">Git status</string>
+    <string name="command_palette_git_status_subtitle">Show repository status</string>
+
+    <!-- Terminal settings (Compose) -->
+    <string name="terminal_settings_title">Terminal Settings</string>
+    <string name="terminal_settings_font">Font</string>
+    <string name="terminal_settings_keyboard">Keyboard</string>
+    <string name="terminal_settings_extra_keys">Extra Keys Row</string>
+    <string name="terminal_settings_extra_keys_subtitle">Show additional function keys</string>
+    <string name="terminal_settings_vibrate_key">Vibrate on Key</string>
+    <string name="terminal_settings_vibrate_key_subtitle">Haptic feedback when typing</string>
+    <string name="terminal_settings_soft_keyboard_subtitle">Show on-screen keyboard</string>
+    <string name="terminal_settings_appearance">Appearance</string>
+    <string name="terminal_settings_cursor_blink">Cursor Blink</string>
+    <string name="terminal_settings_cursor_blink_subtitle">Blinking cursor animation</string>
+    <string name="terminal_settings_bell">Bell</string>
+    <string name="terminal_settings_bell_subtitle">Terminal bell sound</string>
+    <string name="terminal_settings_keep_screen_on">Keep Screen On</string>
+    <string name="terminal_settings_keep_screen_on_subtitle">Prevent screen from turning off</string>
+
+    <!-- Widget configuration and widget layouts -->
+    <string name="widget_configure_title">Configure Widget</string>
+    <string name="widget_type_title">Widget Type</string>
+    <string name="widget_select_shortcut">Select a Shortcut</string>
+    <string name="widget_select_shortcut_description">Shortcuts are scripts in ~/.shortcuts/\nTasks run in the background without opening Termux.</string>
+    <string name="widget_no_shortcuts">No shortcuts found</string>
+    <string name="widget_no_shortcuts_description">Create scripts in ~/.shortcuts/ to add them as widgets</string>
+    <string name="widget_background_task">Background task</string>
+    <string name="widget_type_simple">Simple (1x1)</string>
+    <string name="widget_type_simple_description">Icon only</string>
+    <string name="widget_type_label">With Label (2x1)</string>
+    <string name="widget_type_label_description">Icon and name</string>
+    <string name="widget_type_list">List (4x1+)</string>
+    <string name="widget_type_list_description">All shortcuts list</string>
+    <string name="widget_label_shortcut">Termux Shortcut</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_shortcuts_header">Termux Shortcuts</string>
+    <string name="widget_list_empty">No shortcuts found\nAdd scripts to ~/.shortcuts/</string>
+    <string name="widget_content_shortcut">Shortcut</string>
+
+    <!-- Device API service notification -->
+    <string name="device_api_notification_title">Termux Device API</string>
+    <string name="device_api_notification_text">Device API service running</string>
+    <string name="device_api_channel_name">Device API Service</string>
+    <string name="device_api_channel_description">Running device API operations</string>
+
+    <!-- Boot script notifications -->
+    <string name="boot_notification_title">Termux Boot</string>
+    <string name="boot_notification_complete_title">Termux Boot Complete</string>
+    <string name="boot_notification_channel_name">Termux Boot</string>
+    <string name="boot_notification_channel_description">Boot script execution notifications</string>
+
+    <!-- In-app language setting -->
+    <string name="settings_category_language">Language</string>
+    <string name="settings_language_title">App language</string>
+    <string name="settings_language_summary">Choose the language the app interface uses</string>
+    <string name="settings_language_system">Follow system</string>
+    <string name="settings_language_system_summary">Use the device language</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_chinese_simplified">简体中文</string>
+    <string name="settings_language_restart_hint">The interface updates immediately; screens that are already open pick the new language up when they are reopened.</string>
+
+    <!-- ============================================================= -->
+    <!-- Display names for built-in colour schemes and themes.          -->
+    <!-- The Kotlin identifiers stay English because they are the       -->
+    <!-- persistence keys; only what is shown is translated.            -->
+    <!-- ============================================================= -->
+
+    <string name="color_scheme_default">Default</string>
+    <string name="color_scheme_default_description">Default Termux colors</string>
+    <string name="color_scheme_dracula">Dracula</string>
+    <string name="color_scheme_dracula_description">Dark theme inspired by Dracula</string>
+    <string name="color_scheme_monokai">Monokai</string>
+    <string name="color_scheme_monokai_description">Classic Monokai theme</string>
+    <string name="color_scheme_solarized_dark">Solarized Dark</string>
+    <string name="color_scheme_solarized_dark_description">Ethan Schoonover\'s Solarized (dark)</string>
+    <string name="color_scheme_solarized_light">Solarized Light</string>
+    <string name="color_scheme_solarized_light_description">Ethan Schoonover\'s Solarized (light)</string>
+    <string name="color_scheme_nord">Nord</string>
+    <string name="color_scheme_nord_description">Arctic, north-bluish color palette</string>
+    <string name="color_scheme_one_dark">One Dark</string>
+    <string name="color_scheme_one_dark_description">Atom One Dark theme</string>
+    <string name="color_scheme_gruvbox_dark">Gruvbox Dark</string>
+    <string name="color_scheme_gruvbox_dark_description">Retro groove color scheme</string>
+    <string name="color_scheme_tokyo_night">Tokyo Night</string>
+    <string name="color_scheme_tokyo_night_description">Clean dark theme inspired by Tokyo</string>
+    <string name="color_scheme_catppuccin_mocha">Catppuccin Mocha</string>
+    <string name="color_scheme_catppuccin_mocha_description">Soothing pastel theme</string>
+    <string name="color_scheme_matrix">Matrix</string>
+    <string name="color_scheme_matrix_description">Classic green-on-black hacker theme</string>
+
+    <string name="theme_dark_steel">Dark Steel</string>
+    <string name="theme_molten_blue">Molten Blue</string>
+    <string name="theme_obsidian">Obsidian</string>
+    <string name="theme_solarized_dark">Solarized Dark</string>
+    <string name="theme_solarized_light">Solarized Light</string>
+    <string name="theme_gruvbox_dark">Gruvbox Dark</string>
+    <string name="theme_gruvbox_light">Gruvbox Light</string>
+    <string name="theme_dracula">Dracula</string>
+    <string name="theme_nord">Nord</string>
+    <string name="theme_high_contrast">High Contrast</string>
+
+    <string name="template_builtin_home">Home</string>
+    <string name="template_builtin_downloads">Downloads</string>
+    <string name="template_builtin_storage">Shared storage</string>
+
 </resources>

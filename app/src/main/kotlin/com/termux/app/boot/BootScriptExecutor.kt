@@ -244,7 +244,7 @@ class BootScriptExecutor @Inject constructor(
         )
         
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle("Termux Boot")
+            .setContentTitle(context.getString(R.string.boot_notification_title))
             .setContentText(message)
             .setSmallIcon(R.drawable.ic_service_notification)
             .setOngoing(true)
@@ -269,7 +269,7 @@ class BootScriptExecutor @Inject constructor(
         )
         
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle("Termux Boot Complete")
+            .setContentTitle(context.getString(R.string.boot_notification_complete_title))
             .setContentText(message)
             .setSmallIcon(R.drawable.ic_service_notification)
             .setAutoCancel(true)
@@ -288,10 +288,10 @@ class BootScriptExecutor @Inject constructor(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Termux Boot",
+                context.getString(R.string.boot_notification_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Boot script execution notifications"
+                description = context.getString(R.string.boot_notification_channel_description)
             }
             
             val manager = context.getSystemService(NotificationManager::class.java)

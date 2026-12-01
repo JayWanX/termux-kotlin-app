@@ -809,7 +809,12 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
 
         val labels = templates.map { template ->
             buildString {
-                append(template.name)
+                // Built-in presets show their translated name; user templates keep whatever they were
+                // saved with — those are the user's own words.
+                append(
+                    SessionTemplates.builtinNameRes(template)
+                        ?.let { mActivity.getString(it) } ?: template.name
+                )
                 template.workingDirectory?.let { append("  ·  ").append(it) }
                 template.initialCommand?.let { append("  ›  ").append(it.take(40)) }
             }
@@ -869,10 +874,12 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
     private fun showManageTemplatesDialog(store: SessionTemplateStore) {
         val templates = store.load()
         val labels = templates.map { template ->
+            val displayName = SessionTemplates.builtinNameRes(template)
+                ?.let { mActivity.getString(it) } ?: template.name
             if (template.isBuiltin) {
-                mActivity.getString(R.string.template_builtin_label, template.name)
+                mActivity.getString(R.string.template_builtin_label, displayName)
             } else {
-                template.name
+                displayName
             }
         }.toTypedArray()
 

@@ -27,7 +27,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="8dp"
-            android:text="Termux Shortcuts"
+            android:text="@string/widget_shortcuts_header"
             android:textColor="#FFFFFF"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -38,7 +38,7 @@
             android:layout_height="32dp"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_rotate"
-            android:contentDescription="Refresh" />
+            android:contentDescription="@string/widget_refresh" />
 
     </LinearLayout>
 
@@ -58,7 +58,7 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:gravity="center"
-        android:text="No shortcuts found\nAdd scripts to ~/.shortcuts/"
+        android:text="@string/widget_list_empty"
         android:textColor="#888888"
         android:textSize="12sp"
         android:visibility="gone" />

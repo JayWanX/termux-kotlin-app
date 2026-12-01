@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Entries for the in-app language picker.
+
+    The values must stay in step with AppLocaleManager.SUPPORTED_TAGS; the stored value is the BCP 47
+    tag (or "system"), and the entry text is the name shown in the dialog. Entry order is what the
+    user sees, so the two arrays are parallel: app_language_entries[i] describes
+    app_language_values[i].
+-->
+<resources>
+    <string-array name="app_language_entries">
+        <item>@string/settings_language_system</item>
+        <item>@string/settings_language_english</item>
+        <item>@string/settings_language_chinese_simplified</item>
+    </string-array>
+
+    <string-array name="app_language_values" translatable="false">
+        <item>system</item>
+        <item>en</item>
+        <item>zh-CN</item>
+    </string-array>
+</resources>

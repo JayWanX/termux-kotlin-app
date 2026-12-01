@@ -1,5 +1,22 @@
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <!--
+        The in-app language picker. It sits first because it changes how every entry below is
+        labelled, so a user who cannot read the current language finds it without navigating.
+    -->
+    <PreferenceCategory app:title="@string/settings_category_language">
+
+        <ListPreference
+            app:key="app_language"
+            app:title="@string/settings_language_title"
+            app:summary="@string/settings_language_summary"
+            app:entries="@array/app_language_entries"
+            app:entryValues="@array/app_language_values"
+            app:defaultValue="system"
+            app:persistent="false" />
+
+    </PreferenceCategory>
+
     <Preference
         app:key="termux"
         app:title="@string/termux_preferences_title"

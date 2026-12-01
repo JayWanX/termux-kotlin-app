@@ -15,7 +15,7 @@
         android:layout_width="24dp"
         android:layout_height="24dp"
         android:src="@mipmap/ic_launcher"
-        android:contentDescription="Shortcut" />
+        android:contentDescription="@string/widget_content_shortcut" />
 
     <TextView
         android:id="@+id/item_name"

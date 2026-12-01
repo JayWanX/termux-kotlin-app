@@ -12,9 +12,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.termux.R
 import com.termux.app.ui.settings.data.Profile
 
 /**
@@ -43,15 +45,15 @@ fun ProfilesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Profiles") },
+                title = { Text(stringResource(R.string.profiles_title)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = { /* TODO: Import profile */ }) {
-                        Icon(Icons.Default.FileOpen, "Import profile")
+                        Icon(Icons.Default.FileOpen, stringResource(R.string.profiles_import))
                     }
                 }
             )
@@ -60,7 +62,7 @@ fun ProfilesScreen(
             FloatingActionButton(
                 onClick = { showCreateDialog = true }
             ) {
-                Icon(Icons.Default.Add, "Create profile")
+                Icon(Icons.Default.Add, stringResource(R.string.profiles_create_fab))
             }
         }
     ) { padding ->
@@ -81,12 +83,12 @@ fun ProfilesScreen(
                     )
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        "No profiles yet",
+                        stringResource(R.string.profiles_empty),
                         style = MaterialTheme.typography.titleMedium
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Create a profile to save your terminal settings",
+                        stringResource(R.string.profiles_empty_description),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -94,7 +96,7 @@ fun ProfilesScreen(
                     Button(onClick = { showCreateDialog = true }) {
                         Icon(Icons.Default.Add, null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Create Profile")
+                        Text(stringResource(R.string.profiles_create))
                     }
                 }
             }
@@ -135,8 +137,8 @@ fun ProfilesScreen(
     profileToDelete?.let { profile ->
         AlertDialog(
             onDismissRequest = { profileToDelete = null },
-            title = { Text("Delete Profile?") },
-            text = { Text("Are you sure you want to delete \"${profile.name}\"? This cannot be undone.") },
+            title = { Text(stringResource(R.string.profiles_delete_title)) },
+            text = { Text(stringResource(R.string.profiles_delete_message, profile.name)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -144,12 +146,15 @@ fun ProfilesScreen(
                         profileToDelete = null
                     }
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text(
+                        stringResource(R.string.action_delete),
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { profileToDelete = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel_generic))
                 }
             }
         )
@@ -190,7 +195,7 @@ fun ProfileCard(
             if (isActive) {
                 Icon(
                     Icons.Default.CheckCircle,
-                    "Active",
+                    stringResource(R.string.profiles_active),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(24.dp)
                 )
@@ -218,7 +223,12 @@ fun ProfileCard(
                         Spacer(Modifier.width(8.dp))
                         SuggestionChip(
                             onClick = {},
-                            label = { Text("Default", style = MaterialTheme.typography.labelSmall) }
+                            label = {
+                                Text(
+                                    stringResource(R.string.settings_default),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
                         )
                     }
                 }
@@ -261,14 +271,14 @@ fun ProfileCard(
             // Menu
             Box {
                 IconButton(onClick = { showMenu = true }) {
-                    Icon(Icons.Default.MoreVert, "More options")
+                    Icon(Icons.Default.MoreVert, stringResource(R.string.profiles_more_options))
                 }
                 DropdownMenu(
                     expanded = showMenu,
                     onDismissRequest = { showMenu = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Edit") },
+                        text = { Text(stringResource(R.string.action_edit)) },
                         onClick = {
                             showMenu = false
                             onEdit()
@@ -276,7 +286,7 @@ fun ProfileCard(
                         leadingIcon = { Icon(Icons.Default.Edit, null) }
                     )
                     DropdownMenuItem(
-                        text = { Text("Export") },
+                        text = { Text(stringResource(R.string.action_export)) },
                         onClick = {
                             showMenu = false
                             onExport()
@@ -285,7 +295,12 @@ fun ProfileCard(
                     )
                     HorizontalDivider()
                     DropdownMenuItem(
-                        text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                        text = {
+                            Text(
+                                stringResource(R.string.action_delete),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        },
                         onClick = {
                             showMenu = false
                             onDelete()
@@ -317,13 +332,13 @@ fun CreateProfileDialog(
     
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create Profile") },
+        title = { Text(stringResource(R.string.profiles_create)) },
         text = {
             Column {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Profile Name") },
+                    label = { Text(stringResource(R.string.profiles_name_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -331,14 +346,14 @@ fun CreateProfileDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Description (optional)") },
+                    label = { Text(stringResource(R.string.profiles_description_label)) },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                     maxLines = 3
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "The new profile will use your current settings.",
+                    text = stringResource(R.string.profiles_create_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -349,12 +364,12 @@ fun CreateProfileDialog(
                 onClick = { onCreate(name, description.ifBlank { null }) },
                 enabled = name.isNotBlank()
             ) {
-                Text("Create")
+                Text(stringResource(R.string.action_create))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.action_cancel_generic))
             }
         }
     )

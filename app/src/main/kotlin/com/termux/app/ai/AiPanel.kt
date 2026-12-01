@@ -356,22 +356,33 @@ fun AiPanel(
 private fun ClearConversationDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Clear conversation?", style = MaterialTheme.typography.titleSmall) },
+        title = {
+            Text(
+                stringResource(R.string.assistant_clear_title),
+                style = MaterialTheme.typography.titleSmall
+            )
+        },
         text = {
             Text(
-                "The messages in this panel will be removed. The terminal and your files are unaffected.",
+                stringResource(R.string.assistant_clear_message),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("Clear", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    stringResource(R.string.assistant_clear_confirm),
+                    style = MaterialTheme.typography.labelMedium
+                )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    stringResource(R.string.action_cancel_generic),
+                    style = MaterialTheme.typography.labelMedium
+                )
             }
         },
         containerColor = MaterialTheme.colorScheme.surface,
@@ -512,7 +523,7 @@ private fun PanelHeader(
                 icon = {
                     Icon(
                         Icons.Filled.Stop,
-                        contentDescription = "Stop",
+                        contentDescription = stringResource(R.string.assistant_stop),
                         tint = headerIconTint(),
                     )
                 },
@@ -526,7 +537,7 @@ private fun PanelHeader(
                 icon = {
                     Icon(
                         Icons.Filled.Save,
-                        contentDescription = "Export conversation",
+                        contentDescription = stringResource(R.string.assistant_export_conversation),
                         tint = headerIconTint(),
                     )
                 },
@@ -536,7 +547,7 @@ private fun PanelHeader(
                 icon = {
                     Icon(
                         Icons.Filled.Delete,
-                        contentDescription = "Clear conversation",
+                        contentDescription = stringResource(R.string.assistant_clear_conversation),
                         tint = headerIconTint(),
                     )
                 },
@@ -547,7 +558,7 @@ private fun PanelHeader(
             icon = {
                 Icon(
                     Icons.Filled.Close,
-                    contentDescription = "Close panel",
+                    contentDescription = stringResource(R.string.assistant_close_panel),
                     tint = headerIconTint(),
                 )
             },
@@ -1066,7 +1077,7 @@ private fun ToolStepRow(step: TurnStep, compact: Boolean, onShowFull: () -> Unit
         if (tappable) {
             Icon(
                 imageVector = Icons.Filled.OpenInFull,
-                contentDescription = "Show full command and result",
+                contentDescription = stringResource(R.string.assistant_show_full_output),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.size(13.dp),
             )
@@ -1140,8 +1151,8 @@ private fun ToolDetailDialog(step: TurnStep, onDismiss: () -> Unit) {
                             copyToClipboard(context, step.fullText)
                             onDismiss()
                         },
-                    ) { Text("Copy") }
-                    TextButton(onClick = onDismiss) { Text("Close") }
+                    ) { Text(stringResource(R.string.action_copy_generic)) }
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
                 }
             }
         }
@@ -1160,7 +1171,7 @@ private fun ConfirmationBar(summary: String, onConfirm: (Boolean) -> Unit) {
     Surface(color = MaterialTheme.colorScheme.errorContainer) {
         Column(Modifier.fillMaxWidth().padding(8.dp)) {
             Text(
-                "Approval required",
+                stringResource(R.string.assistant_approval_required),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
@@ -1176,13 +1187,19 @@ private fun ConfirmationBar(summary: String, onConfirm: (Boolean) -> Unit) {
                     onClick = { onConfirm(false) },
                     contentPadding = PaddingValues(horizontal = 10.dp),
                 ) {
-                    Text("Deny", style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        stringResource(R.string.action_deny),
+                        style = MaterialTheme.typography.labelSmall
+                    )
                 }
                 TextButton(
                     onClick = { onConfirm(true) },
                     contentPadding = PaddingValues(horizontal = 10.dp),
                 ) {
-                    Text("Allow", style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        stringResource(R.string.action_allow),
+                        style = MaterialTheme.typography.labelSmall
+                    )
                 }
             }
         }
@@ -1269,7 +1286,7 @@ private fun InputBar(
                 ) {
                     if (value.isEmpty()) {
                         Text(
-                            text = "Ask about the terminal…",
+                            text = stringResource(R.string.assistant_input_hint),
                             style = TextStyle(
                                 color = hintColor,
                                 fontSize = ComposerSpec.TEXT_SIZE_SP.sp,
@@ -1314,13 +1331,15 @@ private fun SendButton(
     } else {
         Color(ComposerTint.sendGlyphDisabled(palette))
     }
+    // Resolved above the Box because the semantics lambda is not a composable scope.
+    val sendLabel = stringResource(R.string.terminal_toolbar_text_input_send)
     Box(
         modifier = Modifier
             .size(ComposerSpec.SEND_SIZE_DP.dp)
             .clip(CircleShape)
             .background(fill)
             .clickable(enabled = canSend, onClick = onSend)
-            .semantics { contentDescription = "Send" },
+            .semantics { contentDescription = sendLabel },
         contentAlignment = Alignment.Center,
     ) {
         Icon(

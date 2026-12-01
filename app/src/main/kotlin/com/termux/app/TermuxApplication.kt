@@ -3,6 +3,7 @@ package com.termux.app
 import android.app.Application
 import android.content.Context
 import com.termux.BuildConfig
+import com.termux.app.locale.AppLocaleManager
 import com.termux.shared.errors.Error
 import com.termux.shared.logger.Logger
 import com.termux.shared.termux.TermuxBootstrap
@@ -19,6 +20,17 @@ import dagger.hilt.android.HiltAndroidApp
 
 @HiltAndroidApp
 class TermuxApplication : Application() {
+
+    /**
+     * Applies the language chosen inside the app to the application context itself.
+     *
+     * Activities wrap their own base context, but notifications and services resolve strings from the
+     * application context; without this they would stay in the device language after the user picks a
+     * different one in the app.
+     */
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLocaleManager.wrap(base))
+    }
 
     override fun onCreate() {
         super.onCreate()

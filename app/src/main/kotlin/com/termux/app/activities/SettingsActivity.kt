@@ -3,13 +3,17 @@ package com.termux.app.activities
 import android.content.Context
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import com.termux.R
+import com.termux.app.locale.AppLocaleManager
 import com.termux.shared.activities.ReportActivity
 import com.termux.shared.file.FileUtils
 import com.termux.shared.models.ReportInfo
@@ -25,6 +29,17 @@ import com.termux.shared.termux.TermuxUtils
 import com.termux.shared.activity.media.AppCompatActivityUtils
 
 class SettingsActivity : AppCompatActivity() {
+
+    /**
+     * Applies the language chosen inside the app.
+     *
+     * This happens before any resource is inflated, so the preference screen, its XML `@string`
+     * references and the toolbar title all come out in the chosen language. Doing it in `onCreate`
+     * would be too late: the Activity's resources are already resolved by then.
+     */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleManager.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Preference screens are inflated from XML, so they cannot be painted from code the way the
@@ -100,6 +115,10 @@ class SettingsActivity : AppCompatActivity() {
 
             setPreferencesFromResource(R.xml.root_preferences, rootKey)
 
+            // Wired on the main thread: the preference must show the current value immediately, and
+            // a dialog opened before the listener is attached would save to the wrong place.
+            configureAppLanguagePreference()
+
             Thread {
                 configureTermuxAPIPreference(context)
                 configureTermuxFloatPreference(context)
@@ -108,6 +127,42 @@ class SettingsActivity : AppCompatActivity() {
                 configureAboutPreference(context)
             }.start()
         }
+
+        /**
+         * Keeps the language preference in step with [AppLocaleManager].
+         *
+         * The preference is declared `persistent="false"`: its storage is the locale manager's own
+         * `SharedPreferences`, not the preference framework's default file. Letting the framework
+         * persist it as well would create a second, authoritative-looking copy that the app never
+         * reads.
+         */
+        private fun configureAppLanguagePreference() {
+            val preference = findPreference<ListPreference>("app_language") ?: return
+            val context = preference.context
+
+            preference.value = AppLocaleManager.getSelectedTag(context)
+            preference.summaryProvider = Preference.SummaryProvider<ListPreference> { listPreference ->
+                val entryIndex = listPreference.entryValues.indexOf(listPreference.value)
+                listPreference.entries.getOrNull(entryIndex)?.toString()
+                    ?: context.getString(R.string.settings_language_summary)
+            }
+
+            preference.setOnPreferenceChangeListener { _, newValue ->
+                val tag = newValue as? String ?: return@setOnPreferenceChangeListener false
+                AppLocaleManager.setSelectedTag(context, tag)
+
+                // Deferred to the next main-thread turn: this runs while the ListPreference dialog is
+                // still dismissing itself, and recreating the Activity underneath it tears down the
+                // dialog's window mid-dismissal.
+                //
+                // recreate() is what actually shows the change: this Activity resolved its resources
+                // in attachBaseContext, so the strings already on screen stay in the old language and
+                // only a fresh instance reads the new configuration.
+                Handler(Looper.getMainLooper()).post {
+                    activity?.recreate()
+                }
+                true
+            }        }
 
         private fun configureTermuxAPIPreference(context: Context) {
             val termuxAPIPreference = findPreference<Preference>("termux_api")

@@ -286,7 +286,9 @@ fun <T> SettingsDropdownItem(
     onValueChange: (T) -> Unit,
     modifier: Modifier = Modifier,
     description: String? = null,
-    optionLabel: (T) -> String = { it.toString() },
+    // A @Composable lambda so callers can resolve a string resource, which is what translating the
+    // option labels requires; a plain (T) -> String could only ever read the current configuration.
+    optionLabel: @Composable (T) -> String = { it.toString() },
     enabled: Boolean = true
 ) {
     var expanded by remember { mutableStateOf(false) }

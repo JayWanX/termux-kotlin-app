@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Locales the app ships translations for.
+
+    Declaring them here is what makes the app appear in Android 13's per-app language picker
+    (Settings -> System -> Languages -> App languages). The translated values-* folders already work
+    on every API level on their own; this only adds the picker, and only on API 33+.
+-->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="LocaleConfigValidation">
+    <locale android:name="en" />
+    <locale android:name="zh-CN" />
+</locale-config>

@@ -16,10 +16,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.termux.R
 import com.termux.app.ui.settings.data.Theme
 
 /**
@@ -43,15 +45,15 @@ fun ThemeGalleryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Theme Gallery") },
+                title = { Text(stringResource(R.string.themes_title)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = { /* TODO: Import theme */ }) {
-                        Icon(Icons.Default.FileOpen, "Import theme")
+                        Icon(Icons.Default.FileOpen, stringResource(R.string.themes_import))
                     }
                 }
             )
@@ -177,13 +179,14 @@ fun ThemePreviewCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = theme.name,
+                        text = LocalizedNames.themeNameRes(theme.id)
+                            ?.let { stringResource(it) } ?: theme.name,
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1
                     )
                     theme.author?.let {
                         Text(
-                            text = "by $it",
+                            text = stringResource(R.string.themes_by_author, it),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -193,7 +196,7 @@ fun ThemePreviewCard(
                 if (isSelected) {
                     Icon(
                         Icons.Default.CheckCircle,
-                        "Selected",
+                        stringResource(R.string.action_selected),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
                     )

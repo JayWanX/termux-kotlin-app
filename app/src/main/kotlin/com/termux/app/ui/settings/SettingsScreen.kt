@@ -10,9 +10,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.termux.R
 import com.termux.app.ui.settings.components.*
 import com.termux.app.ui.settings.data.*
 
@@ -91,16 +93,19 @@ private fun SettingsTopBar(
             onSearch = {},
             active = true,
             onActiveChange = { if (!it) onSearchActiveChange(false) },
-            placeholder = { Text("Search settings...") },
+            placeholder = { Text(stringResource(R.string.settings_search_hint)) },
             leadingIcon = {
                 IconButton(onClick = { onSearchActiveChange(false) }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search")
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        stringResource(R.string.settings_close_search)
+                    )
                 }
             },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     IconButton(onClick = { onSearchQueryChange("") }) {
-                        Icon(Icons.Default.Clear, "Clear search")
+                        Icon(Icons.Default.Clear, stringResource(R.string.settings_clear_search))
                     }
                 }
             },
@@ -110,15 +115,15 @@ private fun SettingsTopBar(
         }
     } else {
         TopAppBar(
-            title = { Text("Settings") },
+            title = { Text(stringResource(R.string.settings_title)) },
             navigationIcon = {
                 IconButton(onClick = onNavigateBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.settings_back))
                 }
             },
             actions = {
                 IconButton(onClick = { onSearchActiveChange(true) }) {
-                    Icon(Icons.Default.Search, "Search settings")
+                    Icon(Icons.Default.Search, stringResource(R.string.settings_search))
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
@@ -235,12 +240,12 @@ private fun ActiveProfileCard(
                 Spacer(Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Active Profile",
+                        text = stringResource(R.string.settings_active_profile),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
                     )
                     Text(
-                        text = profile?.name ?: "Default",
+                        text = profile?.name ?: stringResource(R.string.settings_default),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -256,7 +261,7 @@ private fun ActiveProfileCard(
                 }
                 Icon(
                     Icons.Default.ChevronRight,
-                    contentDescription = "View profiles",
+                    contentDescription = stringResource(R.string.settings_view_profiles),
                     tint = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
@@ -314,19 +319,26 @@ private fun AppearanceSection(
     onDynamicColorsChange: (Boolean) -> Unit,
     onNavigateToThemeGallery: () -> Unit
 ) {
+    // The search terms are the translated category title plus a few keywords that stay meaningful
+    // in the active language; matching only against the English words would make the search box
+    // useless for every other locale.
     val isVisible = searchQuery.isEmpty() ||
-        listOf("appearance", "font", "theme", "color", "size", "ligature", "spacing")
-            .any { it.contains(searchQuery, ignoreCase = true) }
+        listOf(
+            stringResource(R.string.settings_category_appearance),
+            stringResource(R.string.settings_font_size),
+            stringResource(R.string.settings_theme),
+            "appearance", "font", "theme", "color", "size", "ligature", "spacing"
+        ).any { it.contains(searchQuery, ignoreCase = true) }
     
     SettingsCategory(
-        title = "Appearance",
+        title = stringResource(R.string.settings_category_appearance),
         icon = Icons.Default.Palette,
         isVisible = isVisible
     ) {
         // Theme
         SettingsClickableItem(
-            title = "Theme",
-            description = activeTheme?.name ?: "Select a theme",
+            title = stringResource(R.string.settings_theme),
+            description = activeTheme?.name ?: stringResource(R.string.settings_theme_select),
             onClick = onNavigateToThemeGallery,
             icon = Icons.Default.ColorLens
         )
@@ -335,7 +347,7 @@ private fun AppearanceSection(
         
         // Font Size
         SettingsSliderItem(
-            title = "Font Size",
+            title = stringResource(R.string.settings_font_size),
             value = settings.fontSize.toFloat(),
             onValueChange = { onFontSizeChange(it.toInt()) },
             valueRange = 8f..32f,
@@ -345,7 +357,7 @@ private fun AppearanceSection(
         
         // Line Spacing
         SettingsSliderItem(
-            title = "Line Spacing",
+            title = stringResource(R.string.settings_line_spacing),
             value = settings.lineSpacing,
             onValueChange = onLineSpacingChange,
             valueRange = 1.0f..2.0f,
@@ -357,16 +369,16 @@ private fun AppearanceSection(
         
         // Ligatures
         SettingsSwitchItem(
-            title = "Font Ligatures",
-            description = "Display programming ligatures (requires compatible font)",
+            title = stringResource(R.string.settings_font_ligatures),
+            description = stringResource(R.string.settings_font_ligatures_description),
             checked = settings.ligaturesEnabled,
             onCheckedChange = onLigaturesChange
         )
         
         // Dynamic Colors (Android 12+)
         SettingsSwitchItem(
-            title = "Dynamic Colors",
-            description = "Use system wallpaper colors (Android 12+)",
+            title = stringResource(R.string.settings_dynamic_colors),
+            description = stringResource(R.string.settings_dynamic_colors_description),
             checked = settings.dynamicColors,
             onCheckedChange = onDynamicColorsChange
         )
@@ -384,31 +396,35 @@ private fun BehaviorSection(
     onVibrationChange: (Boolean) -> Unit
 ) {
     val isVisible = searchQuery.isEmpty() ||
-        listOf("behavior", "keyboard", "screen", "toolbar", "bell", "vibration")
-            .any { it.contains(searchQuery, ignoreCase = true) }
+        listOf(
+            stringResource(R.string.settings_category_behavior),
+            stringResource(R.string.settings_soft_keyboard),
+            stringResource(R.string.settings_keep_screen_on),
+            "behavior", "keyboard", "screen", "toolbar", "bell", "vibration"
+        ).any { it.contains(searchQuery, ignoreCase = true) }
     
     SettingsCategory(
-        title = "Behavior",
+        title = stringResource(R.string.settings_category_behavior),
         icon = Icons.Default.Tune,
         isVisible = isVisible
     ) {
         SettingsSwitchItem(
-            title = "Soft Keyboard",
-            description = "Show on-screen keyboard when terminal is focused",
+            title = stringResource(R.string.settings_soft_keyboard),
+            description = stringResource(R.string.settings_soft_keyboard_description),
             checked = settings.softKeyboardEnabled,
             onCheckedChange = onSoftKeyboardChange
         )
         
         SettingsSwitchItem(
-            title = "Keep Screen On",
-            description = "Prevent screen from turning off while terminal is active",
+            title = stringResource(R.string.settings_keep_screen_on),
+            description = stringResource(R.string.settings_keep_screen_on_description),
             checked = settings.keepScreenOn,
             onCheckedChange = onKeepScreenOnChange
         )
         
         SettingsSwitchItem(
-            title = "Show Toolbar",
-            description = "Display the terminal toolbar",
+            title = stringResource(R.string.settings_show_toolbar),
+            description = stringResource(R.string.settings_show_toolbar_description),
             checked = settings.toolbarVisible,
             onCheckedChange = onToolbarVisibleChange
         )
@@ -416,15 +432,15 @@ private fun BehaviorSection(
         SettingsDivider()
         
         SettingsSwitchItem(
-            title = "Terminal Bell",
-            description = "Play sound on terminal bell character",
+            title = stringResource(R.string.settings_terminal_bell),
+            description = stringResource(R.string.settings_terminal_bell_description),
             checked = settings.bellEnabled,
             onCheckedChange = onBellChange
         )
         
         SettingsSwitchItem(
-            title = "Vibration",
-            description = "Vibrate on keyboard input",
+            title = stringResource(R.string.settings_vibration),
+            description = stringResource(R.string.settings_vibration_description),
             checked = settings.vibrationEnabled,
             onCheckedChange = onVibrationChange
         )
@@ -440,16 +456,19 @@ private fun TerminalSection(
     onVolumeKeysBehaviorChange: (VolumeKeysBehavior) -> Unit
 ) {
     val isVisible = searchQuery.isEmpty() ||
-        listOf("terminal", "scroll", "back", "volume", "key")
-            .any { it.contains(searchQuery, ignoreCase = true) }
+        listOf(
+            stringResource(R.string.settings_category_terminal),
+            stringResource(R.string.settings_scroll_sensitivity),
+            "terminal", "scroll", "back", "volume", "key"
+        ).any { it.contains(searchQuery, ignoreCase = true) }
     
     SettingsCategory(
-        title = "Terminal",
+        title = stringResource(R.string.settings_category_terminal),
         icon = Icons.Default.Terminal,
         isVisible = isVisible
     ) {
         SettingsSliderItem(
-            title = "Scroll Sensitivity",
+            title = stringResource(R.string.settings_scroll_sensitivity),
             value = settings.scrollSensitivity,
             onValueChange = onScrollSensitivityChange,
             valueRange = 0.5f..3.0f,
@@ -460,30 +479,34 @@ private fun TerminalSection(
         SettingsDivider()
         
         SettingsDropdownItem(
-            title = "Back Key Behavior",
-            description = "Action when pressing the back key",
+            title = stringResource(R.string.settings_back_key_behavior),
+            description = stringResource(R.string.settings_back_key_behavior_description),
             selectedValue = settings.backKeyBehavior,
             options = BackKeyBehavior.entries.toList(),
             onValueChange = onBackKeyBehaviorChange,
             optionLabel = { 
-                when (it) {
-                    BackKeyBehavior.BACK -> "Navigate Back"
-                    BackKeyBehavior.ESCAPE -> "Send Escape"
-                }
+                stringResource(
+                    when (it) {
+                        BackKeyBehavior.BACK -> R.string.settings_back_key_navigate
+                        BackKeyBehavior.ESCAPE -> R.string.settings_back_key_escape
+                    }
+                )
             }
         )
         
         SettingsDropdownItem(
-            title = "Volume Keys Behavior",
-            description = "Action when pressing volume keys",
+            title = stringResource(R.string.settings_volume_keys_behavior),
+            description = stringResource(R.string.settings_volume_keys_behavior_description),
             selectedValue = settings.volumeKeysBehavior,
             options = VolumeKeysBehavior.entries.toList(),
             onValueChange = onVolumeKeysBehaviorChange,
             optionLabel = { 
-                when (it) {
-                    VolumeKeysBehavior.VOLUME -> "Adjust Volume"
-                    VolumeKeysBehavior.FONT_SIZE -> "Adjust Font Size"
-                }
+                stringResource(
+                    when (it) {
+                        VolumeKeysBehavior.VOLUME -> R.string.settings_volume_adjust
+                        VolumeKeysBehavior.FONT_SIZE -> R.string.settings_volume_font_size
+                    }
+                )
             }
         )
     }
@@ -497,16 +520,19 @@ private fun AboutSection(
     var showResetDialog by remember { mutableStateOf(false) }
     
     val isVisible = searchQuery.isEmpty() ||
-        listOf("about", "reset", "default", "version")
-            .any { it.contains(searchQuery, ignoreCase = true) }
+        listOf(
+            stringResource(R.string.settings_category_about),
+            stringResource(R.string.settings_version),
+            "about", "reset", "default", "version"
+        ).any { it.contains(searchQuery, ignoreCase = true) }
     
     SettingsCategory(
-        title = "About",
+        title = stringResource(R.string.settings_category_about),
         icon = Icons.Default.Info,
         isVisible = isVisible
     ) {
         SettingsClickableItem(
-            title = "Version",
+            title = stringResource(R.string.settings_version),
             value = "1.0.0", // TODO: Get from BuildConfig
             onClick = {}
         )
@@ -514,8 +540,8 @@ private fun AboutSection(
         SettingsDivider()
         
         SettingsClickableItem(
-            title = "Reset to Defaults",
-            description = "Restore all settings to their default values",
+            title = stringResource(R.string.settings_reset_to_defaults),
+            description = stringResource(R.string.settings_reset_to_defaults_description),
             onClick = { showResetDialog = true },
             icon = Icons.Default.RestartAlt
         )
@@ -524,8 +550,8 @@ private fun AboutSection(
     if (showResetDialog) {
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
-            title = { Text("Reset Settings?") },
-            text = { Text("This will restore all settings to their default values. This action cannot be undone.") },
+            title = { Text(stringResource(R.string.settings_reset_title)) },
+            text = { Text(stringResource(R.string.settings_reset_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -533,12 +559,15 @@ private fun AboutSection(
                         showResetDialog = false
                     }
                 ) {
-                    Text("Reset", color = MaterialTheme.colorScheme.error)
+                    Text(
+                        stringResource(R.string.action_reset),
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showResetDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel_generic))
                 }
             }
         )

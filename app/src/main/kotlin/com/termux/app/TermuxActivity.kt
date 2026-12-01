@@ -30,6 +30,7 @@ import androidx.viewpager.widget.ViewPager
 import com.termux.R
 import com.termux.app.activities.SettingsActivity
 import com.termux.app.api.file.FileReceiverActivity
+import com.termux.app.locale.AppLocaleManager
 import com.termux.app.terminal.TermuxActivityRootView
 import com.termux.app.terminal.TermuxTerminalSessionActivityClient
 import com.termux.app.terminal.TermuxTerminalViewClient
@@ -66,6 +67,16 @@ import com.termux.shared.termux.shell.TermuxShellManager
  * A terminal emulator activity.
  */
 class TermuxActivity : AppCompatActivity(), ServiceConnection {
+
+    /**
+     * Applies the language chosen inside the app before anything is inflated.
+     *
+     * The terminal screen owns most of the app's visible text (menus, dialogs, toasts), so resolving
+     * the locale here is what makes the setting actually noticeable after the user picks it.
+     */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleManager.wrap(newBase))
+    }
 
     /** The connection to the [TermuxService]. */
     var mTermuxService: TermuxService? = null

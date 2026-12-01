@@ -32,9 +32,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.termux.R
 import com.termux.app.ui.viewmodel.TerminalSettingsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -48,12 +50,12 @@ fun TerminalSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Terminal Settings") },
+                title = { Text(stringResource(R.string.terminal_settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = stringResource(R.string.action_back)
                         )
                     }
                 },
@@ -72,12 +74,12 @@ fun TerminalSettingsScreen(
         ) {
             // Font Settings Section
             SettingsSection(
-                title = "Font",
+                title = stringResource(R.string.terminal_settings_font),
                 icon = Icons.Default.TextFields
             ) {
                 // Font Size
                 SettingsSlider(
-                    title = "Font Size",
+                    title = stringResource(R.string.settings_font_size),
                     value = uiState.fontSize.toFloat(),
                     valueRange = 6f..32f,
                     steps = 25,
@@ -90,26 +92,26 @@ fun TerminalSettingsScreen(
 
             // Keyboard Settings Section
             SettingsSection(
-                title = "Keyboard",
+                title = stringResource(R.string.terminal_settings_keyboard),
                 icon = Icons.Default.Keyboard
             ) {
                 SettingsSwitch(
-                    title = "Extra Keys Row",
-                    subtitle = "Show additional function keys",
+                    title = stringResource(R.string.terminal_settings_extra_keys),
+                    subtitle = stringResource(R.string.terminal_settings_extra_keys_subtitle),
                     checked = uiState.extraKeysEnabled,
                     onCheckedChange = viewModel::setExtraKeysEnabled
                 )
 
                 SettingsSwitch(
-                    title = "Vibrate on Key",
-                    subtitle = "Haptic feedback when typing",
+                    title = stringResource(R.string.terminal_settings_vibrate_key),
+                    subtitle = stringResource(R.string.terminal_settings_vibrate_key_subtitle),
                     checked = uiState.vibrateOnKey,
                     onCheckedChange = viewModel::setVibrateOnKey
                 )
 
                 SettingsSwitch(
-                    title = "Soft Keyboard",
-                    subtitle = "Show on-screen keyboard",
+                    title = stringResource(R.string.settings_soft_keyboard),
+                    subtitle = stringResource(R.string.terminal_settings_soft_keyboard_subtitle),
                     checked = uiState.softKeyboardEnabled,
                     onCheckedChange = viewModel::setSoftKeyboardEnabled
                 )
@@ -119,26 +121,26 @@ fun TerminalSettingsScreen(
 
             // Appearance Settings Section
             SettingsSection(
-                title = "Appearance",
+                title = stringResource(R.string.terminal_settings_appearance),
                 icon = Icons.Default.Palette
             ) {
                 SettingsSwitch(
-                    title = "Cursor Blink",
-                    subtitle = "Blinking cursor animation",
+                    title = stringResource(R.string.terminal_settings_cursor_blink),
+                    subtitle = stringResource(R.string.terminal_settings_cursor_blink_subtitle),
                     checked = uiState.cursorBlink,
                     onCheckedChange = viewModel::setCursorBlink
                 )
 
                 SettingsSwitch(
-                    title = "Bell",
-                    subtitle = "Terminal bell sound",
+                    title = stringResource(R.string.terminal_settings_bell),
+                    subtitle = stringResource(R.string.terminal_settings_bell_subtitle),
                     checked = uiState.bellEnabled,
                     onCheckedChange = viewModel::setBellEnabled
                 )
 
                 SettingsSwitch(
-                    title = "Keep Screen On",
-                    subtitle = "Prevent screen from turning off",
+                    title = stringResource(R.string.terminal_settings_keep_screen_on),
+                    subtitle = stringResource(R.string.terminal_settings_keep_screen_on_subtitle),
                     checked = uiState.keepScreenOn,
                     onCheckedChange = viewModel::setKeepScreenOn
                 )
