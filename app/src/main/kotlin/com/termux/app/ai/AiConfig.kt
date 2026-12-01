@@ -32,14 +32,6 @@ class AiConfig private constructor(private val context: Context) {
         /** Presets. All of them speak the OpenAI chat-completions protocol. */
         val PRESETS: List<Preset> = listOf(
             Preset("deepseek", "DeepSeek", "https://api.deepseek.com/chat/completions", "deepseek-chat"),
-            Preset("openai", "OpenAI", "https://api.openai.com/v1/chat/completions", "gpt-4o-mini"),
-            Preset(
-                "gemini",
-                "Gemini (OpenAI compatible)",
-                "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-                "gemini-2.0-flash",
-            ),
-            Preset("ollama", "Ollama (local)", "http://127.0.0.1:11434/v1/chat/completions", "qwen2.5:7b"),
             Preset("custom", "Custom", "", ""),
         )
 
