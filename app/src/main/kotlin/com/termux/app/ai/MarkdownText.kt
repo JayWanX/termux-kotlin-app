@@ -15,6 +15,7 @@ import io.noties.markwon.AbstractMarkwonPlugin
 import io.noties.markwon.Markwon
 import io.noties.markwon.core.MarkwonTheme
 import io.noties.markwon.ext.strikethrough.StrikethroughPlugin
+import io.noties.markwon.ext.tables.TablePlugin
 import io.noties.markwon.linkify.LinkifyPlugin
 
 /**
@@ -68,6 +69,10 @@ fun MarkdownText(
                 },
             )
             .usePlugin(StrikethroughPlugin.create())
+            // Tables were previously left as raw pipes and dashes: the assistant produces them often
+            // (comparisons, option lists, command reference), and unrendered they are the one block
+            // type that is genuinely hard to read rather than merely plain.
+            .usePlugin(TablePlugin.create(context))
             .usePlugin(LinkifyPlugin.create())
             .build()
     }
