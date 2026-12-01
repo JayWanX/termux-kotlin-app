@@ -142,6 +142,18 @@ android {
                 // failure output only carries the count.
                 it.maxHeapSize = '2g'
 
+                // A new JVM per test class.
+                //
+                // Robolectric can only render a Compose tree once per JVM: a second ComposeView mounted
+                // in the same process measures at zero and its LazyColumn reports zero items. Panels
+                // therefore stop laying out after the first test that mounts one, and any scroll
+                // assertion in a later class passes or fails for reasons unrelated to the code.
+                //
+                // This was verified directly — three panels mounted in one class reported item counts
+                // 60, 0, 0 — and it is why the scroll tests live in their own classes. Forking per class
+                // makes that isolation reliable instead of dependent on which test happens to run first.
+                it.forkEvery = 1
+
                 // Print the real cause rather than Gradle's one-line "There were failing tests". Without
                 // this, an out-of-memory or a failed android-all download is indistinguishable from an
                 // assertion failure in the console output — which is why the failure above could not be

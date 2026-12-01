@@ -114,6 +114,7 @@ markwon-core = { module = "io.noties.markwon:core", version.ref = "markwon" }
 markwon-strikethrough = { module = "io.noties.markwon:ext-strikethrough", version.ref = "markwon" }
 markwon-linkify = { module = "io.noties.markwon:linkify", version.ref = "markwon" }
 markwon-recycler = { module = "io.noties.markwon:recycler", version.ref = "markwon" }
+markwon-tables = { module = "io.noties.markwon:ext-tables", version.ref = "markwon" }
 
 # Utilities
 snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
@@ -145,7 +146,7 @@ lifecycle = ["androidx-lifecycle-runtime-ktx", "androidx-lifecycle-viewmodel-ktx
 lifecycle-compose = ["androidx-lifecycle-viewmodel-compose", "androidx-lifecycle-runtime-compose"]
 compose = ["compose-ui", "compose-ui-graphics", "compose-ui-tooling-preview", "compose-material3", "compose-material-icons", "compose-foundation", "compose-runtime"]
 compose-debug = ["compose-ui-tooling", "compose-ui-test-manifest"]
-markwon = ["markwon-core", "markwon-strikethrough", "markwon-linkify", "markwon-recycler"]
+markwon = ["markwon-core", "markwon-strikethrough", "markwon-linkify", "markwon-recycler", "markwon-tables"]
 testing = ["junit", "mockk", "kotlin-coroutines-test", "turbine"]
 testing-android = ["junit-ext", "mockk-android"]
 
