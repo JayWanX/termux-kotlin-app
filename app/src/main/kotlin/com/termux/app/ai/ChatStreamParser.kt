@@ -72,7 +72,7 @@ class ChatStreamParser {
             JSONObject(payload).getJSONArray("choices").getJSONObject(0)
         }.getOrNull() ?: return null
 
-        choice.optString("finish_reason", "").takeIf { it.isNotEmpty() && it != "null" }?.let {
+        choice.optStringOrEmpty("finish_reason").takeIf { it.isNotEmpty() }?.let {
             finishReason = it
         }
 
@@ -81,7 +81,7 @@ class ChatStreamParser {
             // Reasoning fields are read even though their text is not returned, so the count is known
             // and the panel can say the model thought without showing what it thought.
             reasoningDelta(delta)?.let { reasoning.append(it) }
-            val text = delta.optString("content", "")
+            val text = delta.optStringOrEmpty("content")
             if (text.isNotEmpty()) {
                 content.append(text)
                 return text
@@ -90,10 +90,23 @@ class ChatStreamParser {
         return null
     }
 
+    /**
+     * Reads a string field, treating an explicit JSON null as absent.
+     *
+     * [JSONObject.optString] does **not** fall back to its default for a JSON null: it stringifies the
+     * null and returns the four characters `"null"`. Since providers legitimately send
+     * `"content": null` on chunks that carry only a role, only a tool call, or only reasoning, that
+     * turned every such chunk into the literal word *null* in the assistant bubble — a transcript full
+     * of `nullnullnull…` ahead of a perfectly good answer, which is what the "the model keeps printing
+     * null" report was. The same trap was already guarded on `finish_reason`; this applies it to every
+     * string read instead of to the one field that happened to break first.
+     */
+    private fun JSONObject.optStringOrEmpty(field: String): String = jsonStringOrEmpty(this, field)
+
     /** The reasoning fragment of a delta, from whichever field this provider uses. */
     private fun reasoningDelta(delta: JSONObject): String? {
         for (field in REASONING_FIELDS) {
-            val value = delta.optString(field, "")
+            val value = delta.optStringOrEmpty(field)
             if (value.isNotEmpty()) return value
         }
         return null
@@ -151,10 +164,10 @@ class ChatStreamParser {
 
         // Reasoning is kept out of the body here for the same reason as in the streaming path: a
         // reasoning-only reply must not be rendered as the answer.
-        val body = message.optString("content", "")
-        val reasoningText = message.optString("reasoning_content", "")
-            .ifEmpty { message.optString("reasoning", "") }
-        choice.optString("finish_reason", "").takeIf { it.isNotEmpty() }?.let { finishReason = it }
+        val body = message.optStringOrEmpty("content")
+        val reasoningText = message.optStringOrEmpty("reasoning_content")
+            .ifEmpty { message.optStringOrEmpty("reasoning") }
+        choice.optStringOrEmpty("finish_reason").takeIf { it.isNotEmpty() }?.let { finishReason = it }
 
         val calls = mutableListOf<ToolCall>()
         val array: JSONArray? = message.optJSONArray("tool_calls")
@@ -162,12 +175,12 @@ class ChatStreamParser {
             for (i in 0 until array.length()) {
                 val call = array.optJSONObject(i) ?: continue
                 val function = call.optJSONObject("function") ?: continue
-                val name = function.optString("name", "")
+                val name = function.optStringOrEmpty("name")
                 if (name.isEmpty()) continue
                 calls += ToolCall(
-                    id = call.optString("id", "call_$i").ifEmpty { "call_$i" },
+                    id = call.optStringOrEmpty("id").ifEmpty { "call_$i" },
                     name = name,
-                    arguments = function.optString("arguments", "{}").ifBlank { "{}" },
+                    arguments = function.optStringOrEmpty("arguments").ifBlank { "{}" },
                 )
             }
         }
@@ -179,3 +192,18 @@ class ChatStreamParser {
         )
     }
 }
+
+/**
+ * Reads a string field, treating an explicit JSON null as absent.
+ *
+ * [JSONObject.optString] does **not** fall back to its default for a JSON null: it stringifies the
+ * null and returns the four characters `"null"`. Providers legitimately send `"content": null` on
+ * chunks that carry only a role, only a tool call, or only reasoning, so that turned every such chunk
+ * into the literal word *null* in the assistant bubble — a transcript of `nullnullnull…` ahead of a
+ * perfectly good answer, which is what the "the model keeps printing null" report was.
+ *
+ * Top-level, not a member, because [ToolCallAccumulator] has the same trap on `arguments`: a JSON null
+ * there prepends `null` to the argument JSON and makes it unparseable, so the tool silently never ran.
+ */
+internal fun jsonStringOrEmpty(json: JSONObject, field: String): String =
+    if (json.isNull(field)) "" else json.optString(field, "")

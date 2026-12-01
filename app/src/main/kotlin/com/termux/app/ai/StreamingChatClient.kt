@@ -238,10 +238,13 @@ class ToolCallAccumulator {
             val index = delta.optInt("index", partials.size)
             val partial = partials.getOrPut(index) { Partial() }
 
-            delta.optString("id", "").takeIf { it.isNotEmpty() }?.let { partial.id = it }
+            // isNull guards, not optString defaults: see jsonStringOrEmpty. A JSON null argument chunk
+            // would otherwise prepend the literal "null" and make the argument JSON invalid, so the
+            // tool silently never ran.
+            jsonStringOrEmpty(delta, "id").takeIf { it.isNotEmpty() }?.let { partial.id = it }
             delta.optJSONObject("function")?.let { function ->
-                function.optString("name", "").takeIf { it.isNotEmpty() }?.let { partial.name = it }
-                function.optString("arguments", "").takeIf { it.isNotEmpty() }?.let {
+                jsonStringOrEmpty(function, "name").takeIf { it.isNotEmpty() }?.let { partial.name = it }
+                jsonStringOrEmpty(function, "arguments").takeIf { it.isNotEmpty() }?.let {
                     partial.arguments.append(it)
                 }
             }
