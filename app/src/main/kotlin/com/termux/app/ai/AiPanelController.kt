@@ -1,9 +1,11 @@
 package com.termux.app.ai
 
 import android.widget.FrameLayout
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.LifecycleOwner
@@ -219,8 +221,15 @@ class AiPanelController(
                 setViewTreeViewModelStoreOwner(it)
             }
             setContent {
-                var terminalState by mutableStateOf(terminal.state.value)
-                androidx.compose.runtime.LaunchedEffect(Unit) {
+                // `remember`, and this was missing.
+                //
+                // `mutableStateOf` in the body without `remember` builds a *new* state object on every
+                // recomposition, each seeded from whatever the flow held at that instant. The panel
+                // recomposes once per streamed token, so this was discarding and rebuilding the
+                // header's state on every token — pointless work in the hot path, and a way for the
+                // header to lag or flicker between "idle" and "running" while a turn was in flight.
+                var terminalState by remember { mutableStateOf(terminal.state.value) }
+                LaunchedEffect(Unit) {
                     terminal.state.collect { terminalState = it }
                 }
                 val panelState by current.state.collectAsState()

@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -60,13 +59,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -202,14 +201,14 @@ fun AiPanel(
         // Whether the transcript should keep the newest text in view. See [FollowTailState].
         //
         // One object holds the decision; the composable only feeds it two kinds of input. Keeping the
-        // transitions in a tested class is what stops the four competing effects this used to have from
-        // drifting apart.
+        // transitions in a tested class is what stops the several competing effects this used to have
+        // from drifting apart.
         val followState = remember { mutableStateOf(FollowTailState()) }
 
         LaunchedEffect(listState) {
             // Feed the follow rule from the drag stream only. Touches are the one input that means
-            // "the user took over", and they are distinguishable from our own scrolls: `scrollBy` and
-            // `scrollToItem` never emit a DragInteraction.
+            // "the user took over", and they are distinguishable from our own scrolls: `scrollToItem`
+            // never emits a DragInteraction.
             listState.interactionSource.interactions.collect { interaction ->
                 if (interaction is DragInteraction.Start) {
                     followState.value = followState.value.onDragStart()
@@ -218,16 +217,21 @@ fun AiPanel(
         }
 
         LaunchedEffect(listState) {
-            // Suspended or not, the rule needs to know when the viewport is at the live edge so it can
-            // re-arm following after the user scrolls back down. Sampled from the layout, because the
-            // scroll offset alone cannot tell "still settling" from "genuinely elsewhere".
+            // Suspended or not, the rule needs to know when the viewport is back at the live edge so it
+            // can re-arm following after the user scrolls down again.
+            //
+            // Reads `firstVisibleItemIndex` and `firstVisibleItemScrollOffset` rather than
+            // `layoutInfo`. Both are observable state and both are updated by the scroll machinery, so
+            // this flow actually re-emits; `layoutInfo` is not snapshot state and a flow built on it
+            // silently never fires — the mistake that made an earlier version of this fix do nothing at
+            // all.
+            //
+            // The test is exact — index 0 at offset 0 — because the list is laid out bottom-up (see the
+            // LazyColumn below). "The live edge" is then one well-defined position rather than a
+            // tolerance around one, so there is no slack to tune and no pixel arithmetic to get wrong.
             snapshotFlow {
-                val info = listState.layoutInfo
-                val last = info.visibleItemsInfo.lastOrNull()
-                val atTail = last == null || isAtTail(listState)
-                // Both values are read inside the snapshot so a change in either re-emits.
-                atTail to info.totalItemsCount
-            }.collect { (atTail, _) ->
+                listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+            }.collect { atTail ->
                 followState.value = followState.value.onPositionChanged(atTail)
             }
         }
@@ -254,100 +258,58 @@ fun AiPanel(
             dismissArmed = true
         }
 
-        // Single anchoring effect for the whole transcript: growth and viewport resizes both land here.
+        // The transcript, newest first, to match the reversed LazyColumn below.
         //
-        // Keyed on the content, not on `layoutInfo`. That distinction is the whole fix: `layoutInfo` is
-        // not observable Compose state, so an effect or `snapshotFlow` that reads only it never wakes up
-        // when the transcript grows — which is exactly why an earlier version appeared to do nothing.
-        // `messages` and `isRunning` are observable, so a change to either re-runs this effect, which
-        // then reads the *current* layout.
+        // `asReversed` rather than `reversed()`: it is a view over the same list, so it allocates
+        // nothing per recomposition — which matters here, because during streaming this runs once per
+        // token.
+        val reversedMessages = remember(state.messages) { state.messages.asReversed() }
+
+        // The one effect that keeps the newest text on screen.
         //
-        // The viewport height is included for the resize cases the user reported: the composer growing
-        // as they type, the keyboard opening, and expanding a tool section all change how tall the list
-        // is. A LazyColumn anchors to its first visible item across such a change, so the newest row
-        // slides under the fold and the transcript looks like it scrolled upward by itself.
-        val lastMessageTextLength = state.messages.lastOrNull()?.text?.length ?: 0
-        // Expanded tool sections change the transcript's height without changing any text, and the
-        // user reported that toggling one scrolled the panel. Including the flags in the key is what
-        // makes the anchor run for that case at all.
-        val stepsSignature = state.messages.joinToString(",") {
-            "${it.steps.size}:${it.stepsExpanded}"
-        }
-        LaunchedEffect(
-            listState,
-            state.messages.size,
-            lastMessageTextLength,
-            state.isRunning,
-            followState.value.following,
-            stepsSignature,
-        ) {
-            if (!followState.value.following) return@LaunchedEffect
-            if (state.messages.isEmpty()) return@LaunchedEffect
-            // One frame: content changes are measured in the layout pass that follows composition, so
-            // reading layoutInfo immediately would describe the previous layout.
-            withFrameNanos { }
-            val info = listState.layoutInfo
-            val lastItem = info.visibleItemsInfo.lastOrNull() ?: return@LaunchedEffect
-            val overflow = tailOverflowPx(
-                lastItemOffset = lastItem.offset,
-                lastItemSize = lastItem.size,
-                viewportEndOffset = info.viewportEndOffset,
-                afterContentPadding = info.afterContentPadding,
-            )
-            // Only scroll when the tail genuinely sits below the fold. Scrolling on a negative overflow
-            // moves content the user can already see — the "it scrolls upward on its own" report.
-            if (overflow > 0) {
-                listState.scrollBy(overflow.toFloat())
+        // It decides only *when* to jump, never *how far*. That separation is the whole refactor: the
+        // list is laid out bottom-up (see the LazyColumn below), so the live edge is one exact
+        // position — index 0, offset 0 — and growth, a shrinking viewport and an expanded tool section
+        // all leave that position pointing at the same pixels. There is no overflow to compute, no
+        // tolerance to tune, and no second effect to keep in step.
+        //
+        // Long-lived on purpose. An earlier version keyed this effect on the message text length, so
+        // every streamed token cancelled it and started another; a `scrollBy` interrupted halfway left
+        // the list between two positions and the next token corrected it again. That is what the
+        // reported flicker was. This one is launched once and observes instead.
+        //
+        // `rememberUpdatedState` is required, not stylistic: the effect is launched once, so it would
+        // otherwise close over the `state` it was created with and never see a single delta.
+        val currentState by rememberUpdatedState(state)
+        LaunchedEffect(listState) {
+            snapshotFlow {
+                // Only observable reads here. `listState.layoutInfo` would be a trap: it is not
+                // snapshot state, so a flow that reads it never wakes up.
+                FollowSignal(
+                    following = followState.value.following,
+                    messageCount = currentState.messages.size,
+                    lastMessageTextLength = currentState.messages.lastOrNull()?.text?.length ?: 0,
+                    stepsSignature = currentState.messages.joinToString(",") {
+                        "${it.steps.size}:${it.stepsExpanded}"
+                    },
+                )
+            }.collect { signal ->
+                if (!signal.following || signal.messageCount == 0) return@collect
+                // Already watching the live edge: touching the scroll position here would request a
+                // remeasure for every token and reintroduce the jitter this fixed. Growth at the tail
+                // is followed for free by the bottom-up layout.
+                if (isAtLiveEdge(listState)) return@collect
+                listState.scrollToItem(0)
             }
         }
 
-        // Re-anchor after the list's viewport changes height.
-        //
-        // Deliberately separate from the effect above, which is keyed on content. A viewport resize
-        // changes no message, so a content-keyed effect never runs — and the resize is precisely what
-        // the user reported: the composer growing as they type, the keyboard opening, expanding a tool
-        // section. Each shrinks the list, and a LazyColumn anchors to its first visible item across a
-        // resize, sliding the newest row under the fold. That reads as the transcript scrolling upward
-        // on its own.
-        var lastViewportHeight by remember { mutableStateOf(0) }
-        LaunchedEffect(listState) {
-            snapshotFlow { listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset }
-                .collect { height ->
-                    val previous = lastViewportHeight
-                    lastViewportHeight = height
-                    // The first measurement is the initial layout, not a resize.
-                    if (previous == 0 || height == previous) return@collect
-                    if (!followState.value.following) return@collect
-                    // Two frames: the resize is observed from the new viewport, but the list re-lays
-                    // out its items against that new viewport on the following frame. Measuring after
-                    // only one frame reads a mixed state and leaves the tail a few pixels short — which
-                    // is what an assertion of "tail fully reached" caught (`offset=6` remaining).
-                    withFrameNanos { }
-                    withFrameNanos { }
-                    val info = listState.layoutInfo
-                    val lastItem = info.visibleItemsInfo.lastOrNull() ?: return@collect
-                    val overflow = tailOverflowPx(
-                        lastItemOffset = lastItem.offset,
-                        lastItemSize = lastItem.size,
-                        viewportEndOffset = info.viewportEndOffset,
-                        afterContentPadding = info.afterContentPadding,
-                    )
-                    if (overflow != 0) {
-                        listState.scrollBy(overflow.toFloat())
-                    }
-                }
-        }
-
         // A newly sent message is brought into view: it is the user's own action, and its reply is
-        // about to stream into the bubble the user is now watching.
-        //
-        // Only the *new* message is scrolled to, and it is the last one, so aligning to its top also
-        // shows the start of the reply. This deliberately does not re-run per delta: growth is handled
-        // by the anchoring effect above, which follows the tail instead of the item's top.
+        // about to stream into the bubble the user is now watching. This is also the one thing that
+        // re-arms following while the user is reading history — see [FollowTailState.onNewMessage].
         LaunchedEffect(state.messages.size) {
             if (state.messages.isNotEmpty()) {
                 followState.value = followState.value.onNewMessage()
-                listState.scrollToItem(state.messages.lastIndex)
+                listState.scrollToItem(0)
             }
         }
 
@@ -415,15 +377,35 @@ fun AiPanel(
                             bottom = 10.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
+                        // Laid out bottom-up, newest first, and this is the load-bearing decision in
+                        // this panel.
+                        //
+                        // A normal top-down transcript has one anchor — the first visible item — and
+                        // every event in this panel breaks it. When the last message grows, when the
+                        // composer takes a second line, when the keyboard opens, when a tool section
+                        // expands, the viewport gets shorter and Compose keeps that same top item
+                        // pinned, so the newest text slides under the fold: the reported "it scrolls
+                        // upward on its own" on all four occasions.
+                        //
+                        // Bottom-up inverts it. Index 0 is the newest message and sits at the live
+                        // edge, so growth extends *away* from the anchor and the tail cannot leave the
+                        // viewport. Nothing has to be scrolled to keep it there, which matters: the
+                        // previous fixes all tried to correct the scroll position after the layout had
+                        // already moved, and every token fought them.
+                        //
+                        // It also makes "am I at the live edge" exact — index 0 at offset 0 — instead
+                        // of a tolerance in pixels that has to be guessed.
+                        reverseLayout = true,
                     ) {
-                        itemsIndexed(state.messages, key = { _, m -> m.id }) { index, message ->
+                        itemsIndexed(reversedMessages, key = { _, m -> m.id }) { index, message ->
                             MessageBubble(
                                 message = message,
                                 compact = compact,
-                                // The last message is the one a running turn is appending to. Telling the
-                                // bubble makes it hold its width and render plainly while text arrives,
-                                // instead of re-measuring and re-parsing on every token.
-                                isStreaming = state.isRunning && index == state.messages.lastIndex,
+                                // Index 0 is the newest message, because the list is reversed: it is
+                                // the one a running turn is appending to. Telling the bubble makes it
+                                // hold its width and render plainly while text arrives, instead of
+                                // re-measuring and re-parsing on every token.
+                                isStreaming = state.isRunning && index == 0,
                                 onToggleSteps = onToggleSteps,
                             )
                         }
@@ -1476,46 +1458,41 @@ fun describeTerminalState(state: TerminalState): String = when (state) {
 }
 
 /**
- * How far the last list item's bottom extends past the viewport bottom, in pixels.
+ * Whether the transcript is showing its live edge — the newest message.
  *
- * Positive means the tail is below the fold and the transcript should follow it; zero or negative means
- * the tail is already visible and scrolling would only move content the user can see.
+ * Exact, with no tolerance, and that is only possible because the list is laid out bottom-up. Index 0
+ * is the newest message, so "at the live edge" means it starts exactly at the anchor with nothing
+ * scrolled past it. A top-down list would need a tolerance here, and a tolerance is where the previous
+ * version went wrong: eight pixels of slack meant a small upward nudge still counted as "at the tail",
+ * following did not disengage, and the next token dragged the transcript back down.
  *
- * Extracted from the streaming effect so it can be tested without a device. The bug it encodes is
- * subtle enough that a render comparison could not catch it: `scrollToItem(index)` aligns the item's
- * top, which for a reply taller than the panel re-anchors to the beginning of the message on every
- * token. That looked identical to "correct" in a screenshot, because both states paint the same top of
- * the same message — the difference is the scroll position, not the pixels.
+ * An empty list counts as at the live edge: there is nothing to follow yet.
  */
-internal fun tailOverflowPx(
-    lastItemOffset: Int,
-    lastItemSize: Int,
-    viewportEndOffset: Int,
-    afterContentPadding: Int,
-): Int {
-    val itemBottom = lastItemOffset + lastItemSize
-    val visibleBottom = viewportEndOffset - afterContentPadding
-    return itemBottom - visibleBottom
-}
+internal fun isAtLiveEdge(state: LazyListState): Boolean =
+    state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0
 
 /**
- * Whether the transcript is scrolled to its live edge, within a small tolerance.
+ * The inputs the transcript's follow rule reacts to.
  *
- * Used to re-arm auto-follow once the user scrolls back down. The tolerance matters: a list that is
- * still settling after a drag, or that has one pixel of rounding left, reports a `canScrollForward`
- * of true while being visually at the bottom, and an exact test would leave following switched off
- * with nothing on screen to explain why.
- *
- * Returns true when the list cannot scroll forward at all, which covers both "already at the bottom"
- * and "the content is shorter than the viewport".
+ * A single value rather than several reads inside one `snapshotFlow` block, so the flow's `distinct`
+ * behaviour is well defined: `scrollToItem` must not run once per token, only when one of these
+ * actually changes.
  */
-internal fun isAtTail(state: LazyListState, tolerancePx: Int = 8): Boolean {
-    val info = state.layoutInfo
-    val lastItem = info.visibleItemsInfo.lastOrNull() ?: return true
-    val itemBottom = lastItem.offset + lastItem.size
-    val visibleBottom = info.viewportEndOffset - info.afterContentPadding
-    return itemBottom - visibleBottom <= tolerancePx
-}
+internal data class FollowSignal(
+    /** Whether following is currently armed; see [FollowTailState]. */
+    val following: Boolean,
+    /** How many messages there are, so the first one arriving can trigger a jump. */
+    val messageCount: Int,
+    /** Length of the last message's text, which is what streaming changes. */
+    val lastMessageTextLength: Int,
+    /**
+     * Shape of the tool steps across all messages — count and expanded flag per message.
+     *
+     * Expanding a section changes the transcript's height without changing any text, and the user
+     * reported that toggling one scrolled the panel.
+     */
+    val stepsSignature: String,
+)
 
 /**
  * Decides whether the transcript should keep chasing the newest text.
@@ -1524,11 +1501,10 @@ internal fun isAtTail(state: LazyListState, tolerancePx: Int = 8): Boolean {
  * tail until the user drags the list away, stay put while they read, resume once they return to the
  * bottom, and always jump for a message the user just sent.
  *
- * The subtle part is [draggedAwayFromTail]. A naive "resume when at the bottom" re-arms follow on the
- * very next position callback after a small upward nudge, because a nudge never leaves the tail
- * tolerance — so the next token immediately drags the transcript back down and scrolling up a few
- * pixels becomes impossible. Requiring the user to have actually left the bottom first is what makes
- * the gesture usable.
+ * The subtle part is [draggedAwayFromTail]. A naive "resume when at the bottom" re-arms following on
+ * the very next position callback after a small nudge, so the next token immediately drags the
+ * transcript back and scrolling away by a few pixels becomes impossible. Requiring the user to have
+ * actually left the bottom first is what makes the gesture usable.
  */
 internal class FollowTailState {
 
@@ -1536,7 +1512,7 @@ internal class FollowTailState {
     var following: Boolean = true
         private set
 
-    /** True once a drag has carried the viewport out of the tail tolerance. */
+    /** True once a drag has carried the viewport off the live edge. */
     private var draggedAwayFromTail: Boolean = false
 
     /**
@@ -1553,7 +1529,7 @@ internal class FollowTailState {
     /**
      * Records that the scroll position changed.
      *
-     * @param atTail whether [isAtTail] reports true for the new position.
+     * @param atTail whether [isAtLiveEdge] reports true for the new position.
      */
     fun onPositionChanged(atTail: Boolean): FollowTailState = apply {
         if (atTail) {

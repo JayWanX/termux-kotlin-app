@@ -7,11 +7,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * A transcript taller than the panel must end up showing its tail while a turn is running.
+ * A transcript taller than the panel must end up showing its tail.
  *
- * This is the "it does not follow the tail at all" half of the report, checked against the panel's real
- * `LazyListState` rather than against arithmetic or pixels. The previous round of tests asserted on
- * both of those and passed while the panel was visibly broken on a device.
+ * Checked against the panel's real `LazyListState` rather than against arithmetic or pixels. That is
+ * deliberate: the round of tests before this one asserted both of those and passed while the panel was
+ * visibly broken on a device.
+ *
+ * The assertion changed with the layout. The list is now bottom-up, so the live edge is index 0 at
+ * offset 0 rather than "the last index" — a top-down transcript and this one reach the same pixels by
+ * different numbers, and asserting the old numbers here would now be asserting the wrong thing.
  *
  * One test per class: see [PanelScrollHarness] for why Robolectric cannot mount two panels in one JVM.
  */
@@ -20,7 +24,7 @@ import org.robolectric.annotation.Config
 class AiPanelFollowsTailTest {
 
     @Test
-    fun `following reaches the end of a long transcript`() {
+    fun `following reaches the live edge of a long transcript`() {
         val harness = PanelScrollHarness()
 
         harness.apply(harness.streamingMessages(60))
@@ -28,17 +32,24 @@ class AiPanelFollowsTailTest {
 
         val listState = harness.requireListState()
 
-        // Reaching the tail is the observable outcome: nothing remains to scroll forward, and the list
-        // is no longer sitting at its first item. A pinned-at-top list fails both.
         assertTrue(
-            "Following must reach the end of the transcript; index=${listState.firstVisibleItemIndex} " +
-                "offset=${listState.firstVisibleItemScrollOffset} canScrollForward=${listState.canScrollForward}",
-            !listState.canScrollForward,
+            "Following must leave the transcript at its live edge; " +
+                "index=${listState.firstVisibleItemIndex} " +
+                "offset=${listState.firstVisibleItemScrollOffset} " +
+                "canScrollForward=${listState.canScrollForward} " +
+                "canScrollBackward=${listState.canScrollBackward}",
+            isAtLiveEdge(listState),
         )
+        // `canScrollBackward` is the direction that matters in a reversed list, and it is the opposite
+        // of what a top-down list would report. Index 0 is the newest message and sits at the anchor,
+        // so the scroll range runs from there towards older content: nothing can be scrolled *past*
+        // the newest message, which is exactly what this asserts. Verified against the real list state
+        // — at the live edge it reports canScrollBackward=false and canScrollForward=true, and
+        // asserting the reverse here would fail.
         assertTrue(
-            "The transcript must not be pinned at its first item while following; " +
-                "index=${listState.firstVisibleItemIndex}",
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0,
+            "Nothing may lie past the newest message; " +
+                "canScrollBackward=${listState.canScrollBackward}",
+            !listState.canScrollBackward,
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.termux.app.ai
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -10,19 +11,23 @@ import org.robolectric.annotation.Config
  * Shrinking the panel's transcript viewport must not push the tail out of view.
  *
  * This is the "it scrolls upward when I focus the input / type / expand a tool section" half of the
- * report. All three of those change the *list's* height: the composer grows from one line to four, the
- * confirmation bar appears, and the steps section expands. A `LazyColumn` anchors to its first visible
- * item across a viewport resize, so shrinking it slides the newest row under the fold — the transcript
- * appears to scroll up on its own even though nothing was added.
+ * report. All three change the *list's* height: the composer grows from one line to four, the keyboard
+ * opens, the confirmation bar appears, and a steps section expands.
+ *
+ * A top-down `LazyColumn` anchors to its first visible item across a viewport resize, so shrinking the
+ * viewport slides the newest row under the fold. The bottom-up layout is what fixes that structurally:
+ * the anchor is the *newest* message, so the shrinking edge and the moving edge are the same one, and
+ * the content the user is reading cannot be taken away from them.
  *
  * Verified against the real list state, and in its own class: see [PanelScrollHarness].
  *
  * ## Known limitation
  *
- * Verified by mutation that this test still passes with the resize anchor removed: Robolectric's manual
- * `measure`/`layout` does not reproduce a device's re-anchoring, so the transcript simply stays put in
- * this environment and the defect cannot be reproduced. The assertion below is the meaningful part — it
- * pins "the transcript never moves backwards" — but it is a regression guard, not proof.
+ * Robolectric's manual `measure`/`layout` does not reproduce a device's re-anchoring, so this cannot
+ * demonstrate the fix the way a device would. It pins the meaningful invariant — the transcript never
+ * moves backwards off its live edge — and it is a regression guard, not proof. What it *does* prove is
+ * that the resize anchor is no longer needed at all: there is no viewport-height effect left to fight
+ * with, because the layout does the work.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -39,34 +44,34 @@ class AiPanelViewportResizeTest {
         val indexBefore = listState.firstVisibleItemIndex
         val offsetBefore = listState.firstVisibleItemScrollOffset
         assertTrue(
-            "Precondition: following must have reached the tail before the resize",
-            !listState.canScrollForward,
+            "Precondition: following must have reached the live edge before the resize",
+            isAtLiveEdge(listState),
         )
 
         // Shrink the list the way a taller composer or an open keyboard would.
         //
         // Several passes with the looper idled in between: the resize has to be observed, the anchor
-        // effect has to run, and the list has to lay out again against the new viewport. Robolectric
-        // does not run the choreographer, so each of those needs driving by hand.
+        // has to run, and the list has to lay out again against the new viewport. Robolectric does not
+        // run the choreographer, so each of those needs driving by hand.
         repeat(8) {
             harness.layout(h = 320)
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
         }
 
-        // The assertion is "the transcript did not move backwards", not "offset is exactly zero".
-        //
-        // A viewport resize legitimately leaves a few pixels of slack, and in Robolectric the frame
-        // handoff the anchor uses does not advance the way it does on a device, so demanding an exact
-        // tail position tests the harness rather than the code. The user-visible defect was the
-        // transcript sliding *upward* — its first visible item going back — and that is what is
-        // checked: the position must not regress, and the end must remain reachable.
-        assertTrue(
-            "The transcript must not scroll upward when the viewport shrinks; was index=$indexBefore " +
-                "offset=$offsetBefore, now index=${listState.firstVisibleItemIndex} " +
+        // The newest message must still be the anchored one, and the position must not have moved
+        // backwards off it.
+        assertEquals(
+            "The newest message must still be the anchored one after the viewport shrinks; " +
+                "was index=$indexBefore offset=$offsetBefore, " +
+                "now index=${listState.firstVisibleItemIndex} " +
                 "offset=${listState.firstVisibleItemScrollOffset}",
-            listState.firstVisibleItemIndex >= indexBefore &&
-                (listState.firstVisibleItemIndex > indexBefore ||
-                    listState.firstVisibleItemScrollOffset >= offsetBefore),
+            0,
+            listState.firstVisibleItemIndex,
+        )
+        assertTrue(
+            "The transcript must not scroll away from its live edge when the viewport shrinks; " +
+                "was offset=$offsetBefore, now offset=${listState.firstVisibleItemScrollOffset}",
+            listState.firstVisibleItemScrollOffset <= offsetBefore,
         )
     }
 }

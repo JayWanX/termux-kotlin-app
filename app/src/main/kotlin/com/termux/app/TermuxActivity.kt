@@ -39,7 +39,6 @@ import com.termux.app.terminal.io.TermuxTerminalExtraKeys
 import com.termux.shared.activities.ReportActivity
 import com.termux.shared.activity.ActivityUtils
 import com.termux.shared.android.PermissionUtils
-import com.termux.shared.data.DataUtils
 import com.termux.shared.data.IntentUtils
 import com.termux.shared.logger.Logger
 import com.termux.shared.termux.TermuxConstants
@@ -635,9 +634,14 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
 
         val autoFillEnabled = mTerminalView.isAutoFillEnabled
 
-        if (!DataUtils.isNullOrEmpty(mTerminalView.storedSelectedText)) {
-            menu.add(Menu.NONE, CONTEXT_MENU_SHARE_SELECTED_TEXT, Menu.NONE, R.string.action_share_selected_text)
-        }
+        // No "share selected text" entry.
+        //
+        // It was gated on `storedSelectedText`, which only the selection toolbar's "Select URL" action
+        // ever sets and which nothing clears until a context menu has been opened and closed. So it
+        // appeared at random, long after the selection that produced it was gone — exactly the
+        // "sometimes a Share entry shows up for no reason" report. The entry was redundant anyway:
+        // selecting text already offers Copy in its own toolbar, which is the way text leaves this
+        // screen.
         if (autoFillEnabled) {
             menu.add(Menu.NONE, CONTEXT_MENU_AUTOFILL_USERNAME, Menu.NONE, R.string.action_autofill_username)
         }
@@ -678,10 +682,6 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         val session = currentSession
 
         return when (item.itemId) {
-            CONTEXT_MENU_SHARE_SELECTED_TEXT -> {
-                mTermuxTerminalViewClient?.shareSelectedText()
-                true
-            }
             CONTEXT_MENU_AUTOFILL_USERNAME -> {
                 mTerminalView.requestAutoFillUsername()
                 true
@@ -1592,7 +1592,6 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     }
 
     companion object {
-        private const val CONTEXT_MENU_SHARE_SELECTED_TEXT = 10
         private const val CONTEXT_MENU_AUTOFILL_USERNAME = 11
         private const val CONTEXT_MENU_AUTOFILL_PASSWORD = 2
         private const val CONTEXT_MENU_RESET_TERMINAL_ID = 3

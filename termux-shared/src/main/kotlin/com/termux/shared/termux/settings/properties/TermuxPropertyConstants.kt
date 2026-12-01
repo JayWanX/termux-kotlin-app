@@ -412,7 +412,9 @@ object TermuxPropertyConstants {
         KEY_DISABLE_HARDWARE_KEYBOARD_SHORTCUTS,
         KEY_DISABLE_TERMINAL_SESSION_CHANGE_TOAST,
         KEY_ENFORCE_CHAR_BASED_INPUT,
-        KEY_HIDE_SOFT_KEYBOARD_ON_STARTUP,
+        // KEY_HIDE_SOFT_KEYBOARD_ON_STARTUP deliberately lives in the default-true list now. It must
+        // not appear here as well: this set is consulted first, so leaving it in both would silently
+        // keep the old default.
         KEY_TERMINAL_ONCLICK_URL_OPEN,
         KEY_USE_CTRL_SPACE_WORKAROUND,
         KEY_USE_FULLSCREEN,
@@ -429,6 +431,18 @@ object TermuxPropertyConstants {
     @JvmField
     val TERMUX_DEFAULT_TRUE_BOOLEAN_BEHAVIOUR_PROPERTIES_LIST: Set<String> = hashSetOf(
         KEY_EXTRA_KEYS_TEXT_ALL_CAPS,
+        // The soft keyboard stays down on a cold start, which is what the app now does by default.
+        //
+        // Upstream Termux opened the keyboard immediately, which suits a tool you launch to type a
+        // command into. This app opens on a session that is often already running something, and a
+        // keyboard covering half the transcript on launch is in the way of reading it. Typing is one
+        // tap away — the extra-keys "KEYBOARD" button, or touching the terminal — and both still work
+        // exactly as before.
+        //
+        // A default rather than an unconditional hide: `hide-soft-keyboard-on-startup` in
+        // `termux.properties` remains an explicit opt-in, and this only changes what happens when the
+        // user has expressed no preference.
+        KEY_HIDE_SOFT_KEYBOARD_ON_STARTUP,
         KEY_RUN_TERMUX_AM_SOCKET_SERVER
     )
 

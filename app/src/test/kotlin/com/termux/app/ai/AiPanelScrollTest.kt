@@ -1,76 +1,103 @@
 package com.termux.app.ai
 
-import org.junit.Assert.assertEquals
+import androidx.compose.foundation.lazy.LazyListState
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Tests the decision that keeps a streaming reply's tail in view.
+ * Tests the rule that decides when the transcript is showing its live edge.
  *
- * This is the logic behind the "the panel keeps flickering while the model writes" report. The old
- * effect called `scrollToItem(lastIndex)`, which aligns the item's **top** with the viewport top; for a
- * reply taller than the panel that re-anchored the transcript to the start of the message on every
- * token, and the next token did it again.
+ * The panel's list is laid out bottom-up, so index 0 is the newest message and "at the live edge" is
+ * exactly `index == 0 && offset == 0`. That exactness is the point of the refactor: the previous
+ * version measured how far the tail overflowed the viewport and scrolled by that many pixels, with an
+ * 8px tolerance for deciding whether the user had scrolled away. Both pieces of arithmetic were places
+ * to be wrong, and both were: a small upward nudge stayed inside the tolerance, so following never
+ * disengaged and the next token pulled the transcript back down.
  *
- * An earlier attempt to pin this with a screenshot comparison was worthless and was replaced by these
- * tests: it passed even with the bug reinstated, because `isStreaming` also switches the body from
- * Markdown to plain text, so the two renders differed in their *rendering*, not in their scroll
- * position. The scroll offset is arithmetic, so it is tested as arithmetic.
+ * `tailOverflowPx` and `isAtTail` are gone, and so are the tests that pinned their arithmetic. Testing
+ * arithmetic that no longer exists is how the earlier round of fixes passed while the device stayed
+ * broken.
  */
 class AiPanelScrollTest {
 
-    /** A viewport 700px tall with no bottom padding, i.e. visible content ends at 700. */
-    private fun overflow(offset: Int, size: Int, viewportEnd: Int = 700, padding: Int = 0) =
-        tailOverflowPx(
-            lastItemOffset = offset,
-            lastItemSize = size,
-            viewportEndOffset = viewportEnd,
-            afterContentPadding = padding,
+    /**
+     * A [LazyListState] positioned programmatically.
+     *
+     * `scrollToItem` is not usable here — it suspends — so the position is set through the same
+     * observable properties the production rule reads.
+     */
+    private fun stateAt(index: Int, offset: Int = 0): LazyListState =
+        LazyListState(firstVisibleItemIndex = index, firstVisibleItemScrollOffset = offset)
+
+    @Test
+    fun `a fresh list is at the live edge`() {
+        assertTrue(isAtLiveEdge(stateAt(index = 0)))
+    }
+
+    @Test
+    fun `index zero with no offset is the live edge`() {
+        assertTrue(isAtLiveEdge(stateAt(index = 0, offset = 0)))
+    }
+
+    @Test
+    fun `any offset at index zero is off the live edge`() {
+        // The case the old tolerance let through: scrolled up by less than the slack, so the list
+        // still reported "at the tail" and following re-armed under the user's finger.
+        assertFalse(isAtLiveEdge(stateAt(index = 0, offset = 1)))
+    }
+
+    @Test
+    fun `being further up the transcript is off the live edge`() {
+        assertFalse(isAtLiveEdge(stateAt(index = 3)))
+    }
+
+    @Test
+    fun `scrolled deep into history is off the live edge`() {
+        assertFalse(isAtLiveEdge(stateAt(index = 55, offset = 240)))
+    }
+
+    @Test
+    fun `the signal changes when the transcript grows`() {
+        // This is what makes the anchoring effect run for a streamed token. The effect is launched
+        // once and observes, so a signal that does not change on growth would mean the panel never
+        // followed at all.
+        val before = FollowSignal(
+            following = true,
+            messageCount = 2,
+            lastMessageTextLength = 10,
+            stepsSignature = "0:false,0:false",
         )
+        val after = before.copy(lastMessageTextLength = 11)
 
-    @Test
-    fun `an item shorter than the viewport does not scroll`() {
-        // Top at 100, 200 tall: its bottom at 300 is well above the fold at 700.
-        assertTrue(overflow(offset = 100, size = 200) <= 0)
+        assertTrue("Streaming must produce a new signal", before != after)
     }
 
     @Test
-    fun `an item entirely visible does not scroll`() {
-        // Bottom lands exactly on the fold: nothing to reveal.
-        assertEquals(0, overflow(offset = 500, size = 200))
+    fun `the signal changes when a tool section is expanded`() {
+        // Expanding a section changes the transcript's height without changing any text, which was
+        // the case the old content key missed entirely.
+        val collapsed = FollowSignal(
+            following = true,
+            messageCount = 1,
+            lastMessageTextLength = 10,
+            stepsSignature = "2:false",
+        )
+        val expanded = collapsed.copy(stepsSignature = "2:true")
+
+        assertTrue("Toggling steps must produce a new signal", collapsed != expanded)
     }
 
     @Test
-    fun `an item overflowing the viewport scrolls by exactly the overflow`() {
-        // The reported case: a long reply starting above the fold and ending 300px below it.
-        // Bottom is at 1000, the fold is at 700, so 300px must be scrolled to reach the tail.
-        assertEquals(300, overflow(offset = 100, size = 900))
-    }
-
-    @Test
-    fun `a reply several screens tall still scrolls only by its overflow`() {
-        // 3000px tall item whose top is off-screen at -2000: bottom at 1000, so overflow is 300,
-        // not the item's height. Using the height here would scroll the tail off the top.
-        assertEquals(300, overflow(offset = -2000, size = 3000))
-    }
-
-    @Test
-    fun `bottom padding is excluded from the visible area`() {
-        // With 20px of after-content padding the fold is effectively at 680, so the overflow is 20 more.
-        assertEquals(320, overflow(offset = 100, size = 900, padding = 20))
-    }
-
-    @Test
-    fun `the newest text stays at the tail as the bubble grows`() {
-        // Simulates three deltas of a streaming reply: each one lengthens the item, and the scroll
-        // amount must track the growth rather than reverting to the item's top.
-        val start = overflow(offset = 100, size = 900)
-        val grew = overflow(offset = 100, size = 1000)
-        val grewMore = overflow(offset = 100, size = 1100)
-
-        assertEquals(300, start)
-        assertEquals(400, grew)
-        assertEquals(500, grewMore)
-        assertTrue("Each delta must scroll further, never less", start < grew && grew < grewMore)
+    fun `no new signal is produced when nothing the panel renders has changed`() {
+        // Equality is what keeps this off the hot path: an identical signal must not rescan, or the
+        // effect would jump on every recomposition rather than on every token.
+        val signal = FollowSignal(
+            following = true,
+            messageCount = 1,
+            lastMessageTextLength = 10,
+            stepsSignature = "0:false",
+        )
+        assertTrue("An identical signal must compare equal", signal == signal.copy())
     }
 }

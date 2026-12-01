@@ -85,7 +85,7 @@ internal class PanelScrollHarness(
     }
 
     /** A transcript of [count] short messages, tall enough to overflow the panel. */
-    fun streamingMessages(count: Int = 60): SessionState = SessionState(
+    fun streamingMessages(count: Int = 60, running: Boolean = true): SessionState = SessionState(
         messages = (0 until count).map { i ->
             TurnMessage(
                 id = "m$i",
@@ -93,7 +93,7 @@ internal class PanelScrollHarness(
                 text = "第 $i 条消息：这是一段用于撑高列表的文本内容，需要足够长以便换行。",
             )
         },
-        isRunning = true,
+        isRunning = running,
     )
 
     /**
@@ -115,6 +115,31 @@ internal class PanelScrollHarness(
 
     fun requireListState(): LazyListState =
         listState ?: throw AssertionError("The panel never created a LazyListState")
+
+    /**
+     * Asserts the transcript is packed against the bottom of the list, i.e. it is laid out bottom-up.
+     *
+     * This is the only observable that distinguishes the two layouts, and it was found by measuring
+     * rather than by assuming: with the same three short messages in a 420px panel, a bottom-up list
+     * placed them at offsets 94/156/218 and a top-down one at 0/62/124. Both report
+     * `firstVisibleItemIndex == 0` at the live edge, so index and offset alone cannot tell them apart —
+     * which is why this checks where the content actually sits.
+     *
+     * A short transcript is required: a full one leaves no slack, and both layouts then fill the
+     * viewport identically.
+     */
+    fun assertPackedToBottom() {
+        val info = requireListState().layoutInfo
+        val first = info.visibleItemsInfo.firstOrNull()
+            ?: throw AssertionError("Nothing was laid out")
+        if (first.offset <= info.beforeContentPadding) {
+            throw AssertionError(
+                "The transcript must be laid out bottom-up (newest at the bottom of the viewport); " +
+                    "the first item sits at offset=${first.offset} with " +
+                    "beforeContentPadding=${info.beforeContentPadding}, which is a top-packed list",
+            )
+        }
+    }
 
     /** Fails loudly when the transcript is not tall enough for the assertion to mean anything. */
     fun assertOverflows() {

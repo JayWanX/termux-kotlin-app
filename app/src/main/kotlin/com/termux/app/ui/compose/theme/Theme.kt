@@ -6,7 +6,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -62,8 +62,19 @@ fun TermuxTheme(
 
     val view = LocalView.current
     if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as Activity).window
+        // Keyed, not a bare `SideEffect`.
+        //
+        // `SideEffect` runs after *every* successful composition, and during streaming the assistant
+        // panel recomposes once per token. Each of those runs assigned `window.statusBarColor` and
+        // toggled the system bar appearance, which is a window-level operation: it can force the
+        // decor view to redraw and, on some ROMs, to re-run its layout. The panel was therefore
+        // doing window work dozens of times a second while text arrived, which is the "the panel and
+        // the bubble keep flickering" report.
+        //
+        // `LaunchedEffect` with these two keys does that work only when the answer actually changes —
+        // once per theme switch, which is what it is for.
+        LaunchedEffect(surface, isDark) {
+            val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
             window.statusBarColor = surface.toArgb()
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !isDark

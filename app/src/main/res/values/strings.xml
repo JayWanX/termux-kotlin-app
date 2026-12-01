@@ -71,9 +71,10 @@
     <string name="msg_select_url_copied_to_clipboard">URL copied to clipboard</string>
 
 
-    <string name="action_share_selected_text">Share selected text</string>
-    <string name="title_share_selected_text">Terminal Text</string>
-    <string name="title_share_selected_text_with">Send selected text to:</string>
+    <!-- Removed: action_share_selected_text, title_share_selected_text and
+         title_share_selected_text_with. The context-menu entry they labelled was removed with them:
+         it only appeared long after its selection was gone, and Copy in the selection toolbar
+         already covers the same need. -->
 
     <string name="action_autofill_username">Autofill username</string>
     <string name="action_autofill_password">Autofill password</string>

@@ -71,9 +71,9 @@
     <string name="msg_select_url_copied_to_clipboard">网址已复制到剪贴板</string>
 
 
-    <string name="action_share_selected_text">分享所选文本</string>
-    <string name="title_share_selected_text">终端文本</string>
-    <string name="title_share_selected_text_with">将所选文本发送到：</string>
+    <!-- 已移除：action_share_selected_text、title_share_selected_text、
+         title_share_selected_text_with。对应的上下文菜单项一并删除：它只会在选中内容早已消失后
+         才出现，而选择工具栏里的「复制」已经覆盖了同样的需求。 -->
 
     <string name="action_autofill_username">自动填充用户名</string>
     <string name="action_autofill_password">自动填充密码</string>

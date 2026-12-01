@@ -13,7 +13,6 @@ import android.widget.ListView
 import com.termux.R
 import com.termux.app.TermuxActivity
 import com.termux.app.terminal.io.KeyboardShortcut
-import com.termux.shared.data.DataUtils
 import com.termux.shared.interact.ShareUtils
 import com.termux.shared.logger.Logger
 import com.termux.shared.shell.ShellUtils
@@ -489,15 +488,6 @@ class TermuxTerminalViewClient(
         } else {
             mActivity.terminalView.setTerminalCursorBlinkerState(false, true)
         }
-    }
-
-    fun shareSelectedText() {
-        val selectedText = mActivity.terminalView.storedSelectedText
-        if (DataUtils.isNullOrEmpty(selectedText)) return
-        ShareUtils.shareText(
-            mActivity, mActivity.getString(R.string.title_share_selected_text),
-            selectedText ?: "", mActivity.getString(R.string.title_share_selected_text_with)
-        )
     }
 
     fun showUrlSelection() {
