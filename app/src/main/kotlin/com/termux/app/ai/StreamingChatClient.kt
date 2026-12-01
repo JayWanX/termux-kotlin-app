@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit
  *    complete, so they are accumulated here and emitted once the stream ends. Dropping them would make
  *    streaming and tools mutually exclusive, which is the limitation this design avoids.
  */
-class StreamingChatClient(
+open class StreamingChatClient(
     private val config: AiConfig,
     private val client: OkHttpClient = defaultClient(),
 ) {
@@ -75,7 +75,7 @@ class StreamingChatClient(
      * Emits text deltas as they arrive. When the stream finishes, [Completion] carries the assembled
      * content and any tool calls that were requested.
      */
-    fun stream(
+    open fun stream(
         messages: List<ChatMsg>,
         tools: List<ToolSpec>,
         onDelta: (String) -> Unit,

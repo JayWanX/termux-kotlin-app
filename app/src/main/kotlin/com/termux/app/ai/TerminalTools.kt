@@ -38,6 +38,17 @@ object TerminalTools {
         JSONObject().put("type", "integer").put("description", description)
 
     /**
+     * Human-readable session state, shared by every place the model sees a state so the vocabulary
+     * stays one set (running/exited/idle) instead of leaking Kotlin class names.
+     */
+    fun describe(state: TerminalState): String = when (state) {
+        TerminalState.NoSession -> "no session"
+        is TerminalState.Dead -> "exited" + (state.exitStatus?.let { " (status $it)" } ?: "")
+        is TerminalState.Busy -> "running"
+        is TerminalState.Idle -> "idle (no output for ${state.silenceMs} ms)"
+    }
+
+    /**
      * Reads the current terminal contents.
      *
      * Returns a compact, factual rendering: session state, cursor, working directory, the visible
@@ -46,16 +57,15 @@ object TerminalTools {
     class ReadTerminalTool : AgentTool {
         override val spec = ToolSpec(
             name = "read_terminal",
-            description = "Read what the terminal currently shows. Returns the session state, " +
-                "working directory and the visible screen plus recent scrollback. Use this before " +
-                "assuming what happened.",
+            description = "Read the terminal: session state, cwd, visible screen and recent " +
+                "scrollback. Use when the snapshot in the conversation is not enough.",
             parameters = JSONObject()
                 .put("type", "object")
                 .put(
                     "properties",
                     JSONObject().put(
                         "max_chars",
-                        integerProperty("Maximum characters of terminal text to return."),
+                        integerProperty("Maximum characters of terminal text to return (default 8000)."),
                     ),
                 )
                 .put("required", JSONArray()),
@@ -70,7 +80,7 @@ object TerminalTools {
 
         /** Renders a snapshot as the text the model sees. Facts only, no interpretation. */
         fun format(snapshot: TerminalSnapshot): String = buildString {
-            appendLine("state: ${describe(snapshot.state)}")
+            appendLine("state: ${TerminalTools.describe(snapshot.state)}")
             snapshot.cwd?.let { appendLine("cwd: $it") }
             snapshot.title?.let { appendLine("title: $it") }
             appendLine("cursor: row=${snapshot.cursorRow} col=${snapshot.cursorCol} " +
@@ -91,13 +101,6 @@ object TerminalTools {
                 appendLine("(output truncated)")
             }
         }.trim()
-
-        private fun describe(state: TerminalState): String = when (state) {
-            TerminalState.NoSession -> "no session"
-            is TerminalState.Dead -> "exited" + (state.exitStatus?.let { " (status $it)" } ?: "")
-            is TerminalState.Busy -> "running"
-            is TerminalState.Idle -> "idle (no output for ${state.silenceMs} ms)"
-        }
     }
 
     /**
@@ -109,8 +112,8 @@ object TerminalTools {
     class SendCommandTool : AgentTool {
         override val spec = ToolSpec(
             name = "send_command",
-            description = "Run a shell command in the terminal and wait for it to finish. " +
-                "Returns the exit status and the resulting terminal output. Prefer one command at a time.",
+            description = "Run a shell command and wait for it to finish. Returns exit_status " +
+                "and the visible screen; call read_terminal for scrollback.",
             parameters = JSONObject()
                 .put("type", "object")
                 .put(
@@ -119,7 +122,10 @@ object TerminalTools {
                         .put("command", stringProperty("The shell command to run."))
                         .put(
                             "timeout_ms",
-                            integerProperty("How long to wait before giving up, in milliseconds."),
+                            integerProperty(
+                                "Milliseconds to wait (default 30000, max 1800000). " +
+                                    "On timeout the command keeps running.",
+                            ),
                         ),
                 )
                 .put("required", JSONArray().put("command")),
@@ -137,9 +143,13 @@ object TerminalTools {
             val outcome = context.terminal.sendCommandWithSentinel(command, timeout)
             return ToolResult.Ok(buildString {
                 appendLine("exit_status: ${outcome.exitStatus ?: "unknown (still running or interrupted)"}")
-                appendLine("state: ${outcome.state::class.simpleName}")
+                appendLine("state: ${TerminalTools.describe(outcome.state)}")
                 appendLine("--- output ---")
-                append(outcome.snapshot.visibleText.take(4000))
+                val screen = outcome.snapshot.visibleText
+                append(screen.take(4000))
+                if (screen.length > 4000 || outcome.snapshot.isTruncated) {
+                    append("\n[output truncated — read_terminal for scrollback]")
+                }
             }.trim())
         }
     }
@@ -148,8 +158,8 @@ object TerminalTools {
     class SendKeyTool : AgentTool {
         override val spec = ToolSpec(
             name = "send_key",
-            description = "Send a single control key to the terminal. Use CTRL_C to interrupt a " +
-                "running command, ENTER to confirm a prompt.",
+            description = "Send one key: CTRL_C interrupts a running command, ENTER answers a " +
+                "prompt, ESC/arrows drive full-screen apps (vim, less, top).",
             parameters = JSONObject()
                 .put("type", "object")
                 .put(

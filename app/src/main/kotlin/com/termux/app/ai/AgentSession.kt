@@ -231,9 +231,12 @@ class AgentSession(
             // model that silently chose to say nothing, which is exactly the "no reaction" the panel
             // used to show when the endpoint was unreachable.
             is AgentResult.Failed -> showFailure(assistantMessage.id, result.message)
-            is AgentResult.RoundLimitReached,
-            AgentResult.Cancelled,
-            -> Unit
+            // Record the notice so the conversation stays well-formed: without an assistant entry
+            // the next message would be two user turns in a row, and "继续" would have nothing to
+            // refer to. The turn's own tool calls are not replayed (by design), so the wording
+            // promises re-orientation from the fresh snapshot, not a resume of the lost context.
+            is AgentResult.RoundLimitReached -> history += ChatMsg.assistant(result.message)
+            AgentResult.Cancelled -> Unit
         }
         return result
     }

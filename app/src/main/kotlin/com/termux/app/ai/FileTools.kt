@@ -113,8 +113,8 @@ object FileTools {
     class ReadFileTool : AgentTool {
         override val spec = ToolSpec(
             name = "read_file",
-            description = "Read a text file. Returns lines with line numbers. Use offset/limit for " +
-                "large files instead of reading everything. Refuses binary files.",
+            description = "Read a text file with numbered lines. Use offset/limit for large " +
+                "files. Binary files and files over 32 MB are rejected.",
             parameters = JSONObject()
                 .put("type", "object")
                 .put(
@@ -123,9 +123,12 @@ object FileTools {
                         .put("path", stringProperty("Absolute path, or a path relative to ~."))
                         .put(
                             "offset",
-                            integerProperty("Zero-based line to start at. Use this to page through big files."),
+                            integerProperty(
+                                "Zero-based index of the first line to return; " +
+                                    "to continue after displayed line N, pass offset=N.",
+                            ),
                         )
-                        .put("limit", integerProperty("Maximum number of lines to return.")),
+                        .put("limit", integerProperty("Maximum lines to return (default 2000).")),
                 )
                 .put("required", JSONArray().put("path")),
             risk = RiskLevel.SAFE,
@@ -144,7 +147,8 @@ object FileTools {
                 if (file.length() > FileSandbox.MAX_READ_BYTES) {
                     return@withContext ToolResult.Failed(
                         "file is too large (${FileSandbox.formatSize(file.length())}); " +
-                            "read a range with offset/limit",
+                            "the read limit is 32 MB — use send_command with head/tail/sed " +
+                            "to extract what you need",
                     )
                 }
                 if (FileSandbox.isBinary(file)) {
@@ -190,8 +194,7 @@ object FileTools {
     class ListFilesTool : AgentTool {
         override val spec = ToolSpec(
             name = "list_files",
-            description = "List a directory. Directories are marked with a trailing slash. " +
-                "Use this before reading or editing so you know what exists.",
+            description = "List a directory; directories end with /.",
             parameters = JSONObject()
                 .put("type", "object")
                 .put(
@@ -200,9 +203,12 @@ object FileTools {
                         .put("path", stringProperty("Directory path; defaults to ~ if omitted."))
                         .put(
                             "recursive",
-                            booleanProperty("Recurse into subdirectories. Use sparingly."),
+                            booleanProperty("Recurse into subdirectories (max depth 8)."),
                         )
-                        .put("max_entries", integerProperty("Maximum entries to return.")),
+                        .put(
+                            "max_entries",
+                            integerProperty("Maximum entries to return (default 200, max 2000)."),
+                        ),
                 )
                 .put("required", JSONArray()),
             risk = RiskLevel.SAFE,
@@ -284,9 +290,8 @@ object FileTools {
     class EditFileTool : AgentTool {
         override val spec = ToolSpec(
             name = "edit_file",
-            description = "Edit a text file by replacing an exact string. This is the preferred way to " +
-                "change files: it is precise and does not require rewriting the whole file. " +
-                "If old_string occurs more than once, either make it unique or set replace_all.",
+            description = "Replace an exact string in a text file — the preferred way to " +
+                "change files. old_string must be unique unless replace_all.",
             parameters = JSONObject()
                 .put("type", "object")
                 .put(
@@ -395,9 +400,9 @@ object FileTools {
     class MultiEditTool : AgentTool {
         override val spec = ToolSpec(
             name = "multi_edit",
-            description = "Apply several exact-string replacements to one file in a single call, " +
-                "all-or-nothing. Prefer this over repeated edit_file calls when changing multiple " +
-                "places in the same file.",
+            description = "Apply several exact-string replacements to one file in one call " +
+                "(all-or-nothing). Prefer over repeated edit_file calls; each old_string must " +
+                "match exactly once.",
             parameters = JSONObject()
                 .put("type", "object")
                 .put(
@@ -497,8 +502,8 @@ object FileTools {
     class WriteFileTool : AgentTool {
         override val spec = ToolSpec(
             name = "write_file",
-            description = "Create or fully overwrite a file. For changing part of an existing file " +
-                "prefer edit_file, which is cheaper and safer. Creates parent directories as needed.",
+            description = "Create or fully overwrite a file (creates parent directories). " +
+                "For partial changes use edit_file instead.",
             parameters = JSONObject()
                 .put("type", "object")
                 .put(
@@ -638,7 +643,7 @@ object FileTools {
     class DeleteFileTool : AgentTool {
         override val spec = ToolSpec(
             name = "delete_file",
-            description = "Delete a file or directory. Always requires user approval.",
+            description = "Delete a file or directory. Non-empty directories require recursive=true.",
             parameters = JSONObject()
                 .put("type", "object")
                 .put(

@@ -53,7 +53,7 @@ sealed interface AgentEvent {
 /** The outcome of one user turn. */
 sealed interface AgentResult {
     data class Done(val text: String) : AgentResult
-    data class RoundLimitReached(val maxRounds: Int) : AgentResult
+    data class RoundLimitReached(val maxRounds: Int, val message: String) : AgentResult
     data class Failed(val message: String) : AgentResult
     data object Cancelled : AgentResult
 }
@@ -91,24 +91,13 @@ class AgentLoop(
 
         /** The system prompt. Short on purpose: every token here costs on every round. */
         val SYSTEM_PROMPT: String = """
-            You are a terminal assistant inside a Termux Android terminal. You operate the user's real shell and can read and edit files.
+            You are an assistant inside Termux (Android). You operate the user's real shell and can read and edit files; paths are absolute or relative to home.
 
-            Working with the terminal:
-            - Before assuming the outcome of anything, call read_terminal.
-            - Prefer one shell command at a time, and read the result before the next.
-            - Never claim a command succeeded unless you saw its exit_status.
-            - If a full-screen app (vim, less, top) is running, either explain how to exit or send the appropriate key.
-
-            Working with files:
-            - Read before you edit. Copy old_string verbatim from read_file output; do not retype it from memory.
-            - To change part of a file use edit_file or multi_edit, never write_file. Rewriting a whole file to change a line wastes tokens and risks losing content.
-            - Batch related changes to one file into a single multi_edit call.
-            - For large files use offset/limit rather than reading everything.
-            - If edit_file reports the string occurs more than once, add surrounding context to make it unique instead of setting replace_all blindly.
-            - Files live under the Termux home directory. Paths outside it are refused.
-
-            General:
-            - If an action is destructive (deleting, moving, overwriting, changing system state, killing processes) explain what you are about to do and let the user confirm.
+            - Every request already includes a fresh terminal snapshot; call read_terminal only for more detail (scrollback, larger view).
+            - Run one command at a time and read its result. Never claim success without seeing exit_status.
+            - Full-screen apps (vim/less/top): if the task requires it, send the right key; otherwise explain how to exit.
+            - Read before editing; copy old_string verbatim from read_file output. Prefer edit_file/multi_edit over write_file; batch a file's changes into one multi_edit.
+            - Destructive actions (delete/move/overwrite, system state, kill processes): state what you are about to do before calling the tool; approval is requested when required.
             - Answer in the user's language. Be concise.
         """.trimIndent()
     }
@@ -223,9 +212,9 @@ class AgentLoop(
                 }
             }
 
-            val exhausted = "已达工具调用轮次上限（$maxRounds）。请回复“继续”以接着执行。"
+            val exhausted = "已达工具调用轮次上限（$maxRounds）。回复“继续”，我会读取当前状态后接着处理。"
             onEvent(AgentEvent.Final(exhausted))
-            return AgentResult.RoundLimitReached(maxRounds)
+            return AgentResult.RoundLimitReached(maxRounds, exhausted)
         } catch (e: CancellationException) {
             return AgentResult.Cancelled
         }
@@ -340,11 +329,15 @@ class AgentLoop(
 
     private fun formatSnapshot(snapshot: TerminalSnapshot): String = buildString {
         appendLine(SNAPSHOT_PREFIX)
-        appendLine("state: ${snapshot.state::class.simpleName}")
+        appendLine("state: ${TerminalTools.describe(snapshot.state)}")
         snapshot.cwd?.let { appendLine("cwd: $it") }
         if (snapshot.isFullScreenApp) appendLine("full-screen application active")
         appendLine("last line: ${snapshot.lastSessionLine}")
         appendLine("--- visible screen ---")
-        append(snapshot.visibleText.take(3000))
+        val screen = snapshot.visibleText
+        append(screen.take(3000))
+        if (screen.length > 3000 || snapshot.isTruncated) {
+            append("\n[screen truncated — call read_terminal for more]")
+        }
     }.trim()
 }
