@@ -288,6 +288,10 @@
     <string name="assistant_reasoning_title">启用推理</string>
     <string name="assistant_reasoning_summary">让支持该功能的模型在回答前先思考。思考内容会折叠显示，绝不会作为回复展示</string>
     <string name="assistant_reasoning_section">思考了一会儿</string>
+    <string name="assistant_steps_label">工具调用</string>
+    <string name="assistant_steps_running">正在调用</string>
+    <string name="assistant_steps_summary">%1$s · %2$s</string>
+    <string name="assistant_steps_summary_failed">%1$s · %2$s · %3$d 个失败</string>
     <string name="assistant_export_saved">已保存 %1$s</string>
     <string name="assistant_export_failed">无法保存导出内容：%1$s</string>
     <string name="assistant_export_failed_no_picker">没有可用于选择文件位置的应用</string>

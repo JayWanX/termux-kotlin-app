@@ -38,20 +38,76 @@ data class TurnMessage(
      */
     val reasoningMs: Long = 0L,
 ) {
-    /** A one-line summary of the steps, shown while collapsed. */
+    /**
+     * How many of [steps] the tool refused.
+     *
+     * One place decides this, because two places used to and they disagreed: [AgentSession] marks a
+     * step failed when its result starts with "Error" *or* "Refused", while this summary originally
+     * matched the detail text against "Error" alone. A refused step was therefore drawn in the error
+     * colour while being counted as a success in the "N failed" tally — the summary could read
+     * "0 failed" directly above a visibly failed row.
+     *
+     * Counting `isError` rather than re-deriving the answer from text also means the tally and the row's
+     * colour cannot disagree again: both read the same flag.
+     */
+    private fun failedCount(steps: List<TurnStep>): Int = steps.count { it.isError }
+
+    /**
+     * A one-line summary of the steps, shown while collapsed.
+     *
+     * English defaults here; the panel passes localized strings through [stepsSummary] instead, because
+     * a `data class` has no `Context` and this text is user-visible. The panel is the only caller.
+     *
+     * **Neither end of this line says "Done".** It said "Done · 6 steps · 1 failed", which reads as a
+     * statement that the *work* is done — but this row is the tool-call log, and "done" describes the
+     * calls, not the turn: the model may go on to call more tools, and "done" next to "1 failed" is
+     * contradictory on its face. The row now labels what it is — tool calls — and lets the count and the
+     * per-step dots carry the outcome.
+     */
     val stepsSummary: String
         get() {
             if (steps.isEmpty()) return ""
             val finished = steps.count { it.finished }
-            val failed = steps.count { it.finished && it.detail.startsWith("Error", ignoreCase = true) }
+            val failed = failedCount(steps)
             return buildString {
-                append(if (finished < steps.size) "Working" else "Done")
+                append(if (finished < steps.size) "Running" else "Tool calls")
                 append(" · ")
                 append(steps.size)
                 append(if (steps.size == 1) " step" else " steps")
                 if (failed > 0) append(" · ").append(failed).append(" failed")
             }
         }
+
+    /**
+     * The same summary, in the user's language.
+     *
+     * Separate from [stepsSummary] rather than replacing it: the data class stays free of Android
+     * dependencies so it can be constructed and asserted on in a plain JVM test, and the panel — which
+     * has a `Context` — supplies the strings.
+     *
+     * The two status words differ in meaning and are not interchangeable: `running` says calls are still
+     * arriving, while the settled state names the thing being described.
+     */
+    fun stepsSummary(context: android.content.Context): String {
+        if (steps.isEmpty()) return ""
+        val finished = steps.count { it.finished }
+        val failed = failedCount(steps)
+        val status = if (finished < steps.size) {
+            context.getString(com.termux.R.string.assistant_steps_running)
+        } else {
+            context.getString(com.termux.R.string.assistant_steps_label)
+        }
+        val count = context.resources.getQuantityString(
+            com.termux.R.plurals.assistant_steps_count,
+            steps.size,
+            steps.size,
+        )
+        return if (failed > 0) {
+            context.getString(com.termux.R.string.assistant_steps_summary_failed, status, count, failed)
+        } else {
+            context.getString(com.termux.R.string.assistant_steps_summary, status, count)
+        }
+    }
 }
 
 /**

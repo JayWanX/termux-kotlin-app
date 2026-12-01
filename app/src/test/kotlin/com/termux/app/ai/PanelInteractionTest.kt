@@ -52,14 +52,37 @@ class TurnMessageStepsTest {
     }
 
     @Test
-    fun `summary reports completion`() {
-        assertTrue(message(steps("a" to false)).stepsSummary.startsWith("Done"))
+    fun `summary names what the row lists rather than claiming the work is done`() {
+        // "Done · 6 steps · 1 failed" claimed the work was over when the row only knows that the calls
+        // it lists have finished — and it contradicted itself next to "1 failed". The row names itself
+        // instead.
+        val summary = message(steps("a" to false)).stepsSummary
+        assertTrue("The settled summary must name the row: $summary", summary.startsWith("Tool calls"))
+        assertFalse("The summary must not claim the turn is done: $summary", summary.contains("Done"))
     }
 
     @Test
     fun `summary flags failures`() {
         val msg = message(steps("ok" to false, "bad" to true))
         assertTrue(msg.stepsSummary.contains("1 failed"))
+    }
+
+    @Test
+    fun `a refused step counts as failed, not as a success`() {
+        // AgentSession marks a step failed when the result starts with "Error" *or* "Refused", while the
+        // summary used to look for "Error" alone — so a refused step was drawn red and simultaneously
+        // left out of the failure tally. The summary now counts `isError`, the same flag the row paints.
+        val refused = TurnStep(
+            label = "run",
+            detail = "Refused: not approved",
+            finished = true,
+            isError = true,
+        )
+
+        assertTrue(
+            "A refused step must appear in the failure tally",
+            message(listOf(refused)).stepsSummary.contains("1 failed"),
+        )
     }
 
     @Test

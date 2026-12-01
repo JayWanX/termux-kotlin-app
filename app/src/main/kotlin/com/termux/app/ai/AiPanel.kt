@@ -37,12 +37,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.GppMaybe
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Save
@@ -96,6 +96,7 @@ import com.termux.R
 import com.termux.app.terminal.ComposerSpec
 import com.termux.app.terminal.ComposerTint
 import com.termux.app.terminal.PanelChrome
+import com.termux.app.terminal.TerminalPalette
 import com.termux.app.ui.compose.theme.LocalTermuxPalette
 import com.termux.app.ui.compose.theme.TermuxTheme
 import com.termux.app.ui.settings.data.Theme
@@ -934,9 +935,16 @@ private fun CodeBlock(language: String, code: String) {
  * Collapsed by default and reduced to a single summary line. Tool steps are diagnostic detail, and a
  * dozen expanded command lines would bury the reply the user actually asked for.
  *
- * The summary is a tinted chip rather than a line of text: it has to read as one tappable object, and
- * an error has to be visible without expanding anything. The expanded rows then sit on a quieter
- * surface with a coloured status dot, so the shape of the transcript (reply, then detail) stays clear.
+ * The summary is a tinted chip rather than a line of text: it has to read as one tappable object. The
+ * expanded rows then sit on a quieter surface with a coloured status dot, so the shape of the
+ * transcript (reply, then detail) stays clear.
+ *
+ * **The summary row never turns red.** It used to, and that was wrong: one failed step among six drew
+ * the whole block as an error banner in a colour reserved for problems with the reply as a whole. A
+ * failed `edit` is an ordinary thing to see — the model tried, the tool refused, the turn carried on —
+ * and the failure is already stated twice: in the "1 failed" count on this row, and in red on the step
+ * that actually failed. Repeating it as an alarmed full-width block made a normal event look like the
+ * turn had gone wrong.
  */
 @Composable
 private fun StepsSection(
@@ -944,16 +952,11 @@ private fun StepsSection(
     compact: Boolean,
     onToggle: () -> Unit,
 ) {
-    val hasError = message.steps.any { it.isError }
-    val accent = if (hasError) {
-        MaterialTheme.colorScheme.error
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
     // Which step's full text is open, if any. Local to this message: two expanded steps in two replies
     // must be able to open independently, and a single panel-wide value would make the second open
     // close the first.
     var detailStep by remember(message.id) { mutableStateOf<TurnStep?>(null) }
+    val context = LocalContext.current
 
     detailStep?.let { step ->
         ToolDetailDialog(step = step, onDismiss = { detailStep = null })
@@ -964,15 +967,8 @@ private fun StepsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(7.dp))
-                .background(
-                    if (hasError) {
-                        // Tinted rather than saturated: the summary still has to read as one row among
-                        // the replies, and a full-strength error container turned it into a banner.
-                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                    },
-                )
+                // Always the quiet surface, whatever the steps did. See the note above.
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                 .clickable(onClick = onToggle)
                 .padding(horizontal = 7.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -988,18 +984,16 @@ private fun StepsSection(
                 } else {
                     "Show tool steps"
                 },
-                tint = accent,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(15.dp),
             )
             Spacer(Modifier.width(5.dp))
             Text(
-                text = message.stepsSummary,
+                // The localized overload: this row is user-visible text, and the plain
+                // `stepsSummary` property is only the English default used by plain-JVM tests.
+                text = message.stepsSummary(context),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (hasError) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (!message.stepsExpanded && !compact) {
                 Spacer(Modifier.width(6.dp))
@@ -1106,10 +1100,18 @@ internal fun formatDuration(elapsedMs: Long): String = when {
 
 @Composable
 private fun ToolStepRow(step: TurnStep, compact: Boolean, onShowFull: () -> Unit) {
+    // The dot is the only status indicator on this row, so the three states have to be three visibly
+    // different colours.
+    //
+    // They were not: the running state used `secondary`, and this app's theme maps `secondary` to the
+    // *same* value as `primary` (`secondary = primary` in TermuxTheme). A step still in flight and a
+    // step that had finished therefore drew an identical dot, and the row gave no indication of which
+    // was which until it was over. Muted grey for in-flight reads clearly against both the accent and
+    // the error colour, and matches how the rest of the panel shows "not yet resolved".
     val dot = when {
         step.isError -> MaterialTheme.colorScheme.error
         step.finished -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.secondary
+        else -> Color(LocalTermuxPalette.current.onSurfaceMuted)
     }
     // Only a step with more behind it is tappable, so the affordance never promises a dialog that would
     // just repeat the row.
@@ -1164,14 +1166,14 @@ private fun ToolStepRow(step: TurnStep, compact: Boolean, onShowFull: () -> Unit
                 )
             }
         }
-        if (step.finished && !step.isError) {
-            Icon(
-                imageVector = Icons.Filled.CheckCircle,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                modifier = Modifier.size(13.dp),
-            )
-        }
+        // No per-step status glyph at the end of the row.
+        //
+        // The leading dot already carries the status, in colour, and it is the first thing the eye
+        // lands on: primary when finished, muted while running, error when the tool refused. A ✕ or
+        // ✓ trailing every row said the same thing a second time and pushed the row's real content —
+        // the label and the result — leftwards. The one thing kept from that attempt was giving a
+        // failure the same *shape* of signal as a success rather than only a different colour, which
+        // the dot does by being filled in every state.
         if (tappable) {
             Icon(
                 imageVector = Icons.Filled.OpenInFull,
@@ -1264,21 +1266,59 @@ private fun copyToClipboard(context: android.content.Context, text: String) {
     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Termux", text))
 }
 
+/**
+ * The approval prompt for a command that needs to be allowed before it runs.
+ *
+ * **Not an error banner.** This used to sit on `MaterialTheme.colorScheme.errorContainer`, which read as
+ * a full-width alarm — a block of saturated red behind a label, a command and two buttons. Two things
+ * were wrong with that. The colour was never part of this app's palette: `TermuxUiColorScheme` has no
+ * `errorContainer` role, so the role fell through to Material's default `#93000A`, which has no
+ * relationship to the muted `#D99A9A` every other error in the app is drawn in. And a pending approval
+ * is not an error — it is a normal step in a turn, waiting for the user. Shouting at it made the panel
+ * feel broken at the moment the user most needs to read what they are approving.
+ *
+ * The band now uses the panel's own surface and the accent comes from the palette's `error` role, spent
+ * on the icon alone. The icon is the thing that wants attention, so it carries it at full strength while
+ * everything else stays in the ordinary text roles — vivid where it matters, calm everywhere else.
+ */
 @Composable
 private fun ConfirmationBar(summary: String, onConfirm: (Boolean) -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.errorContainer) {
+    // The icon and label share one accent: the palette's error hue, saturated up.
+    //
+    // Not the plain `error` role. That one is deliberately desaturated — it is drawn as body text for
+    // failed tool results, where a vivid red would be hard to read a whole sentence of. Here it is a
+    // single glyph and two words that have to catch the eye before the user taps Allow, so the hue is
+    // kept and only the saturation is raised. `saturate` holds the lightness, so the contrast against
+    // the band is unchanged and the colour is recognisably the same one the rest of the app uses.
+    val accent = Color(TerminalPalette.saturate(LocalTermuxPalette.current.error, 0.75f))
+    // A tinted band rather than a flat surface: it has to be visible as a separate region between the
+    // transcript and the composer without becoming a second visual weight.
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
         Column(Modifier.fillMaxWidth().padding(8.dp)) {
-            Text(
-                stringResource(R.string.assistant_approval_required),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.GppMaybe,
+                    contentDescription = null,
+                    // Full strength and saturated, unlike every other icon in the panel at 0.7–0.8
+                    // alpha: this is the one glyph that has to be noticed before the user taps Allow.
+                    tint = accent,
+                    modifier = Modifier.size(15.dp),
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    stringResource(R.string.assistant_approval_required),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent,
+                )
+            }
             Text(
                 text = summary,
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.padding(vertical = 4.dp),
+                // The command itself in ordinary text, not red: what needs reviewing is the command,
+                // and a full sentence of alert colour is harder to read than it is alarming.
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 2.dp),
             )
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 TextButton(
@@ -1287,16 +1327,21 @@ private fun ConfirmationBar(summary: String, onConfirm: (Boolean) -> Unit) {
                 ) {
                     Text(
                         stringResource(R.string.action_deny),
-                        style = MaterialTheme.typography.labelSmall
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 TextButton(
                     onClick = { onConfirm(true) },
                     contentPadding = PaddingValues(horizontal = 10.dp),
                 ) {
+                    // Allow is the affirmative action, so it carries the accent; Deny stays neutral
+                    // rather than being drawn as the destructive one, which it is not — declining just
+                    // stops the command.
                     Text(
                         stringResource(R.string.action_allow),
-                        style = MaterialTheme.typography.labelSmall
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }

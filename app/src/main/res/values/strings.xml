@@ -289,6 +289,13 @@
     <string name="assistant_reasoning_title">Enable reasoning</string>
     <string name="assistant_reasoning_summary">Let models that support it think before answering. The thinking is shown collapsed, never as the reply</string>
     <string name="assistant_reasoning_section">Thought for a moment</string>
+    <!-- The collapsed summary row above expanded tool calls.
+         "Tool calls" names what the row lists instead of saying "Done", which claimed the work was
+         finished when the row only knows the calls are. "Running" is the in-flight state. -->
+    <string name="assistant_steps_label">Tool calls</string>
+    <string name="assistant_steps_running">Running</string>
+    <string name="assistant_steps_summary">%1$s · %2$s</string>
+    <string name="assistant_steps_summary_failed">%1$s · %2$s · %3$d failed</string>
     <string name="assistant_export_saved">Saved %1$s</string>
     <string name="assistant_export_failed">Could not save the export: %1$s</string>
     <string name="assistant_export_failed_no_picker">No app available to choose a file location</string>
