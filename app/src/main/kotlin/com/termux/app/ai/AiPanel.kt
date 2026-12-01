@@ -6,7 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -57,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,6 +69,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -186,6 +191,32 @@ fun AiPanel(
 ) {
     TermuxTheme(palette = palette, theme = theme) {
         val listState = rememberLazyListState()
+
+        // Whether the transcript should keep chasing the newest text. See [FollowTailState] for the
+        // rule and why the "dragged away" flag is needed.
+        //
+        // Detecting the user's intent uses `DragInteraction`, not the scroll position: our own scrolls
+        // move the list just as a finger does, so watching the offset would disable following on the
+        // first token we scrolled ourselves. A drag interaction is emitted only for real touch input.
+        //
+        // `mutableStateOf` holds the object so `following` is a Compose state read, while the
+        // transitions stay in the tested class. Keeping a second `followTail` boolean beside it would
+        // be two sources of truth for one answer, free to drift apart.
+        val followState = remember { mutableStateOf(FollowTailState()) }
+
+        LaunchedEffect(listState) {
+            listState.interactionSource.interactions.collect { interaction ->
+                if (interaction is DragInteraction.Start) {
+                    followState.value = followState.value.onDragStart()
+                }
+            }
+        }
+
+        LaunchedEffect(listState) {
+            snapshotFlow { isAtTail(listState) }.collect { atTail ->
+                followState.value = followState.value.onPositionChanged(atTail)
+            }
+        }
         // Saveable so a rotation or activity recreation does not discard a half-typed question.
         var input by rememberSaveable { mutableStateOf("") }
         // Clearing the transcript throws away the whole conversation, so it asks first. Confirmation is
@@ -220,18 +251,52 @@ fun AiPanel(
         // is stable, and for content the user is already watching arrive, indistinguishable from
         // following.
         LaunchedEffect(state.messages.size) {
+            // A new message is a deliberate act (the user sent it), so it always brings the newest
+            // message into view even when reading history, and re-arms following for the reply that
+            // is about to stream into it. Otherwise sending from a scrolled-up position would leave
+            // the new turn off-screen.
             if (state.messages.isNotEmpty()) {
+                followState.value = followState.value.onNewMessage()
                 listState.scrollToItem(state.messages.lastIndex)
             }
         }
 
-        // While a turn is streaming, keep the growing bubble's tail in view without re-animating. This
-        // runs once per length change and is separate from the effect above so that growth does not
-        // re-trigger a jump to the item.
+        // While a turn is streaming, keep the growing bubble's tail in view.
+        //
+        // This used to call `scrollToItem(lastIndex)`, which aligns the item's *top* with the viewport
+        // top. For a reply shorter than the panel that is invisible, because the item's top and its
+        // tail are on screen together. For a reply taller than the panel — a long streaming answer,
+        // which is the normal case — every token yanked the viewport back to the start of the message,
+        // and the next token did it again. The result was the reported flicker: the transcript
+        // repeatedly jumping to the top of the reply the user was in the middle of reading.
+        //
+        // The fix is to scroll by the amount the content has actually overflowed, not to the item. The
+        // item's height is not known ahead of layout and a `scrollToItem(index, offset)` offset would
+        // have to be guessed; `scrollBy` moves relative to wherever the list already is, so it tracks
+        // the tail as the bubble grows regardless of how tall it has become.
         val streamingTextLength = state.messages.lastOrNull()?.text?.length ?: 0
-        LaunchedEffect(streamingTextLength, state.isRunning) {
-            if (state.isRunning && state.messages.isNotEmpty()) {
-                listState.scrollToItem(state.messages.lastIndex)
+        LaunchedEffect(streamingTextLength, state.isRunning, followState.value.following) {
+            if (!state.isRunning || state.messages.isEmpty()) return@LaunchedEffect
+            // Reading history: leave the viewport exactly where the user put it. This is the whole
+            // point of tracking the follow flag — while it is off the transcript keeps growing below
+            // the fold, and that is fine, because the user asked to look at something else.
+            if (!followState.value.following) return@LaunchedEffect
+            // Wait for the frame this text change produced. The effect runs as soon as the new state
+            // has been composed, but `layoutInfo` still describes the *previous* layout at that point,
+            // because measuring the taller bubble happens in the following frame. Reading it without
+            // yielding therefore scrolled by a stale, too-small amount and the list visibly caught up
+            // one frame late — a smaller version of the same flicker.
+            withFrameNanos { }
+            val layoutInfo = listState.layoutInfo
+            val lastItem = layoutInfo.visibleItemsInfo.lastOrNull() ?: return@LaunchedEffect
+            val overflow = tailOverflowPx(
+                lastItemOffset = lastItem.offset,
+                lastItemSize = lastItem.size,
+                viewportEndOffset = layoutInfo.viewportEndOffset,
+                afterContentPadding = layoutInfo.afterContentPadding,
+            )
+            if (overflow > 0) {
+                listState.scrollBy(overflow.toFloat())
             }
         }
 
@@ -1357,4 +1422,100 @@ fun describeTerminalState(state: TerminalState): String = when (state) {
     is TerminalState.Dead -> "exited" + (state.exitStatus?.let { " ($it)" } ?: "")
     is TerminalState.Busy -> "running"
     is TerminalState.Idle -> "idle"
+}
+
+/**
+ * How far the last list item's bottom extends past the viewport bottom, in pixels.
+ *
+ * Positive means the tail is below the fold and the transcript should follow it; zero or negative means
+ * the tail is already visible and scrolling would only move content the user can see.
+ *
+ * Extracted from the streaming effect so it can be tested without a device. The bug it encodes is
+ * subtle enough that a render comparison could not catch it: `scrollToItem(index)` aligns the item's
+ * top, which for a reply taller than the panel re-anchors to the beginning of the message on every
+ * token. That looked identical to "correct" in a screenshot, because both states paint the same top of
+ * the same message — the difference is the scroll position, not the pixels.
+ */
+internal fun tailOverflowPx(
+    lastItemOffset: Int,
+    lastItemSize: Int,
+    viewportEndOffset: Int,
+    afterContentPadding: Int,
+): Int {
+    val itemBottom = lastItemOffset + lastItemSize
+    val visibleBottom = viewportEndOffset - afterContentPadding
+    return itemBottom - visibleBottom
+}
+
+/**
+ * Whether the transcript is scrolled to its live edge, within a small tolerance.
+ *
+ * Used to re-arm auto-follow once the user scrolls back down. The tolerance matters: a list that is
+ * still settling after a drag, or that has one pixel of rounding left, reports a `canScrollForward`
+ * of true while being visually at the bottom, and an exact test would leave following switched off
+ * with nothing on screen to explain why.
+ *
+ * Returns true when the list cannot scroll forward at all, which covers both "already at the bottom"
+ * and "the content is shorter than the viewport".
+ */
+internal fun isAtTail(state: LazyListState, tolerancePx: Int = 8): Boolean {
+    val info = state.layoutInfo
+    val lastItem = info.visibleItemsInfo.lastOrNull() ?: return true
+    val itemBottom = lastItem.offset + lastItem.size
+    val visibleBottom = info.viewportEndOffset - info.afterContentPadding
+    return itemBottom - visibleBottom <= tolerancePx
+}
+
+/**
+ * Decides whether the transcript should keep chasing the newest text.
+ *
+ * Extracted from [AiPanel] so the transitions can be tested as plain logic. The rule is: follow the
+ * tail until the user drags the list away, stay put while they read, resume once they return to the
+ * bottom, and always jump for a message the user just sent.
+ *
+ * The subtle part is [draggedAwayFromTail]. A naive "resume when at the bottom" re-arms follow on the
+ * very next position callback after a small upward nudge, because a nudge never leaves the tail
+ * tolerance — so the next token immediately drags the transcript back down and scrolling up a few
+ * pixels becomes impossible. Requiring the user to have actually left the bottom first is what makes
+ * the gesture usable.
+ */
+internal class FollowTailState {
+
+    /** True while new text should scroll itself into view. */
+    var following: Boolean = true
+        private set
+
+    /** True once a drag has carried the viewport out of the tail tolerance. */
+    private var draggedAwayFromTail: Boolean = false
+
+    /**
+     * Records the start of a real touch drag; our own scrolls never call this.
+     *
+     * Returns self so the composable can assign it back to the `mutableStateOf` holder, which is what
+     * makes `following` observable without keeping a parallel boolean beside it.
+     */
+    fun onDragStart(): FollowTailState = apply {
+        following = false
+        draggedAwayFromTail = false
+    }
+
+    /**
+     * Records that the scroll position changed.
+     *
+     * @param atTail whether [isAtTail] reports true for the new position.
+     */
+    fun onPositionChanged(atTail: Boolean): FollowTailState = apply {
+        if (atTail) {
+            // Only a user who left and came back asks to follow again.
+            if (draggedAwayFromTail) following = true
+        } else if (!following) {
+            draggedAwayFromTail = true
+        }
+    }
+
+    /** The user sent a message: bring it into view and follow its reply. */
+    fun onNewMessage(): FollowTailState = apply {
+        following = true
+        draggedAwayFromTail = false
+    }
 }
