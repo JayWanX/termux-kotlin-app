@@ -188,18 +188,111 @@ class SettingsWiringTest {
     }
 
     @Test
-    fun `the styling screen applies palettes through the settings store`() {
-        // It used to call `StylingManager.setColorScheme`, which wrote `colors.properties` and then recorded
-        // the name in its own DataStore — two writers, one reader, and the reader was the wrong one.
-        val activity = source("StylingActivity")
+    fun `there is only one settings screen`() {
+        // A standalone styling activity used to hold a second copy of the palette picker and the
+        // font-size slider. The two copies disagreed about the slider's range — 8–32 with 23 steps, and
+        // 6–42 with 35 — so the same setting had two answers depending on which screen you opened. One
+        // screen is what makes that class of disagreement impossible rather than merely fixed.
         assertTrue(
-            "StylingActivity must apply a palette through the store",
-            activity.contains("settingsStore.setColorScheme("),
+            "a second settings surface reappeared (StylingActivity)",
+            sources().keys.none { it.nameWithoutExtension == "StylingActivity" },
         )
         assertTrue(
-            "StylingActivity must not keep its own writer",
-            !activity.contains("stylingManager.setColorScheme("),
+            "a second settings surface reappeared (StylingTabs)",
+            sources().keys.none { it.nameWithoutExtension == "StylingTabs" },
         )
+
+        val manifest = java.io.File("src/main/AndroidManifest.xml")
+            .takeIf { it.isFile }
+            ?: java.io.File("../app/src/main/AndroidManifest.xml")
+        assertTrue("manifest not found", manifest.isFile)
+        assertTrue(
+            "the styling activity is still registered in the manifest",
+            !manifest.readText().contains("StylingActivity"),
+        )
+    }
+
+    @Test
+    fun `the palette is applied through the settings store`() {
+        // It used to go through `StylingManager.setColorScheme`, which wrote `colors.properties` and then
+        // recorded the name in its own DataStore — two writers, one reader, and the reader was the wrong
+        // one.
+        val viewModel = source("SettingsViewModel")
+        assertTrue(
+            "the settings view model must apply a palette through the store",
+            viewModel.contains("settingsStore.setColorScheme("),
+        )
+        assertTrue(
+            "the styling manager must not keep a second writer",
+            !source("StylingManager").contains("fun setColorScheme("),
+        )
+    }
+
+    @Test
+    fun `the settings screen colours itself from the store, not from a value read once`() {
+        // The activity resolved `preferredPaletteIsDark` in `onCreate` and passed the answer as a constant,
+        // so choosing a palette while this screen was in front could not change it: nothing re-read the
+        // file. The palette now comes from the settings flow, which re-emits on the write that applies it.
+        val navigation = source("SettingsNavigation")
+        assertTrue(
+            "the screen must derive its palette from the settings flow",
+            navigation.contains("settingsStore.settingsFlow"),
+        )
+        assertTrue(
+            "the window background must follow the palette, or the strip behind the status bar keeps the " +
+                "old one",
+            navigation.contains("setBackgroundDrawable"),
+        )
+    }
+
+    @Test
+    fun `settings remain reachable when the toolbar is off`() {
+        // The toolbar's MORE key was the only touch route into settings, and "show toolbar" is itself a
+        // setting — so switching it off removed the only way to switch it back on.
+        assertTrue(
+            "the session panel must offer an entry into settings",
+            source("SessionListPanelView").contains("onOpenSettings"),
+        )
+        assertTrue(
+            "the activity must re-apply the toolbar's visibility on reload",
+            source("TermuxActivity").contains("applyTerminalToolbarVisibility"),
+        )
+    }
+
+    @Test
+    fun `the font catalogue is not a field waiting for an injector`() {
+        // It carried `@Inject` on a class that is not a Hilt entry point, so nothing ever assigned it: the
+        // field stayed null, its one use site threw every time, and a `catch (Exception)` absorbed the NPE.
+        // The symptom was "the font never changes" rather than a crash, which is why it survived a round.
+        val activity = source("TermuxActivity")
+        assertTrue(
+            "TermuxActivity is not a Hilt entry point; a @Inject field there is never populated",
+            // The annotation as code, not the word in the explanation that records why it is gone.
+            !Regex("""^\s*@(javax\.inject\.)?Inject\s*$""", RegexOption.MULTILINE).containsMatchIn(activity),
+        )
+        assertTrue(
+            "the catalogue must be constructed here",
+            activity.contains("com.termux.app.styling.TerminalFonts("),
+        )
+        assertTrue(
+            "the font call must not be swallowed again",
+            !source("TermuxTerminalSessionActivityClient")
+                .contains("Error in checkForFontAndColors"),
+        )
+    }
+
+    @Test
+    fun `the font size has one range`() {
+        // Two screens once offered this setting with different ranges and different step counts. Named
+        // constants mean a second copy shows up in review instead of quietly diverging.
+        val offenders = sources().filter { (file, text) ->
+            // A *literal* range, i.e. a number on the left of `..`. Passing a parameter through to the
+            // slider is not a second definition of the range, and neither is the named object itself.
+            Regex("""valueRange\s*=\s*[\d.]+\s*f?\s*\.\.""")
+                .containsMatchIn(text) &&
+                file.nameWithoutExtension != "SettingsWiringTest"
+        }.keys.map { it.name }
+        assertTrue("font size range duplicated in $offenders", offenders.isEmpty())
     }
 
     @Test

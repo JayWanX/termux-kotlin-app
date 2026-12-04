@@ -15,21 +15,53 @@ import javax.inject.Inject
  * single place that knows where the terminal reads them from. That indirection is the point: the screen used
  * to write a DataStore the terminal never consulted, so most switches did nothing.
  *
- * There is no theme state here any more. Choosing a palette belongs to the styling screen, which writes
- * `colors.properties`; this screen's "theme" row is a link to it rather than a second picker over a second
- * catalogue that could not reach the terminal.
+ * The palette and font catalogues are exposed from here rather than read inside the composables. Both go to
+ * disk — a directory listing, plus a JSON parse per user palette — and the settings flow re-emits on every
+ * write, so reading them in composition would do that work once per keystroke of a slider drag.
  */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settingsStore: TerminalSettingsStore,
     private val profileRepository: ProfileRepository,
+    private val stylingManager: com.termux.app.styling.StylingManager,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
+
+    private companion object {
+        const val LOG_TAG = "SettingsViewModel"
+    }
 
     // ========== Settings State ==========
 
     /** Current settings, emitting on every change. The store primes the palette name itself. */
     val settings: StateFlow<TermuxSettings?> = settingsStore.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /**
+     * The palettes and fonts that actually exist, resolved once.
+     *
+     * `Eagerly` so the collections are ready before the first frame that needs them, and as `StateFlow`s so
+     * recomposition reads a value rather than triggering a disk read.
+     */
+    val schemes: StateFlow<List<com.termux.app.styling.ColorScheme>> =
+        MutableStateFlow(stylingManager.getAvailableSchemes())
+
+    val fonts: StateFlow<List<com.termux.app.styling.TerminalFonts.Entry>> =
+        MutableStateFlow(stylingManager.getAvailableFonts())
+
+    /** The face [name] renders with, for a preview. Cheap after the first call: the typeface is cached. */
+    fun typefaceOf(name: String): android.graphics.Typeface? =
+        runCatching { stylingManager.typefaceOf(name) }.getOrNull()
+
+    /**
+     * The assistant's configuration.
+     *
+     * A flow of a snapshot rather than of the live [com.termux.app.ai.AiConfig] object: that object reads
+     * straight through to `SharedPreferences` on every property access, so emitting it would give the UI
+     * something that never notifies. The snapshot is re-emitted after each write here.
+     */
+    private val _aiConfig = MutableStateFlow(readAiConfig())
+    val aiConfig: StateFlow<com.termux.app.ai.AiConfig.Snapshot?> = _aiConfig.asStateFlow()
 
     // ========== Profile State ==========
 
@@ -92,6 +124,68 @@ class SettingsViewModel @Inject constructor(
     // ========== Appearance Actions ==========
 
     fun updateFontSize(size: Int) = launchWrite { settingsStore.setFontSize(size) }
+
+    fun updateFont(name: String) = launchWrite { settingsStore.setFont(name) }
+
+    /**
+     * Applies a palette through the store, which writes `colors.properties` and remembers the name.
+     *
+     * The screen derives its own colours from [settings], so the page repaints from this write rather than
+     * needing to be rebuilt for it. A light/dark *family* change additionally rebuilds the window, because
+     * the activity theme and the band behind the translucent status bar are decided before `onCreate`.
+     */
+    fun updateColorScheme(scheme: com.termux.app.styling.ColorScheme) = launchWrite {
+        settingsStore.setColorScheme(scheme.name, scheme.toColorsProperties())
+    }
+
+    fun updateCursorBlink(enabled: Boolean) = launchWrite { settingsStore.setCursorBlink(enabled) }
+
+    fun updateCursorStyle(style: CursorStyle) = launchWrite { settingsStore.setCursorStyle(style) }
+
+    // ========== Assistant Actions ==========
+
+    /**
+     * Assistant writes go to [com.termux.app.ai.AiConfig], not the terminal store: none of it is terminal
+     * state, and the file it lives in is encrypted. Each setter re-reads the snapshot so the rows follow
+     * the write without the screen having to know how storage works.
+     */
+    private fun writeAiConfig(block: (com.termux.app.ai.AiConfig) -> Unit) {
+        val context = appContext ?: return
+        runCatching { block(com.termux.app.ai.AiConfig.get(context)) }
+            .onFailure {
+                com.termux.shared.logger.Logger.logError(LOG_TAG, "assistant write failed: ${it.message}")
+            }
+        _aiConfig.value = readAiConfig()
+    }
+
+    fun updateAssistantEnabled(enabled: Boolean) = writeAiConfig { it.enabled = enabled }
+
+    fun updateAssistantConfirmCommands(enabled: Boolean) = writeAiConfig { it.confirmCommands = enabled }
+
+    fun updateAssistantConfirmFileEdits(enabled: Boolean) =
+        writeAiConfig { it.confirmFileEdits = enabled }
+
+    fun updateAssistantReasoning(enabled: Boolean) = writeAiConfig { it.reasoning = enabled }
+
+    /** Cycles through the presets, filling in the endpoint and model each represents. */
+    fun cycleAssistantPreset() = writeAiConfig { config ->
+        val presets = com.termux.app.ai.AiConfig.PRESETS
+        val index = presets.indexOfFirst { it.apiUrl.isNotEmpty() && config.apiUrl.startsWith(it.apiUrl) }
+        val next = presets[(index + 1).mod(presets.size)]
+        if (next.apiUrl.isNotEmpty()) {
+            config.apiUrl = next.apiUrl
+            config.model = next.model
+        }
+    }
+
+    private fun readAiConfig(): com.termux.app.ai.AiConfig.Snapshot? {
+        val context = appContext ?: return null
+        return runCatching { com.termux.app.ai.AiConfig.get(context).snapshot() }
+            .onFailure {
+                com.termux.shared.logger.Logger.logError(LOG_TAG, "could not read assistant config: ${it.message}")
+            }
+            .getOrNull()
+    }
 
     // ========== Behavior Actions ==========
 

@@ -322,8 +322,11 @@ repo/
 - `TerminalFonts.kt` - The one font catalogue: what ships, what the user installed, and how a font is
   installed by writing `~/.termux/font.ttf`
 - `StylingManager.kt` - The two catalogues, read-only; every write belongs to `TerminalSettingsStore`
-- `StylingTabs.kt` - The three tabs (colours, fonts, cursor and bell)
-- `StylingActivity.kt` + `StylingModule.kt` - Entry point, themed from the active palette
+- `StylingModule.kt` - Hilt DI
+
+The standalone styling screen is gone: colours and fonts are part of the one settings screen, under
+`ui/settings/SettingsSectionsAppearance.kt`. A second screen with its own copies of the same controls is how
+the two ended up with different font-size ranges.
 
 #### Termux:Widget Integration (6 files + layouts)
 - `ShortcutScanner.kt` - Scans `~/.shortcuts/`

@@ -8,7 +8,7 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceDataStore
 import androidx.preference.PreferenceFragmentCompat
 import com.termux.R
-import com.termux.app.styling.StylingActivity
+import com.termux.app.ui.settings.ComposeSettingsActivity
 import com.termux.shared.activity.ActivityUtils
 import com.termux.shared.termux.settings.preferences.TermuxAppSharedPreferences
 
@@ -23,8 +23,11 @@ class TermuxPreferencesFragment : PreferenceFragmentCompat() {
 
         setPreferencesFromResource(R.xml.termux_preferences, rootKey)
 
+        // The "Style" row used to open a standalone styling screen. Colours and fonts are part of the one
+        // settings screen now, so this row opens it rather than a second screen that had its own copy of
+        // the same controls — and its own, different, font-size range.
         findPreference<Preference>("styling")?.setOnPreferenceClickListener {
-            ActivityUtils.startActivity(context, Intent(context, StylingActivity::class.java))
+            ActivityUtils.startActivity(context, Intent(context, ComposeSettingsActivity::class.java))
             true
         }
     }

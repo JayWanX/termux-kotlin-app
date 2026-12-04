@@ -12,7 +12,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * A collapsible settings category with an icon and title.
@@ -163,6 +166,9 @@ fun SettingsSwitchItem(
 
 /**
  * A slider preference item for numeric values.
+ *
+ * @param onValueChangeFinished invoked when the thumb is released. Writes that touch disk or broadcast a
+ *   reload belong there rather than in [onValueChange], which runs once per frame of a drag.
  */
 @Composable
 fun SettingsSliderItem(
@@ -173,7 +179,8 @@ fun SettingsSliderItem(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     steps: Int = 0,
     valueLabel: String? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null
 ) {
     Column(
         modifier = modifier
@@ -203,10 +210,52 @@ fun SettingsSliderItem(
         Slider(
             value = value,
             onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
             valueRange = valueRange,
             steps = steps,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+/**
+ * A read-only row showing a value that is configured elsewhere, for settings that need a place to be seen
+ * but not a control that pretends to edit them.
+ */
+@Composable
+fun SettingsTextItem(
+    title: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    secure: Boolean = false,
+    enabled: Boolean = true
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (enabled) MaterialTheme.colorScheme.onSurface
+                   else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            style = if (secure) {
+                MaterialTheme.typography.bodyLarge.copy(letterSpacing = 2.sp)
+            } else {
+                MaterialTheme.typography.bodyMedium
+            },
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1.2f),
+            textAlign = TextAlign.End
         )
     }
 }

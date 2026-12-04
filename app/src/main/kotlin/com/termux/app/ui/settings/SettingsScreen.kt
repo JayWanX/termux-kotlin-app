@@ -1,6 +1,7 @@
 package com.termux.app.ui.settings
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -15,37 +16,47 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.termux.R
+import com.termux.app.styling.ColorScheme
+import com.termux.app.styling.TerminalFonts
 import com.termux.app.ui.settings.components.*
 import com.termux.app.ui.settings.data.*
 
 /**
- * Main Settings screen using Jetpack Compose.
- * 
- * Features:
- * - Material 3 design
- * - Searchable settings
- * - Collapsible categories
- * - Instant apply (no restart needed)
- * - Profile switching
+ * The one settings screen.
  *
- * Colour scheme and font are not here: they belong to the styling screen, which is the only screen that
- * writes `colors.properties` and `~/.termux/font.ttf`. The "theme" row links there instead of opening a
- * second picker, because a second picker is what the app used to have and it could not reach the terminal.
+ * **Four top-level categories, no nesting.** Appearance, Terminal, Assistant, App. The previous layout had
+ * a "Terminal Styling" row that opened a second full screen, and an "App settings" row inside the *About*
+ * category that opened a third — so the things a user changes most often were three taps deep, and the
+ * screen's own hierarchy said that "about this app" was a more important grouping than "configure the
+ * assistant". Neither was true.
+ *
+ * **Palette and font are inline.** They were the standalone styling screen, and keeping them there had a
+ * concrete cost: the two screens each owned a font-size slider, and they had different ranges (8–32 here,
+ * 6–42 there) and different step counts. One setting, two answers — the same shape of bug that made the
+ * palette picker's checkmark disagree with the terminal. A control that appears once cannot disagree with
+ * itself.
+ *
+ * **Colours follow the store, not a value read at creation.** The screen used to read the palette once in
+ * `onCreate` and treat it as a constant, so choosing a light palette while this screen was in front left it
+ * on the old one until the activity was destroyed. It now derives the palette from the settings flow, so
+ * the page repaints as the palette changes. See [com.termux.app.ui.settings.SettingsNavigation].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     onNavigateBack: () -> Unit,
-    onNavigateToStyling: () -> Unit = {},
     onNavigateToAppSettings: () -> Unit = {},
-    onNavigateToProfiles: () -> Unit = {}
+    onNavigateToProfiles: () -> Unit = {},
+    onPaletteFamilyChanged: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val isSearchActive by viewModel.isSearchActive.collectAsState()
     val activeProfile by viewModel.activeProfile.collectAsState()
-    
+    val schemes by viewModel.schemes.collectAsState()
+    val fonts by viewModel.fonts.collectAsState()
+
     Scaffold(
         topBar = {
             SettingsTopBar(
@@ -65,11 +76,14 @@ fun SettingsScreen(
                 SettingsContent(
                     settings = state.settings,
                     activeProfile = activeProfile,
+                    schemes = schemes,
+                    fonts = fonts,
+                    typefaceOf = viewModel::typefaceOf,
                     searchQuery = searchQuery,
                     viewModel = viewModel,
-                    onNavigateToStyling = onNavigateToStyling,
                     onNavigateToAppSettings = onNavigateToAppSettings,
                     onNavigateToProfiles = onNavigateToProfiles,
+                    onPaletteFamilyChanged = onPaletteFamilyChanged,
                     modifier = Modifier.padding(paddingValues)
                 )
             }
@@ -130,7 +144,10 @@ private fun SettingsTopBar(
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = MaterialTheme.colorScheme.surface,
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                actionIconContentColor = MaterialTheme.colorScheme.onSurface,
             )
         )
     }
@@ -140,69 +157,95 @@ private fun SettingsTopBar(
 private fun SettingsContent(
     settings: TermuxSettings,
     activeProfile: Profile?,
+    schemes: List<ColorScheme>,
+    fonts: List<TerminalFonts.Entry>,
+    typefaceOf: (String) -> android.graphics.Typeface?,
     searchQuery: String,
     viewModel: SettingsViewModel,
-    onNavigateToStyling: () -> Unit,
     onNavigateToAppSettings: () -> Unit,
     onNavigateToProfiles: () -> Unit,
+    onPaletteFamilyChanged: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(vertical = 8.dp)
     ) {
-        // Active Profile Card
         item {
             ActiveProfileCard(
                 profile = activeProfile,
                 onClick = onNavigateToProfiles,
-                isVisible = searchQuery.isEmpty() || 
+                isVisible = searchQuery.isEmpty() ||
                     "profile".contains(searchQuery, ignoreCase = true)
             )
         }
-        
-        // Appearance Section
+
         item {
             AppearanceSection(
                 settings = settings,
+                schemes = schemes,
+                fonts = fonts,
+                typefaceOf = typefaceOf,
                 searchQuery = searchQuery,
-                onFontSizeChange = viewModel::updateFontSize,
-                onNavigateToStyling = onNavigateToStyling
+                onSchemeSelected = { scheme ->
+                    viewModel.updateColorScheme(scheme)
+                    // A palette that flips dark/light has to rebuild the window: the activity theme is
+                    // chosen before `onCreate` returns, and the band behind the translucent status bar is
+                    // the *window* background, not something the composition paints.
+                    if (scheme.isDifferentFamily(settings.colorSchemeName, schemes)) {
+                        onPaletteFamilyChanged()
+                    }
+                },
+                viewModel = viewModel,
             )
         }
-        
-        // Behavior Section
+
         item {
-            BehaviorSection(
+            TerminalSection(
                 settings = settings,
                 searchQuery = searchQuery,
                 onSoftKeyboardChange = viewModel::updateSoftKeyboard,
                 onKeepScreenOnChange = viewModel::updateKeepScreenOn,
                 onToolbarVisibleChange = viewModel::updateToolbarVisible,
                 onBellChange = viewModel::updateBell,
-                onVibrationChange = viewModel::updateVibration
-            )
-        }
-        
-        // Terminal Section
-        item {
-            TerminalSection(
-                settings = settings,
-                searchQuery = searchQuery,
+                onVibrationChange = viewModel::updateVibration,
                 onBackKeyBehaviorChange = viewModel::updateBackKeyBehavior,
-                onVolumeKeysBehaviorChange = viewModel::updateVolumeKeysBehavior
+                onVolumeKeysBehaviorChange = viewModel::updateVolumeKeysBehavior,
             )
         }
-        
-        // About Section
+
         item {
-            AboutSection(
+            AssistantSection(
+                searchQuery = searchQuery,
+                viewModel = viewModel,
+            )
+        }
+
+        item {
+            AppSection(
                 searchQuery = searchQuery,
                 onResetToDefaults = viewModel::resetToDefaults,
                 onOpenAppSettings = onNavigateToAppSettings
             )
         }
     }
+}
+
+/**
+ * Whether moving to [this] scheme changes the light/dark family, and so requires a window rebuild.
+ *
+ * The terminal is rebuilt only when the family changes. The UI has exactly two palettes and the terminal
+ * has a dozen; two dark schemes produce byte-identical chrome, so rebuilding for them would flash the
+ * screen to show the same colours.
+ */
+private fun ColorScheme.isDifferentFamily(
+    currentName: String?,
+    all: List<ColorScheme>,
+): Boolean {
+    val current = all.firstOrNull { it.name == currentName } ?: return false
+    val wasDark = com.termux.shared.theme.TermuxUiColorScheme.isDarkBackground(current.background)
+    val isDark = com.termux.shared.theme.TermuxUiColorScheme.isDarkBackground(background)
+    return wasDark != isDark
 }
 
 @Composable
@@ -302,243 +345,5 @@ private fun ErrorContent(message: String, paddingValues: PaddingValues) {
                 color = MaterialTheme.colorScheme.error
             )
         }
-    }
-}
-
-// ========== Settings Sections ==========
-
-@Composable
-private fun AppearanceSection(
-    settings: TermuxSettings,
-    searchQuery: String,
-    onFontSizeChange: (Int) -> Unit,
-    onNavigateToStyling: () -> Unit
-) {
-    // The search terms are the translated category title plus a few keywords that stay meaningful
-    // in the active language; matching only against the English words would make the search box
-    // useless for every other locale.
-    val isVisible = searchQuery.isEmpty() ||
-        listOf(
-            stringResource(R.string.settings_category_appearance),
-            stringResource(R.string.settings_font_size),
-            stringResource(R.string.styling_title),
-            "appearance", "font", "theme", "color", "size", "styling"
-        ).any { it.contains(searchQuery, ignoreCase = true) }
-    
-    SettingsCategory(
-        title = stringResource(R.string.settings_category_appearance),
-        icon = Icons.Default.Palette,
-        isVisible = isVisible
-    ) {
-        // Colour scheme and font both live on the styling screen, behind one entry rather than two:
-        // they are the same decision (what the terminal looks like) and both are applied by the same
-        // file writes. The row used to open a theme gallery whose selection never reached the terminal.
-        SettingsClickableItem(
-            title = stringResource(R.string.styling_title),
-            description = stringResource(R.string.settings_theme_select),
-            onClick = onNavigateToStyling,
-            icon = Icons.Default.ColorLens
-        )
-        
-        SettingsDivider()
-        
-        // Font Size
-        SettingsSliderItem(
-            title = stringResource(R.string.settings_font_size),
-            value = settings.fontSize.toFloat(),
-            onValueChange = { onFontSizeChange(it.toInt()) },
-            valueRange = 8f..32f,
-            steps = 23,
-            valueLabel = "${settings.fontSize}sp"
-        )
-    }
-}
-
-@Composable
-private fun BehaviorSection(
-    settings: TermuxSettings,
-    searchQuery: String,
-    onSoftKeyboardChange: (Boolean) -> Unit,
-    onKeepScreenOnChange: (Boolean) -> Unit,
-    onToolbarVisibleChange: (Boolean) -> Unit,
-    onBellChange: (Boolean) -> Unit,
-    onVibrationChange: (Boolean) -> Unit
-) {
-    val isVisible = searchQuery.isEmpty() ||
-        listOf(
-            stringResource(R.string.settings_category_behavior),
-            stringResource(R.string.settings_soft_keyboard),
-            stringResource(R.string.settings_keep_screen_on),
-            "behavior", "keyboard", "screen", "toolbar", "bell", "vibration"
-        ).any { it.contains(searchQuery, ignoreCase = true) }
-    
-    SettingsCategory(
-        title = stringResource(R.string.settings_category_behavior),
-        icon = Icons.Default.Tune,
-        isVisible = isVisible
-    ) {
-        SettingsSwitchItem(
-            title = stringResource(R.string.settings_soft_keyboard),
-            description = stringResource(R.string.settings_soft_keyboard_description),
-            checked = settings.softKeyboardEnabled,
-            onCheckedChange = onSoftKeyboardChange
-        )
-        
-        SettingsSwitchItem(
-            title = stringResource(R.string.settings_keep_screen_on),
-            description = stringResource(R.string.settings_keep_screen_on_description),
-            checked = settings.keepScreenOn,
-            onCheckedChange = onKeepScreenOnChange
-        )
-        
-        SettingsSwitchItem(
-            title = stringResource(R.string.settings_show_toolbar),
-            description = stringResource(R.string.settings_show_toolbar_description),
-            checked = settings.toolbarVisible,
-            onCheckedChange = onToolbarVisibleChange
-        )
-        
-        SettingsDivider()
-        
-        SettingsSwitchItem(
-            title = stringResource(R.string.settings_terminal_bell),
-            description = stringResource(R.string.settings_terminal_bell_description),
-            checked = settings.bellEnabled,
-            onCheckedChange = onBellChange
-        )
-        
-        SettingsSwitchItem(
-            title = stringResource(R.string.settings_vibration),
-            description = stringResource(R.string.settings_vibration_description),
-            checked = settings.vibrateOnBell,
-            onCheckedChange = onVibrationChange
-        )
-    }
-}
-
-@Composable
-private fun TerminalSection(
-    settings: TermuxSettings,
-    searchQuery: String,
-    onBackKeyBehaviorChange: (BackKeyBehavior) -> Unit,
-    onVolumeKeysBehaviorChange: (VolumeKeysBehavior) -> Unit
-) {
-    val isVisible = searchQuery.isEmpty() ||
-        listOf(
-            stringResource(R.string.settings_category_terminal),
-            "terminal", "back", "volume", "key"
-        ).any { it.contains(searchQuery, ignoreCase = true) }
-    
-    SettingsCategory(
-        title = stringResource(R.string.settings_category_terminal),
-        icon = Icons.Default.Terminal,
-        isVisible = isVisible
-    ) {
-        SettingsDropdownItem(
-            title = stringResource(R.string.settings_back_key_behavior),
-            description = stringResource(R.string.settings_back_key_behavior_description),
-            selectedValue = settings.backKeyBehavior,
-            options = BackKeyBehavior.entries.toList(),
-            onValueChange = onBackKeyBehaviorChange,
-            optionLabel = { 
-                stringResource(
-                    when (it) {
-                        BackKeyBehavior.BACK -> R.string.settings_back_key_navigate
-                        BackKeyBehavior.ESCAPE -> R.string.settings_back_key_escape
-                    }
-                )
-            }
-        )
-        
-        SettingsDropdownItem(
-            title = stringResource(R.string.settings_volume_keys_behavior),
-            description = stringResource(R.string.settings_volume_keys_behavior_description),
-            selectedValue = settings.volumeKeysBehavior,
-            options = VolumeKeysBehavior.entries.toList(),
-            onValueChange = onVolumeKeysBehaviorChange,
-            optionLabel = { 
-                stringResource(
-                    when (it) {
-                        VolumeKeysBehavior.VOLUME -> R.string.settings_volume_adjust
-                        VolumeKeysBehavior.FONT_SIZE -> R.string.settings_volume_font_size
-                    }
-                )
-            }
-        )
-    }
-}
-
-@Composable
-private fun AboutSection(
-    searchQuery: String,
-    onResetToDefaults: () -> Unit,
-    onOpenAppSettings: () -> Unit
-) {
-    var showResetDialog by remember { mutableStateOf(false) }
-    
-    val isVisible = searchQuery.isEmpty() ||
-        listOf(
-            stringResource(R.string.settings_category_about),
-            stringResource(R.string.settings_version),
-            stringResource(R.string.settings_open_app_settings),
-            "about", "reset", "default", "version", "language", "assistant"
-        ).any { it.contains(searchQuery, ignoreCase = true) }
-    
-    SettingsCategory(
-        title = stringResource(R.string.settings_category_about),
-        icon = Icons.Default.Info,
-        isVisible = isVisible
-    ) {
-        // Everything app-wide rather than terminal-specific: language, assistant, debugging, about, and
-        // the inherited preference screens. Linked rather than duplicated — one screen per subject.
-        SettingsClickableItem(
-            title = stringResource(R.string.settings_open_app_settings),
-            description = stringResource(R.string.settings_open_app_settings_description),
-            onClick = onOpenAppSettings,
-            icon = Icons.Default.Settings
-        )
-        
-        SettingsDivider()
-        
-        SettingsClickableItem(
-            title = stringResource(R.string.settings_version),
-            value = "1.0.0", // TODO: Get from BuildConfig
-            onClick = {}
-        )
-        
-        SettingsDivider()
-        
-        SettingsClickableItem(
-            title = stringResource(R.string.settings_reset_to_defaults),
-            description = stringResource(R.string.settings_reset_to_defaults_description),
-            onClick = { showResetDialog = true },
-            icon = Icons.Default.RestartAlt
-        )
-    }
-    
-    if (showResetDialog) {
-        AlertDialog(
-            onDismissRequest = { showResetDialog = false },
-            title = { Text(stringResource(R.string.settings_reset_title)) },
-            text = { Text(stringResource(R.string.settings_reset_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onResetToDefaults()
-                        showResetDialog = false
-                    }
-                ) {
-                    Text(
-                        stringResource(R.string.action_reset),
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) {
-                    Text(stringResource(R.string.action_cancel_generic))
-                }
-            }
-        )
     }
 }

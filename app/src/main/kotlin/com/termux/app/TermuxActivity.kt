@@ -69,12 +69,18 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     /**
      * The font catalogue, for the two clients that repaint the terminal.
      *
-     * Injected rather than constructed where it is used: the terminal's reload path needs to know which
-     * file is the current font and which face to fall back to, and building a second instance at each call
-     * site is how the two answers drifted apart before.
+     * Built here rather than injected. It carried `@Inject` and `lateinit` for a round, which read as
+     * dependency injection and was not: this class is not a Hilt entry point, so nothing ever populated the
+     * field and it stayed null. The only use site sat inside a `catch (Exception)`, so the resulting NPE was
+     * swallowed and the symptom was "the font never changes" rather than a crash — a silent failure that
+     * also made the catch look like it was working.
+     *
+     * `by lazy` because [TermuxTerminalSessionActivityClient.checkForFontAndColors] runs during `onCreate`,
+     * before the fields below it would have been assigned in source order.
      */
-    @javax.inject.Inject
-    lateinit var terminalFonts: com.termux.app.styling.TerminalFonts
+    val terminalFonts: com.termux.app.styling.TerminalFonts by lazy {
+        com.termux.app.styling.TerminalFonts(applicationContext)
+    }
 
     /**
      * Applies the language chosen inside the app before anything is inflated.
@@ -1653,6 +1659,13 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
             // The UI no longer follows the system light/dark toggle.
         }
 
+        // "Show toolbar" is a switch on the settings screen, and settings cannot reach this view any other
+        // way: it was set once in `onCreate` from the stored value and never re-read, so flipping it did
+        // nothing until the app restarted. Worse, the restart was the only way to get the menu back — the
+        // toolbar's MORE key was the only touch route into settings — so the switch could strand a user.
+        // It is re-applied here, on the same reload every other setting goes through.
+        applyTerminalToolbarVisibility()
+
         setMargins()
         setTerminalToolbarHeight()
 
@@ -1666,6 +1679,27 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
             this@TermuxActivity.recreate()
         }
     }
+
+    /**
+     * Shows or hides the toolbar pager from the stored preference.
+     *
+     * Separate from [toggleTerminalToolbar] because that one *flips* the value; this one applies whatever
+     * is currently stored, which is what a reload needs.
+     */
+    private fun applyTerminalToolbarVisibility() {
+        val pager = terminalToolbarViewPager ?: return
+        val visible = mPreferences?.shouldShowTerminalToolbar() == true
+        val newVisibility = if (visible) View.VISIBLE else View.GONE
+        if (pager.visibility == newVisibility) return
+
+        pager.visibility = newVisibility
+        // The terminal view is laid out above the pager, so its height has to follow the change: without
+        // this the terminal keeps the space the toolbar no longer occupies and scrolls under it.
+        if (visible) {
+            setTerminalToolbarHeight()
+        }
+    }
+
 
     companion object {
         private const val CONTEXT_MENU_AUTOFILL_USERNAME = 11

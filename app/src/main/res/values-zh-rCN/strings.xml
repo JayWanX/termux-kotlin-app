@@ -94,6 +94,7 @@
     <string name="session_list_hint">长按某一行，或点击 ⋮，以显示其操作</string>
     <string name="session_list_empty">暂无会话</string>
     <string name="action_close_panel">关闭面板</string>
+    <string name="action_collapse_panel">收起面板</string>
     <string name="action_row_refresh">重启</string>
     <string name="action_row_rename">重命名</string>
     <string name="action_row_finish">结束</string>
@@ -190,9 +191,6 @@
             <string name="termux_keyboard_header">键盘</string>
 
                 <!-- Soft Keyboard -->
-                <string name="termux_soft_keyboard_enabled_title">启用软键盘</string>
-                <string name="termux_soft_keyboard_enabled_off">软键盘将被禁用。</string>
-                <string name="termux_soft_keyboard_enabled_on">软键盘将被启用。（默认）</string>
 
                 <!-- Soft Keyboard Only If No Hardware-->
                 <string name="termux_soft_keyboard_enabled_only_if_no_hardware_title">仅在无硬件键盘时使用软键盘</string>
@@ -332,26 +330,14 @@
     <string name="action_selected">已选中</string>
 
     <!-- 终端样式设置界面 -->
-    <string name="styling_title">终端样式</string>
-    <string name="styling_tab_colors">颜色</string>
-    <string name="styling_tab_fonts">字体</string>
-    <string name="styling_tab_settings">设置</string>
     <string name="styling_color_schemes">配色方案</string>
-    <string name="styling_terminal_preview">终端预览</string>
     <string name="styling_font_size">字体大小</string>
     <string name="styling_available_fonts">可用字体</string>
-    <string name="styling_font_builtin">内置</string>
-    <string name="styling_font_custom">自定义</string>
     <string name="styling_fonts_hint">把 .ttf 或 .otf 文件放进 ~/.termux/fonts 即可添加更多字体。</string>
     <string name="styling_font_default">内置（JetBrains Mono Nerd）</string>
     <string name="styling_cursor">光标</string>
     <string name="styling_cursor_blink_title">光标闪烁</string>
     <string name="styling_cursor_blink_description">让光标闪烁动画</string>
-    <string name="styling_bell">提示音</string>
-    <string name="styling_bell_enabled_title">启用提示音</string>
-    <string name="styling_bell_enabled_description">终端响铃时播放声音</string>
-    <string name="styling_vibrate_on_bell_title">响铃时振动</string>
-    <string name="styling_vibrate_on_bell_description">终端响铃时振动设备</string>
     <string name="styling_cursor_style">光标样式</string>
     <string name="styling_cursor_block">方块</string>
     <string name="styling_cursor_underline">下划线</string>
@@ -396,7 +382,7 @@
     <string name="settings_category_appearance">外观</string>
     <string name="settings_category_behavior">行为</string>
     <string name="settings_category_terminal">终端</string>
-    <string name="settings_category_about">关于</string>
+    <string name="settings_category_app">应用</string>
     <string name="settings_theme_select">终端配色与字体</string>
     <string name="settings_open_app_settings">应用设置</string>
     <string name="settings_open_app_settings_description">语言、助手、调试与关于</string>

@@ -161,4 +161,33 @@ class AiConfig private constructor(private val context: Context) {
     /** The preset matching the current endpoint, or the custom preset. */
     fun currentPreset(): Preset =
         PRESETS.firstOrNull { it.apiUrl.isNotBlank() && it.apiUrl == apiUrl } ?: PRESETS.last()
+
+    /**
+     * A point-in-time copy of every field, for a UI that needs to observe changes.
+     *
+     * This class reads straight through to `SharedPreferences` on each property access, so handing the
+     * object itself to a composable would give it something that never notifies: the row would keep showing
+     * the value from the frame it first composed. A snapshot can be compared and re-emitted.
+     */
+    data class Snapshot(
+        val enabled: Boolean,
+        val apiUrl: String,
+        val apiKey: String,
+        val model: String,
+        val confirmCommands: Boolean,
+        val confirmFileEdits: Boolean,
+        val reasoning: Boolean,
+        val reasoningEffort: String,
+    )
+
+    fun snapshot(): Snapshot = Snapshot(
+        enabled = enabled,
+        apiUrl = apiUrl,
+        apiKey = apiKey,
+        model = model,
+        confirmCommands = confirmCommands,
+        confirmFileEdits = confirmFileEdits,
+        reasoning = reasoning,
+        reasoningEffort = reasoningEffort,
+    )
 }

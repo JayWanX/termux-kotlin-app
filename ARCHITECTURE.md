@@ -76,8 +76,6 @@ app/src/main/kotlin/com/termux/app/
 ├── styling/
 │   ├── ColorScheme.kt            # 11 built-in palettes + colors.properties form
 │   ├── TerminalFonts.kt          # Font catalogue; installs ~/.termux/font.ttf
-│   ├── StylingTabs.kt            # Colours / fonts / cursor and bell
-│   ├── StylingActivity.kt        # Compose screen, themed from the palette
 │   ├── StylingManager.kt         # Reads the two catalogues (no writes)
 │   └── StylingModule.kt          # Hilt DI
 └── widget/
@@ -251,8 +249,8 @@ These SSL variables enable HTTPS connections to package mirrors and other secure
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  SettingsScreen.kt (Compose)  │  StylingActivity.kt (Compose) │
-│        behaviour settings     │    colours, font, cursor      │
+│              SettingsScreen.kt (one screen, 4 categories)    │
+│   Appearance │ Terminal │ Assistant │ App                    │
 ├─────────────────────────────────────────────────────────────┤
 │            SettingsViewModel.kt (StateFlow)                  │
 ├─────────────────────────────────────────────────────────────┤

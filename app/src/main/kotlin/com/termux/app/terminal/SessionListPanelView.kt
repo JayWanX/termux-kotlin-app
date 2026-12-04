@@ -58,8 +58,24 @@ class SessionListPanelView(
     /** Asked whether a dismiss may be honoured; the controller says no while the opening gesture ends. */
     var canDismiss: () -> Boolean = { true }
 
-    /** Invoked when the user pushes the sheet back out towards its edge, or taps the header X. */
+    /** Invoked when the user pushes the sheet back out towards its edge, or taps the collapse arrow. */
     var onDismissRequest: (() -> Unit)? = null
+
+    /**
+     * The header's settings control.
+     *
+     * Deferred, like [onDismissRequest], because the header is built in the constructor — a value read
+     * directly there would always be the default. Visibility follows whether a target exists, so an
+     * unwired panel shows no button rather than an inert one.
+     */
+    var onOpenSettings: (() -> Unit)? = null
+        set(value) {
+            field = value
+            settingsButton?.visibility = if (value == null) View.GONE else View.VISIBLE
+        }
+
+    /** Set in [header]; kept so [onOpenSettings] can reveal or hide it. */
+    private var settingsButton: ImageButton? = null
 
     /** The row at [index] (zero-based) was tapped. */
     var onSessionClick: ((index: Int) -> Unit)? = null
@@ -184,32 +200,62 @@ class SessionListPanelView(
             0,
         )
         addView(titleView, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+
+        // Settings, reachable without the terminal toolbar.
+        //
+        // The toolbar's MORE key was the only touch route into settings, and the toolbar can be switched
+        // off — which left a phone with no way in at all. This panel is opened by a left-edge swipe that
+        // has nothing to do with the toolbar, so hanging the entry here makes it independent of that
+        // switch. It also sits where a user already expects chrome controls, next to the collapse arrow.
+        //
+        // Added unconditionally and hidden when there is no target: the header is built in the constructor,
+        // before the activity has had a chance to wire anything, so a button that only exists when the
+        // target is already set could never exist.
+        settingsButton = headerButton(
+            iconRes = R.drawable.ic_settings,
+            description = context.getString(R.string.action_open_settings),
+            onClick = { onOpenSettings?.invoke() },
+        ).also {
+            it.visibility = if (onOpenSettings == null) View.GONE else View.VISIBLE
+            addView(it)
+        }
+
         addView(
-            ImageButton(context).apply {
-                setImageResource(R.drawable.ic_close)
-                contentDescription = context.getString(R.string.action_close_panel)
-                isClickable = true
-                isFocusable = true
-                background = null
-                scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-                // The same palette role as the assistant's close button — onSurfaceMuted, not
-                // onSurface. They were on different roles, so one glyph was brighter than the other
-                // even after the two were given the same size and the same vector.
-                imageTintList = android.content.res.ColorStateList.valueOf(palette.onSurfaceMuted)
-                // The padding is the difference between the touch target and the glyph, so the button
-                // is comfortably tappable while the X stays the same drawn size as the assistant's.
-                val pad = dp(
-                    ((PanelChrome.CLOSE_BUTTON_DP - PanelChrome.CLOSE_GLYPH_DP) / 2f).toInt(),
-                )
-                setPadding(pad, pad, pad, pad)
-                // Closes the sheet. This is the affordance that was missing: hiding the panel used to
-                // depend on a swipe from a specific edge, which is undiscoverable if you never learn it.
-                setOnClickListener { onDismissRequest?.invoke() }
-            },
-            LayoutParams(
-                dp(PanelChrome.CLOSE_BUTTON_DP.toInt()),
-                dp(PanelChrome.CLOSE_BUTTON_DP.toInt()),
+            headerButton(
+                iconRes = R.drawable.ic_collapse_panel,
+                description = context.getString(R.string.action_collapse_panel),
+                onClick = { onDismissRequest?.invoke() },
             ),
+        )
+    }
+
+    /**
+     * One header control.
+     *
+     * Shared rather than written twice so the two glyphs cannot drift in size, tint or touch target —
+     * which is exactly what happened between this panel's close button and the assistant's.
+     */
+    private fun headerButton(
+        iconRes: Int,
+        description: String,
+        onClick: () -> Unit,
+    ): ImageButton = ImageButton(context).apply {
+        setImageResource(iconRes)
+        contentDescription = description
+        isClickable = true
+        isFocusable = true
+        background = null
+        scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+        imageTintList = android.content.res.ColorStateList.valueOf(palette.onSurfaceMuted)
+        // The padding is the difference between the touch target and the glyph, so the button is
+        // comfortably tappable while the glyph keeps its drawn size.
+        val pad = dp(((PanelChrome.CLOSE_BUTTON_DP - PanelChrome.CLOSE_GLYPH_DP) / 2f).toInt())
+        setPadding(pad, pad, pad, pad)
+        setOnClickListener { onClick() }
+    }.also {
+        it.layoutParams = LayoutParams(
+            dp(PanelChrome.CLOSE_BUTTON_DP.toInt()),
+            dp(PanelChrome.CLOSE_BUTTON_DP.toInt()),
         )
     }
 

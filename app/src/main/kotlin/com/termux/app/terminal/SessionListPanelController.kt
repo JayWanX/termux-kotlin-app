@@ -87,6 +87,15 @@ class SessionListPanelController(
         /** The footer's primary button. */
         fun onNewSessionRequested()
 
+        /**
+         * Opens the settings screen.
+         *
+         * Part of the listener rather than left to the activity because the panel is the only chrome
+         * control that stays reachable when the terminal toolbar is switched off, and the toolbar switch
+         * itself lives behind settings. Without this the switch could strand a user with no way back.
+         */
+        fun onOpenSettingsRequested()
+
         /** The rows to show, rebuilt on every refresh. */
         fun rows(): List<SessionRow>
 
@@ -132,6 +141,7 @@ class SessionListPanelController(
         panel.onSessionClick = { index -> listener?.onSessionClicked(index) }
         panel.onRowAction = { id, action -> listener?.onRowAction(id, action) }
         panel.onNewSession = { listener?.onNewSessionRequested() }
+        panel.onOpenSettings = { listener?.onOpenSettingsRequested() }
         panel.canDismiss = { SystemClock.elapsedRealtime() - openedAtMs >= DISMISS_ARM_DELAY_MS }
         panel.onDismissRequest = { hide() }
 

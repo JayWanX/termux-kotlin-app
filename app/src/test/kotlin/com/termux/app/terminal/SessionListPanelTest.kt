@@ -35,17 +35,21 @@ class SessionListPanelTest {
         var clicks = mutableListOf<Int>()                                  // session indexes tapped
         var actions = mutableListOf<Pair<String, SessionRowAction>>()      // (session id, action)
         var newRequested = 0
+        var settingsRequested = 0
         var rowsToReturn = listOf(
             SessionRow("a", 1, "main", "idle", null, null, isCurrent = true, isRunning = false, isError = false),
             SessionRow("b", 2, "build", "running", null, null, isCurrent = false, isRunning = true, isError = false),
         )
         var titleToReturn = "Sessions  ·  2"
 
+        var scaleFactor = 1f
+
         override fun onSessionClicked(index: Int) { clicks.add(index) }
         override fun onRowAction(sessionId: String, action: SessionRowAction) {
             actions.add(sessionId to action)
         }
         override fun onNewSessionRequested() { newRequested++ }
+        override fun onOpenSettingsRequested() { settingsRequested++ }
         override fun rows(): List<SessionRow> = rowsToReturn
         override fun title(): String = titleToReturn
     }
@@ -112,7 +116,7 @@ class SessionListPanelTest {
     }
 
     @Test
-    fun `the header carries the title and a close button`() {
+    fun `the header carries the title, settings and a collapse control`() {
         val panel = panelView(
             Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
         )
@@ -122,14 +126,49 @@ class SessionListPanelTest {
         val header = panel.children().first() as LinearLayout
         val title = header.getChildAt(0) as TextView
         assertEquals("Sessions  ·  1", title.text.toString())
-        // The X is what actually closes the sheet. Hiding used to depend entirely on a swipe that a
-        // user has no way to discover.
-        val close = header.getChildAt(1)
-        assertEquals("Close panel", close.contentDescription)
-        var closed = false
-        panel.onDismissRequest = { closed = true }
-        close.performClick()
-        assertTrue("the header X must close the panel", closed)
+
+        // The collapse control is what actually puts the sheet away. Hiding used to depend entirely on a
+        // swipe that a user has no way to discover — and its glyph was an X, which said "destroy" about a
+        // panel that is one swipe away from coming back.
+        val collapse = header.getChildAt(2)
+        assertEquals("Collapse panel", collapse.contentDescription)
+        var collapsed = false
+        panel.onDismissRequest = { collapsed = true }
+        collapse.performClick()
+        assertTrue("the collapse control must hide the panel", collapsed)
+    }
+
+    @Test
+    fun `the header offers a way into settings`() {
+        // Settings must be reachable from chrome the toolbar cannot turn off. The toolbar's MORE key used
+        // to be the only touch entry, and "show toolbar" is itself a setting — switching it off stranded
+        // the user with no way back to the switch.
+        val panel = panelView(
+            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        )
+        var opened = 0
+        panel.onOpenSettings = { opened++ }
+
+        val header = panel.children().first() as LinearLayout
+        val settings = header.getChildAt(1)
+        assertEquals("Settings", settings.contentDescription)
+        assertEquals(View.VISIBLE, settings.visibility)
+
+        settings.performClick()
+        assertEquals("the header control must open settings", 1, opened)
+    }
+
+    @Test
+    fun `an unwired panel hides the settings control instead of showing a dead one`() {
+        // A button that is present and inert is worse than an absent one: it claims a capability.
+        val panel = panelView(
+            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        )
+        val header = panel.children().first() as LinearLayout
+        assertEquals(View.GONE, header.getChildAt(1).visibility)
+
+        panel.onOpenSettings = { }
+        assertEquals(View.VISIBLE, header.getChildAt(1).visibility)
     }
 
     @Test

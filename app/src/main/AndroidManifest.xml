@@ -98,24 +98,20 @@
             android:theme="@style/Theme.TermuxApp.Settings" />
 
         <!--
-          Terminal behaviour settings: font size, toolbar, bell, keys, margins, profiles.
+          The settings screen. One screen with four categories: appearance, terminal, assistant, app.
 
-          Registered because it was not. The Activity existed, was bound to the settings store, and was
-          declared in a file nothing referenced, so every switch it owns was unreachable. It has its own
-          launcher-visible entry point only through the terminal's menu, which is where the settings it
-          covers are used.
+          `exported="false"` because nothing outside the app has any reason to launch it, and
+          `Theme.TermuxApp.Settings` is only the *initial* theme — the activity re-picks between it and its
+          light sibling from the applied palette before `super.onCreate`.
+
+          The standalone styling activity that used to sit below this entry is gone: colours and fonts are
+          part of this screen, and a second screen with its own copies of the same controls is how the two
+          ended up disagreeing about the font-size range.
         -->
         <activity
             android:name=".app.ui.settings.ComposeSettingsActivity"
             android:exported="false"
             android:label="@string/settings_title"
-            android:theme="@style/Theme.TermuxApp.Settings" />
-
-        <!-- Styling Activity for theme configuration -->
-        <activity
-            android:name=".app.styling.StylingActivity"
-            android:exported="true"
-            android:label="@string/styling_title"
             android:theme="@style/Theme.TermuxApp.Settings" />
 
         <activity

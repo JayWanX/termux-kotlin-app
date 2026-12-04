@@ -39,8 +39,10 @@ class TerminalIOPreferencesDataStore private constructor(context: Context) : Pre
         if (mPreferences == null || key == null) return
 
         when (key) {
-            "soft_keyboard_enabled" -> mPreferences.setSoftKeyboardEnabled(value)
-            "soft_keyboard_enabled_only_if_no_hardware" -> mPreferences.setSoftKeyboardEnabledOnlyIfNoHardware(value)
+            // `soft_keyboard_enabled` is deliberately absent: its control moved to the settings screen's
+            // Terminal category. Handling it here as well would leave two writers for one switch.
+            "soft_keyboard_enabled_only_if_no_hardware" ->
+                mPreferences.setSoftKeyboardEnabledOnlyIfNoHardware(value)
             else -> return
         }
         // Written into SharedPreferences, which nothing observes: without this the running terminal kept
@@ -49,12 +51,13 @@ class TerminalIOPreferencesDataStore private constructor(context: Context) : Pre
     }
 
     override fun getBoolean(key: String?, defValue: Boolean): Boolean {
-        if (mPreferences == null) return false
+        if (mPreferences == null) return defValue
 
         return when (key) {
             "soft_keyboard_enabled" -> mPreferences.isSoftKeyboardEnabled()
-            "soft_keyboard_enabled_only_if_no_hardware" -> mPreferences.isSoftKeyboardEnabledOnlyIfNoHardware()
-            else -> false
+            "soft_keyboard_enabled_only_if_no_hardware" ->
+                mPreferences.isSoftKeyboardEnabledOnlyIfNoHardware()
+            else -> defValue
         }
     }
 }

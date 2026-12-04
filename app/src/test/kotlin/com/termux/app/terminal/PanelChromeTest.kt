@@ -99,16 +99,26 @@ class PanelChromeTest {
     }
 
     @Test
-    fun `the close button matches the shared touch target`() {
+    fun `the header controls match the shared touch target`() {
         val panel = panel()
         val header = panel.getChildAt(0) as LinearLayout
-        val close = header.getChildAt(1) as ImageButton
         val expected = (PanelChrome.CLOSE_BUTTON_DP * density(panel)).toInt()
-        assertEquals("Close panel", close.contentDescription)
-        assertTrue(
-            "close button was ${close.layoutParams.width}px, expected ${expected}px",
-            kotlin.math.abs(close.layoutParams.width - expected) <= 1,
-        )
+
+        // The settings control is at index 1 and the collapse arrow at index 2; the title is at 0. Both
+        // controls are the same size on purpose — they sit next to each other in one row, and a pair of
+        // different sizes reads as two controls from different screens.
+        val settings = header.getChildAt(1) as ImageButton
+        val collapse = header.getChildAt(2) as ImageButton
+
+        assertEquals("Settings", settings.contentDescription)
+        assertEquals("Collapse panel", collapse.contentDescription)
+
+        listOf(settings to "settings", collapse to "collapse").forEach { (button, label) ->
+            assertTrue(
+                "$label button was ${button.layoutParams.width}px, expected ${expected}px",
+                kotlin.math.abs(button.layoutParams.width - expected) <= 1,
+            )
+        }
     }
 
     @Test

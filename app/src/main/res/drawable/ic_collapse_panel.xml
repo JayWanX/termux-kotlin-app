@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- A chevron pointing at the edge the sheet collapses towards, not an X.
+
+         The control has always slid the panel back out to its edge; an X said "this will be destroyed,
+         and whatever is behind it will be revealed", which is not what happens. The panel is one swipe
+         away from returning, so an arrow pointing at its resting place is the honest glyph. -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M15.41,7.41L14,6l-6,6 6,6 1.41,-1.41L10.83,12z" />
+</vector>
