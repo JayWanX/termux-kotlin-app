@@ -596,15 +596,11 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         // Back closes the assistant panel first, so reaching for the panel does not trap the user in
-        // it (or exit the app by muscle memory). This is also the only remaining way to put the panel
-        // away since the header's close button was removed in favour of the header's two actions — back
-        // is the affordance every Android user already reaches for, and the swipe is still there for
-        // anyone who learned it.
-        val controller = aiPanelController
-        if (controller != null && controller.isVisible()) {
-            controller.hide()
-            return
-        }
+        // it (or exit the app by muscle memory). This is also the primary way to put the panel away
+        // since the header's close button was removed — back is the affordance every Android user
+        // already reaches for, and the swipe is still there for anyone who learned it. The controller
+        // decides the order inside the panel: history first, then the panel itself.
+        aiPanelController?.let { if (it.handleBack()) return }
         // Back closes the session panel next, so neither panel can trap the user or exit the app by
         // muscle memory.
         if (sessionListPanelController?.isVisible() == true) {

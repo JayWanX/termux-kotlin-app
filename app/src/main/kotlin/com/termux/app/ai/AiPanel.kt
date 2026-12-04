@@ -178,6 +178,18 @@ fun AiPanel(
     onNewConversation: () -> Unit = {},
     /** Opens the conversation history. */
     onOpenHistory: () -> Unit = {},
+    /** True while the panel is showing the history list instead of the transcript. */
+    historyMode: Boolean = false,
+    /** The stored conversations, as the history list shows them. */
+    conversations: List<ConversationSummary> = emptyList(),
+    /** The conversation currently open, marked in the list. */
+    currentConversationId: String? = null,
+    onOpenConversation: (String) -> Unit = {},
+    onDeleteConversation: (String) -> Unit = {},
+    onExportConversation: (String) -> Unit = {},
+    onTogglePinConversation: (String, Boolean) -> Unit = { _, _ -> },
+    /** Leaves history mode and returns to the transcript. */
+    onCloseHistory: () -> Unit = {},
 ) {
     TermuxTheme(palette = palette, theme = theme) {
 
@@ -199,7 +211,6 @@ fun AiPanel(
             }
         }
         var input by rememberSaveable { mutableStateOf("") }
-        var confirmReset by remember { mutableStateOf(false) }
         val dismissThreshold = with(LocalDensity.current) { DISMISS_SWIPE_THRESHOLD.toPx() }
         val touchSlopPx = LocalViewConfiguration.current.touchSlop
         var dismissDrag by remember { mutableFloatStateOf(0f) }
@@ -275,105 +286,76 @@ fun AiPanel(
                             },
                         ),
                 ) {
-                    PanelHeader(
-                        onNewConversation = onNewConversation,
-                        onOpenHistory = onOpenHistory,
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    if (historyMode) {
+                        // The same sheet switches body rather than opening a second one: a dialog would
+                        // stack a modal over the panel, covering the transcript from the wrong layer.
+                        ConversationHistoryView(
+                            summaries = conversations,
+                            currentId = currentConversationId,
+                            onOpen = onOpenConversation,
+                            onNewConversation = onNewConversation,
+                            onDelete = onDeleteConversation,
+                            onExport = onExportConversation,
+                            onTogglePin = onTogglePinConversation,
+                            onBack = onCloseHistory,
+                        )
+                    } else {
+                        PanelHeader(
+                            onNewConversation = onNewConversation,
+                            onOpenHistory = onOpenHistory,
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(
-                            start = 10.dp,
-                            end = 10.dp,
-                            top = PanelChrome.BODY_PADDING_DP.dp,
-                            bottom = 10.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        reverseLayout = true,
-                    ) {
-                        itemsIndexed(reversedMessages, key = { _, m -> m.id }) { index, message ->
-                            MessageBubble(
-                                message = message,
-                                isStreaming = state.isRunning && index == 0 && message.role == ChatMsg.ROLE_ASSISTANT,
-                                streamMarkdown = state.streamMarkdown,
-                            )
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(
+                                start = 10.dp,
+                                end = 10.dp,
+                                top = PanelChrome.BODY_PADDING_DP.dp,
+                                bottom = 10.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            reverseLayout = true,
+                        ) {
+                            itemsIndexed(reversedMessages, key = { _, m -> m.id }) { index, message ->
+                                MessageBubble(
+                                    message = message,
+                                    isStreaming = state.isRunning && index == 0 &&
+                                        message.role == ChatMsg.ROLE_ASSISTANT,
+                                    streamMarkdown = state.streamMarkdown,
+                                )
+                            }
                         }
                     }
                 }
 
-                state.pendingConfirmation?.let { summary ->
-                    ConfirmationBar(summary = summary, onConfirm = onConfirm)
+                // The composer belongs to the transcript. In history mode the panel's own footer action is
+                // "new conversation", so leaving the input bar visible would offer two ways to start one
+                // and leave a text field that cannot send anything.
+                if (!historyMode) {
+                    state.pendingConfirmation?.let { summary ->
+                        ConfirmationBar(summary = summary, onConfirm = onConfirm)
+                    }
+
+                    InputBar(
+                        value = input,
+                        enabled = !state.isRunning && state.pendingConfirmation == null,
+                        running = state.isRunning,
+                        onValueChange = { input = it },
+                        onSend = {
+                            val text = input.trim()
+                            if (text.isNotEmpty()) {
+                                input = ""
+                                onSend(text)
+                            }
+                        },
+                        onStop = onStop,
+                    )
                 }
-
-                InputBar(
-                    value = input,
-                    enabled = !state.isRunning && state.pendingConfirmation == null,
-                    running = state.isRunning,
-                    onValueChange = { input = it },
-                    onSend = {
-                        val text = input.trim()
-                        if (text.isNotEmpty()) {
-                            input = ""
-                            onSend(text)
-                        }
-                    },
-                    onStop = onStop,
-                )
-            }
-
-            if (confirmReset) {
-                ClearConversationDialog(
-                    onDismiss = { confirmReset = false },
-                    onConfirm = {
-                        confirmReset = false
-                        onReset()
-                    },
-                )
             }
         }
     }
-}
-
-/**
- * Asks before discarding the conversation.
- */
-@Composable
-private fun ClearConversationDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(R.string.assistant_clear_title),
-                style = MaterialTheme.typography.titleSmall
-            )
-        },
-        text = {
-            Text(
-                stringResource(R.string.assistant_clear_message),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(
-                    stringResource(R.string.assistant_clear_confirm),
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    stringResource(R.string.action_cancel_generic),
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.surface,
-    )
 }
 
 /**

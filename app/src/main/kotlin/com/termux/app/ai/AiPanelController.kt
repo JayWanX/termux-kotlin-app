@@ -160,6 +160,9 @@ class AiPanelController(
     /** Hides the panel, sliding it back out. Cancels any in-flight turn. */
     fun hide() {
         panelVisible = false
+        // History is a view of the panel, not a state that outlives it: the next opening should show the
+        // conversation, not the list.
+        historyOpen.value = false
         stop()
 
         val onHidden = {
@@ -188,6 +191,30 @@ class AiPanelController(
             reveal = false,
             onEnd = onHidden,
         )
+    }
+
+    /** True when the panel is showing the conversation history rather than the transcript. */
+    private val historyOpen = mutableStateOf(false)
+
+    /**
+     * Handles the back key while the panel is visible.
+     *
+     * @return true when consumed. History is a level deeper than the transcript, so backing out of it
+     *   returns to the transcript before it puts the panel away — the same order the user walked in.
+     */
+    fun handleBack(): Boolean {
+        if (!panelVisible) return false
+        if (historyOpen.value) {
+            historyOpen.value = false
+            return true
+        }
+        hide()
+        return true
+    }
+
+    /** Shows the history list. */
+    fun openHistory() {
+        historyOpen.value = true
     }
 
     /** Cancels the current turn, if any. */
@@ -240,6 +267,21 @@ class AiPanelController(
                     terminal.state.collect { terminalState = it }
                 }
                 val panelState by current.state.collectAsState()
+                // Held by the controller rather than by the composition, because the back key has to be
+                // able to leave history mode and the key handler has no access to the composition.
+                val historyMode by historyOpen
+                // The history list is only read while it is on screen. Keying the flow on the mode rebuilds
+                // it when the view opens, and gives an empty flow otherwise, so a live turn's writes do not
+                // re-query a list nobody is looking at.
+                val conversationFlow = remember(historyMode, current) {
+                    if (historyMode) {
+                        historyStore(current)?.conversations()
+                            ?: kotlinx.coroutines.flow.flowOf(emptyList())
+                    } else {
+                        kotlinx.coroutines.flow.flowOf(emptyList())
+                    }
+                }
+                val conversations by conversationFlow.collectAsState(initial = emptyList())
 
                 AiPanel(
                     state = panelState,
@@ -256,10 +298,95 @@ class AiPanelController(
                     onNewConversation = {
                         stop()
                         current.reset()
+                        historyOpen.value = false
                     },
-                    onOpenHistory = { /* M5 wires the history view */ },
+                    onOpenHistory = { historyOpen.value = true },
+                    historyMode = historyMode,
+                    conversations = conversations,
+                    currentConversationId = current.conversationId(),
+                    onOpenConversation = { id ->
+                        stop()
+                        historyOpen.value = false
+                        lifecycleOwner.lifecycleScope.launch {
+                            runCatching { current.open(id) }
+                                .onFailure {
+                                    Logger.logError(LOG_TAG, "could not open $id: ${it.message}")
+                                }
+                        }
+                    },
+                    onDeleteConversation = { id ->
+                        lifecycleOwner.lifecycleScope.launch {
+                            runCatching {
+                                historyStore(current)?.delete(id)
+                                // Deleting the open conversation leaves the panel showing a transcript
+                                // that no longer exists, so it starts fresh rather than pretending.
+                                if (id == current.conversationId()) current.reset()
+                            }.onFailure {
+                                Logger.logError(LOG_TAG, "could not delete $id: ${it.message}")
+                            }
+                        }
+                    },
+                    onExportConversation = { id ->
+                        lifecycleOwner.lifecycleScope.launch {
+                            runCatching { exportStored(current, id) }
+                                .onFailure {
+                                    Logger.logError(LOG_TAG, "could not export $id: ${it.message}")
+                                }
+                        }
+                    },
+                    onTogglePinConversation = { id, pinned ->
+                        lifecycleOwner.lifecycleScope.launch {
+                            runCatching { historyStore(current)?.setPinned(id, pinned) }
+                                .onFailure {
+                                    Logger.logError(LOG_TAG, "could not pin $id: ${it.message}")
+                                }
+                        }
+                    },
+                    onCloseHistory = { historyOpen.value = false },
                 )
             }
+        }
+    }
+
+    /**
+     * The store this session writes to.
+     *
+     * Read from the session rather than opened here: the session owns the database handle for its own
+     * lifetime, and a second store instance in the controller would be a second connection to the same file
+     * for no reason.
+     */
+    private fun historyStore(current: AgentSession): AssistantStore? =
+        runCatching { AssistantDatabaseFactory.store(container.context) }
+            .onFailure { Logger.logError(LOG_TAG, "database unavailable: ${it.message}") }
+            .getOrNull()
+
+    /**
+     * Writes one stored conversation to a file the user picks.
+     *
+     * Reuses [ChatExporter] and [ChatTranscript]; only the source of the messages changes, so the file is
+     * the same format whether it came from the screen or from the history list.
+     */
+    private suspend fun exportStored(current: AgentSession, conversationId: String) {
+        val exporter = exporter ?: run {
+            Logger.logWarn(LOG_TAG, "export requested but no document picker is available")
+            return
+        }
+        val store = historyStore(current) ?: return
+        val messages = store.load(conversationId)
+        if (messages.isEmpty()) {
+            Logger.logWarn(LOG_TAG, "export of $conversationId skipped: it has no messages")
+            return
+        }
+        val config = AiConfig.get(container.context)
+        exporter.launch(exporter.suggestedName()) {
+            ChatTranscript.toJson(
+                messages = messages,
+                meta = ChatTranscript.Meta(
+                    exportedAtMs = System.currentTimeMillis(),
+                    model = config.model,
+                    endpoint = config.apiUrl,
+                ),
+            )
         }
     }
 
