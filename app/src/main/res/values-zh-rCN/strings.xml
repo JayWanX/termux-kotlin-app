@@ -343,8 +343,6 @@
     <string name="styling_font_builtin">内置</string>
     <string name="styling_font_custom">自定义</string>
     <string name="styling_text_rendering">文本渲染</string>
-    <string name="styling_bold_text_title">粗体文本</string>
-    <string name="styling_bold_text_description">对普通字重的文本使用粗体</string>
     <string name="styling_cursor">光标</string>
     <string name="styling_cursor_blink_title">光标闪烁</string>
     <string name="styling_cursor_blink_description">让光标闪烁动画</string>

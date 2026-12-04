@@ -145,9 +145,14 @@ class ConversationCodecTest {
  * Exists because [AgentSession] now writes on every turn, and asserting on turn bookkeeping should not
  * require a database. Ordering, pinning and trimming are modelled here too, so the session's behaviour and
  * the store's contract can be tested against the same rules.
+ *
+ * The clock is **monotonic by default**, not `System.currentTimeMillis`. Two conversations created in the
+ * same millisecond then share an `updatedAt`, and "most recent" becomes whichever the sort happened to put
+ * first — a test that passes or fails depending on machine speed. A counter costs nothing and makes the
+ * ordering deterministic.
  */
 internal class FakeAssistantStore(
-    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val clock: () -> Long = monotonicClock(),
 ) : AssistantStore {
 
     private data class Row(
@@ -247,4 +252,12 @@ internal class FakeAssistantStore(
     suspend fun titles(): List<String> = rows.sortedWith(
         compareByDescending<Row> { it.pinned }.thenByDescending { it.updatedAt },
     ).map { it.title }
+
+    private companion object {
+        /** A clock that advances on every read, so no two writes can share an instant. */
+        fun monotonicClock(): () -> Long {
+            var tick = 1_700_000_000_000L
+            return { tick++ }
+        }
+    }
 }

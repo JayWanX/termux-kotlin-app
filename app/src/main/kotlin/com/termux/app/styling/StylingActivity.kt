@@ -198,7 +198,6 @@ fun StylingScreen(
                     settings = currentSettings,
                     onSettingsChanged = { settings ->
                         scope.launch {
-                            stylingManager.setBoldText(settings.boldText)
                             stylingManager.setCursorBlink(settings.cursorBlink)
                             stylingManager.setCursorStyle(settings.cursorStyle)
                             stylingManager.setBellEnabled(settings.bellEnabled)
@@ -582,18 +581,6 @@ fun SettingsTab(
                 stringResource(R.string.styling_text_rendering),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(vertical = 8.dp)
-            )
-        }
-        
-        item {
-            SettingsSwitch(
-                title = stringResource(R.string.styling_bold_text_title),
-                description = stringResource(R.string.styling_bold_text_description),
-                checked = localSettings.boldText,
-                onCheckedChange = { 
-                    localSettings = localSettings.copy(boldText = it)
-                    onSettingsChanged(localSettings)
-                }
             )
         }
         

@@ -352,8 +352,6 @@
     <string name="styling_font_builtin">Built-in</string>
     <string name="styling_font_custom">Custom</string>
     <string name="styling_text_rendering">Text Rendering</string>
-    <string name="styling_bold_text_title">Bold Text</string>
-    <string name="styling_bold_text_description">Use bold text for normal text weight</string>
     <string name="styling_cursor">Cursor</string>
     <string name="styling_cursor_blink_title">Cursor Blink</string>
     <string name="styling_cursor_blink_description">Animate cursor blinking</string>

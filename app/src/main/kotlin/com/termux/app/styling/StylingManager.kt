@@ -45,7 +45,6 @@ class StylingManager @Inject constructor(
         private val KEY_CURRENT_SCHEME = stringPreferencesKey("current_color_scheme")
         private val KEY_CURRENT_FONT = stringPreferencesKey("current_font")
         private val KEY_FONT_SIZE = intPreferencesKey("font_size")
-        private val KEY_BOLD_TEXT = booleanPreferencesKey("bold_text")
         private val KEY_CURSOR_BLINK = booleanPreferencesKey("cursor_blink")
         private val KEY_CURSOR_STYLE = stringPreferencesKey("cursor_style")
         private val KEY_BELL_ENABLED = booleanPreferencesKey("bell_enabled")
@@ -54,6 +53,15 @@ class StylingManager @Inject constructor(
         const val DEFAULT_FONT_SIZE = 14
         const val MIN_FONT_SIZE = 6
         const val MAX_FONT_SIZE = 42
+
+        /**
+         * Blink period written to `terminal-cursor-blink-rate` when blinking is on.
+         *
+         * Must stay inside [com.termux.view.TerminalView.TERMINAL_CURSOR_BLINK_RATE_MIN]..MAX (100..2000):
+         * the renderer disables blinking for any value outside that range, so a typo here would reproduce
+         * the very bug this setting had.
+         */
+        const val CURSOR_BLINK_RATE_MS = 500
     }
     
     private val dataStore = context.stylingDataStore
@@ -87,10 +95,6 @@ class StylingManager @Inject constructor(
     
     val fontSize: Flow<Int> = dataStore.data.map { 
         it[KEY_FONT_SIZE] ?: DEFAULT_FONT_SIZE 
-    }
-    
-    val boldText: Flow<Boolean> = dataStore.data.map { 
-        it[KEY_BOLD_TEXT] ?: false 
     }
     
     val cursorBlink: Flow<Boolean> = dataStore.data.map { 
@@ -256,21 +260,27 @@ class StylingManager @Inject constructor(
     }
     
     /**
-     * Set bold text enabled.
-     */
-    suspend fun setBoldText(enabled: Boolean) {
-        dataStore.edit { it[KEY_BOLD_TEXT] = enabled }
-        styleChangeListeners.forEach { it.onSettingsChanged() }
-    }
-    
-    /**
      * Set cursor blink.
+     *
+     * The renderer does not read a boolean; it reads a blink *rate* from `termux.properties`, where `0`
+     * disables blinking entirely. Writing only the DataStore value here is what made this switch inert: the
+     * preference was saved and nothing ever looked at it, because the terminal reads
+     * `terminal-cursor-blink-rate` from the properties file.
+     *
+     * [CURSOR_BLINK_RATE_MS] sits inside `TERMINAL_CURSOR_BLINK_RATE_MIN..MAX` (100..2000). Outside that
+     * range the renderer silently disables blinking, which would look exactly like the bug being fixed.
      */
     suspend fun setCursorBlink(enabled: Boolean) {
         dataStore.edit { it[KEY_CURSOR_BLINK] = enabled }
+        writeTerminalPropertiesValue(
+            PropertyConstants.KEY_TERMINAL_CURSOR_BLINK_RATE,
+            if (enabled) CURSOR_BLINK_RATE_MS.toString() else "0",
+        )
+        notifyTermuxActivityStyleChanged()
         styleChangeListeners.forEach { it.onSettingsChanged() }
+        Logger.logInfo(LOG_TAG, "Cursor blink set to $enabled")
     }
-    
+
     /**
      * Set cursor style (block, underline, bar).
      *
@@ -424,7 +434,6 @@ class StylingManager @Inject constructor(
             schemeName = prefs[KEY_CURRENT_SCHEME] ?: "Default",
             fontName = prefs[KEY_CURRENT_FONT] ?: "default",
             fontSize = prefs[KEY_FONT_SIZE] ?: DEFAULT_FONT_SIZE,
-            boldText = prefs[KEY_BOLD_TEXT] ?: false,
             cursorBlink = prefs[KEY_CURSOR_BLINK] ?: true,
             cursorStyle = prefs[KEY_CURSOR_STYLE] ?: "block",
             bellEnabled = prefs[KEY_BELL_ENABLED] ?: true,
@@ -459,7 +468,6 @@ data class StylingSettings(
     val schemeName: String,
     val fontName: String,
     val fontSize: Int,
-    val boldText: Boolean,
     val cursorBlink: Boolean,
     val cursorStyle: String,
     val bellEnabled: Boolean,
