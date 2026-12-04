@@ -67,13 +67,20 @@ class StylingActivity : ComponentActivity() {
             // name: the palette only depends on whether that background is dark, and the old
             // name-matching silently fell back to Dark Steel whenever a custom scheme did not
             // happen to share a built-in theme's name.
-            val palette = remember {
-                TerminalPalette.fromBackground(stylingManager.getCurrentScheme().background.toLong())
+            //
+            // Keyed on the scheme, and that key is load-bearing: this screen's whole purpose is changing
+            // that scheme, and an unkeyed `remember` computed the palette once and kept it. The page then
+            // stayed in whatever colours it opened with — so switching to a light scheme left a dark-styled
+            // settings page over a light terminal, which is the "colours are a mess" report.
+            var paletteScheme by remember { mutableStateOf(stylingManager.getCurrentScheme()) }
+            val palette = remember(paletteScheme) {
+                TerminalPalette.fromBackground(paletteScheme.background.toLong())
             }
 
             TermuxTheme(palette = palette) {
                 StylingScreen(
                     stylingManager = stylingManager,
+                    onSchemeApplied = { paletteScheme = it },
                     onClose = { finish() }
                 )
             }
@@ -85,6 +92,8 @@ class StylingActivity : ComponentActivity() {
 @Composable
 fun StylingScreen(
     stylingManager: StylingManager,
+    /** Reports a scheme the user picked, so the activity can repaint the whole screen in it. */
+    onSchemeApplied: (ColorScheme) -> Unit = {},
     onClose: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -113,7 +122,16 @@ fun StylingScreen(
                     IconButton(onClick = onClose) {
                         Icon(Icons.Default.ArrowBack, stringResource(R.string.action_back))
                     }
-                }
+                },
+                // Explicit, not the defaults. The default title colour is `onSurface`, which is correct
+                // only when the bar's container is also the surface; without pairing them the title could
+                // be drawn in one role over a container of another and disappear. The settings screen had
+                // this right and this one did not, which is why the title was the part missing here.
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             )
         }
     ) { paddingValues ->
@@ -153,6 +171,9 @@ fun StylingScreen(
                         scope.launch {
                             stylingManager.setColorScheme(scheme)
                             currentScheme = scheme
+                            // Repaints this screen in the scheme just chosen, so what the user sees while
+                            // picking matches what the terminal will render.
+                            onSchemeApplied(scheme)
                         }
                     }
                 )

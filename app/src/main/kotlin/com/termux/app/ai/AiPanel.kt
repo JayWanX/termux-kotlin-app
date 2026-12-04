@@ -323,7 +323,6 @@ fun AiPanel(
                                     message = message,
                                     isStreaming = state.isRunning && index == 0 &&
                                         message.role == ChatMsg.ROLE_ASSISTANT,
-                                    streamMarkdown = state.streamMarkdown,
                                 )
                             }
                         }
@@ -491,7 +490,6 @@ private fun HeaderIconButton(icon: @Composable () -> Unit, onClick: () -> Unit) 
 private fun MessageBubble(
     message: TurnMessage,
     isStreaming: Boolean = false,
-    streamMarkdown: Boolean = true,
 ) {
     val isUser = message.role == ChatMsg.ROLE_USER
     val alignment = if (isUser) Alignment.End else Alignment.Start
@@ -534,7 +532,6 @@ private fun MessageBubble(
                         is TurnBlock.Text -> AssistantText(
                             text = block.text,
                             streaming = isStreaming,
-                            streamMarkdown = streamMarkdown,
                         )
                     }
                 }
@@ -546,7 +543,6 @@ private fun MessageBubble(
                     AssistantText(
                         text = message.text,
                         streaming = isStreaming,
-                        streamMarkdown = streamMarkdown,
                     )
                 }
             }
@@ -562,23 +558,11 @@ private fun MessageBubble(
  * fallback was a single re-layout at the end of every turn, which moves the text the user is reading.
  * Rendering incrementally instead removes that jump; the parse cost is contained by
  * [throttledMarkdown] and by [AssistantMarkdown] caching per block.
- *
- * With [streamMarkdown] off the old fallback is exactly what comes back: plain text until the turn ends,
- * then one reformat. That is the escape hatch for a device that cannot afford the incremental parse.
  */
 @Composable
-private fun AssistantText(text: String, streaming: Boolean, streamMarkdown: Boolean) {
+private fun AssistantText(text: String, streaming: Boolean) {
     if (text.isBlank()) return
-    when {
-        streaming && streamMarkdown -> AssistantMarkdown(throttledMarkdown(text))
-        streaming -> Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-
-        else -> AssistantMarkdown(text)
-    }
+    if (streaming) AssistantMarkdown(throttledMarkdown(text)) else AssistantMarkdown(text)
 }
 
 /**

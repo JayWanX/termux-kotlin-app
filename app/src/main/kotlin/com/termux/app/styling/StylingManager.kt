@@ -192,19 +192,27 @@ class StylingManager @Inject constructor(
     
     /**
      * Set the current color scheme.
+     *
+     * Writing `colors.properties` is not enough on its own: the terminal reads that file once when it
+     * loads and keeps the palette in memory, so a running session kept the old colours until the app was
+     * restarted. The broadcast is what makes the change visible immediately — it reaches
+     * [TermuxActivity], which reloads its properties and re-applies the file.
      */
     suspend fun setColorScheme(scheme: ColorScheme) {
         _currentScheme = scheme
-        
+
         // Save to preferences
         dataStore.edit { it[KEY_CURRENT_SCHEME] = scheme.name }
-        
+
         // Write to colors.properties for terminal
         writeColorsFile(scheme)
-        
+
+        // Make the running terminal pick it up without a restart.
+        notifyTermuxActivityStyleChanged()
+
         // Notify listeners
         styleChangeListeners.forEach { it.onColorSchemeChanged(scheme) }
-        
+
         Logger.logInfo(LOG_TAG, "Color scheme changed to: ${scheme.name}")
     }
     
@@ -219,16 +227,22 @@ class StylingManager @Inject constructor(
     
     /**
      * Set the current font.
+     *
+     * The font is a terminal property rather than a DataStore value the renderer reads, so the same
+     * broadcast that makes a colour change visible is what makes the font take effect on a running terminal.
      */
     suspend fun setFont(name: String) {
         _currentFont = fontManager.setFont(name)
-        
+
         // Save to preferences
         dataStore.edit { it[KEY_CURRENT_FONT] = name }
-        
+
+        // Make the running terminal reload its typeface.
+        notifyTermuxActivityStyleChanged()
+
         // Notify listeners
         styleChangeListeners.forEach { it.onFontChanged(_currentFont, name) }
-        
+
         Logger.logInfo(LOG_TAG, "Font changed to: $name")
     }
     

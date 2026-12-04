@@ -82,13 +82,12 @@ class StreamingMarkdownTest {
     /**
      * A running turn whose only message is [text].
      *
-     * The header deliberately differs between running and idle — a stop button replaces export/clear —
+     * The header deliberately differs between running and idle — a stop button replaces the two actions —
      * so comparisons crop it out rather than toggling `isRunning` and expecting identical pixels.
      */
-    private fun streaming(text: String, streamMarkdown: Boolean = true) = SessionState(
+    private fun streaming(text: String) = SessionState(
         messages = listOf(TurnMessage(role = ChatMsg.ROLE_ASSISTANT, text = text)),
         isRunning = true,
-        streamMarkdown = streamMarkdown,
     )
 
     /** The same reply once the turn has finished. */
@@ -153,20 +152,5 @@ class StreamingMarkdownTest {
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         assertTrue("the panel must still draw", pixels.toHashSet().size > 8)
-    }
-
-    @Test
-    fun `the feature can be switched off`() {
-        // The escape hatch. With it off a streaming heading stays raw, which is visibly different from the
-        // formatted one — that difference is the whole point of the switch. Both are running panels, so
-        // here the header is identical and the whole frame can be compared.
-        val text = "# 标题\n\n正文内容。"
-        val off = render(streaming(text, streamMarkdown = false), "stream-md-off.png")
-        val on = render(streaming(text, streamMarkdown = true), "stream-md-on.png")
-
-        assertTrue(
-            "switching incremental rendering off must bring back the plain-text fallback",
-            !on.sameAs(off),
-        )
     }
 }

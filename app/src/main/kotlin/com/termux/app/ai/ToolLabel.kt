@@ -35,16 +35,24 @@ object ToolLabel {
     }
 
     /**
-     * The row's full text: `读取文件：~/scripts/ofm.sh`.
+     * The row's full text: `读取文件：~/scripts/ofm.sh`, or just `启动 ofm 服务` for a command with a purpose.
      *
      * @param tool the tool's wire name.
      * @param subject the path, command or key the tool acted on, already abbreviated for display.
-     * @param purpose for `send_command`, a few words naming the command's goal. Preferred over the raw
-     *   command because the user is reading the transcript, not auditing a shell history.
+     * @param purpose for `send_command`, a few words naming the command's goal.
      */
     fun of(tool: String, subject: String, purpose: String = ""): String {
-        val shown = purpose.ifBlank { subject }
+        // A purpose is a complete phrase, so it stands alone and the verb prefix is dropped.
+        //
+        // This looks like an inconsistency and is a deliberate one. The row has about 114dp of text space
+        // on a phone — roughly 8.7 Chinese characters — and "运行命令：" spends five of them restating what
+        // the icon already says. Dropping it is what lets "启动 ofm 服务" fit untruncated, which is the
+        // whole reason the model was asked to supply a purpose in the first place.
+        //
+        // File tools keep their prefix because their subject is a bare path: `~/a.sh` without a verb does
+        // not say whether it was read, written or deleted, and the icon alone is too easy to misread.
+        if (purpose.isNotBlank()) return purpose
         val name = name(tool)
-        return if (shown.isBlank()) name else "$name：$shown"
+        return if (subject.isBlank()) name else "$name：$subject"
     }
 }

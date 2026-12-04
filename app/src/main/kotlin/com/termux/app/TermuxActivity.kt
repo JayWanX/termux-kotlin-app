@@ -498,14 +498,24 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         val terminalToolbarViewPager = terminalToolbarViewPager ?: return
 
         val layoutParams = terminalToolbarViewPager.layoutParams
-        val extraKeysInfo = mTermuxTerminalExtraKeys?.getExtraKeysInfo()
-        val matrix = extraKeysInfo?.getMatrix()
-        layoutParams.height = Math.round(
-            mTerminalToolbarDefaultHeight *
-                (matrix?.size ?: 0) *
-                (mProperties?.getTerminalToolbarHeightScaleFactor() ?: 1f)
-        ).toInt()
+        val scaleFactor = mProperties?.getTerminalToolbarHeightScaleFactor() ?: 1f
+        layoutParams.height = extraKeysHeightPx(scaleFactor)
         terminalToolbarViewPager.layoutParams = layoutParams
+    }
+
+    /**
+     * The height of one extra-keys page, which is also the floor for the text-input page.
+     *
+     * One function rather than two copies of the arithmetic. The two pages share a pager, and the assistant
+     * panel is anchored above that pager, so a difference of even a few pixels between the two makes the
+     * panel jump every time the user swipes between them. Deriving both from this single expression means
+     * they cannot drift — including when the user changes the toolbar scale factor or edits `extra-keys` to
+     * a different number of rows.
+     */
+    private fun extraKeysHeightPx(scaleFactor: Float): Int {
+        val rows = mTermuxTerminalExtraKeys?.getExtraKeysInfo()?.getMatrix()?.size ?: 0
+        if (rows <= 0 || mTerminalToolbarDefaultHeight <= 0f) return 0
+        return Math.round(mTerminalToolbarDefaultHeight * scaleFactor * rows).toInt()
     }
 
     /**
@@ -531,12 +541,15 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
             // The text input page has a hard floor: the send button plus the
             // container padding must always fit, regardless of the user's
             // toolbar height scale factor.
+            //
+            // It also has to match the extra-keys page exactly. The two pages share one pager, and the
+            // assistant panel is anchored above that pager, so any difference in their heights makes the
+            // panel jump when the user swipes between them. Both now come from [extraKeysHeightPx].
             val hardMinPx = (TEXT_INPUT_HARD_MIN_HEIGHT_DP * density).toInt()
-            val scaledMinPx = (TEXT_INPUT_MIN_HEIGHT_DP * density * scaleFactor).toInt()
-            val minHeight = maxOf(hardMinPx, scaledMinPx)
+            val minHeight = maxOf(hardMinPx, extraKeysHeightPx(scaleFactor))
             val maxHeight = maxOf(
                 minHeight,
-                (TEXT_INPUT_MAX_HEIGHT_DP * density * scaleFactor).toInt()
+                (TEXT_INPUT_MAX_HEIGHT_DP * density * scaleFactor).toInt(),
             )
 
             // Clamp the measured content height. When the content exceeds the
@@ -551,9 +564,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         } else {
             // Bail out until the default row height has been measured.
             if (mTerminalToolbarDefaultHeight <= 0f) return
-            val extraKeysInfo = mTermuxTerminalExtraKeys?.getExtraKeysInfo()
-            val matrix = extraKeysInfo?.getMatrix()
-            Math.round(mTerminalToolbarDefaultHeight * scaleFactor * (matrix?.size ?: 0)).toInt()
+            extraKeysHeightPx(scaleFactor)
         }
 
         // Avoid redundant layout passes when the height does not change.
@@ -895,6 +906,9 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
             selectSessionAction = { session ->
                 mTermuxTerminalSessionActivityClient?.setCurrentSession(session)
             },
+            // The cache directory is writable by the shell without a storage permission, which is what
+            // makes the status-file sentinel reliable on a device that has granted nothing.
+            sentinelDirProvider = { cacheDir },
         )
         terminalControlBacking = terminalControlImpl
 
@@ -1700,7 +1714,6 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
          * reaching this value never leaves dead space below the input.
          */
         private const val TEXT_INPUT_HARD_MIN_HEIGHT_DP = 52f
-        private const val TEXT_INPUT_MIN_HEIGHT_DP = 56f
         private const val TEXT_INPUT_MAX_HEIGHT_DP = 140f
 
         private const val LOG_TAG = "TermuxActivity"

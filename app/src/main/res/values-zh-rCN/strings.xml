@@ -293,8 +293,6 @@
     <string name="assistant_reasoning_millis">%1$d 毫秒</string>
     <string name="assistant_reasoning_seconds">%1$s 秒</string>
     <string name="assistant_reasoning_minutes">%1$d 分 %2$d 秒</string>
-    <string name="assistant_stream_markdown_title">边接收边渲染</string>
-    <string name="assistant_stream_markdown_summary">回复到达时即按格式渲染，而不是先显示纯文本、结束后再重排一次</string>
     <string name="assistant_export_saved">已保存 %1$s</string>
     <string name="assistant_export_failed">无法保存导出内容：%1$s</string>
     <string name="assistant_export_failed_no_picker">没有可用于选择文件位置的应用</string>

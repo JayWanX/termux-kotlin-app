@@ -40,15 +40,31 @@ class ToolLabelTest {
     }
 
     @Test
-    fun `a purpose wins over the subject`() {
-        assertEquals(
-            "运行命令：启动 ofm 服务",
-            ToolLabel.of("send_command", "nohup ./ofm.sh start &", purpose = "启动 ofm 服务"),
+    fun `a purpose stands alone, without the verb prefix`() {
+        // The row has ~114dp of text space on a phone. "运行命令：" spends five of about eight characters
+        // restating what the icon already says, and dropping it is what lets the purpose fit untruncated.
+        val step = TurnStep(
+            tool = "send_command",
+            subject = "nohup ./ofm.sh start >/dev/null 2>&1 &",
+            purpose = "启动 ofm 服务",
         )
+        assertEquals("启动 ofm 服务", step.label)
     }
 
     @Test
-    fun `a blank purpose falls back to the subject`() {
+    fun `file tools keep their verb because their subject is a bare path`() {
+        // `~/a.sh` alone does not say whether it was read, written or deleted.
+        assertEquals("读取文件：~/a.sh", ToolLabel.of("read_file", "~/a.sh"))
+        assertEquals("编辑文件：~/a.sh", ToolLabel.of("edit_file", "~/a.sh"))
+    }
+
+    @Test
+    fun `without a purpose the row falls back to the command`() {
+        assertEquals("运行命令：ls -la", ToolLabel.of("send_command", "ls -la"))
+    }
+
+    @Test
+    fun `a blank purpose falls back to the command`() {
         assertEquals("运行命令：ls -la", ToolLabel.of("send_command", "ls -la", purpose = "   "))
     }
 

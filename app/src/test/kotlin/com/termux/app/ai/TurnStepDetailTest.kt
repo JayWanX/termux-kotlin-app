@@ -100,13 +100,14 @@ class TurnStepDetailTest {
     @Test
     fun `a purpose stands in for the raw command`() {
         // The user is reading a transcript, not auditing a shell history: when the model says what a
-        // command was for, that is what the row shows.
+        // command was for, that is what the row shows — and with no verb prefix, because the purpose is
+        // already a complete phrase and the prefix is what would push it into an ellipsis.
         val step = TurnStep(
             tool = "send_command",
             subject = "nohup ./ofm.sh start >/dev/null 2>&1 &",
             purpose = "启动 ofm 服务",
         )
-        assertEquals("运行命令：启动 ofm 服务", step.label)
+        assertEquals("启动 ofm 服务", step.label)
     }
 
     @Test

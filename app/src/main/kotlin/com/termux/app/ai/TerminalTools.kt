@@ -126,7 +126,8 @@ object TerminalTools {
                             "purpose",
                             stringProperty(
                                 "A few words naming this command's goal, e.g. what service it starts " +
-                                    "or what it checks. Shown to the user instead of the raw command.",
+                                    "or what it checks. Shown to the user instead of the raw command, " +
+                                    "so keep it short.",
                             ),
                         )
                         .put(

@@ -47,6 +47,16 @@ class TerminalControlImpl(
     private val mainThread: suspend (() -> Unit) -> Unit = { block ->
         withContext(Dispatchers.Main.immediate) { block() }
     },
+    /**
+     * Where command status files are written.
+     *
+     * Injected rather than read from a Context so this class stays free of one: every collaborator here is
+     * a lambda, which is what lets the whole thing be driven in tests without an Activity. Defaults to the
+     * app's cache directory, which needs no storage permission and is always writable by the shell.
+     */
+    private val sentinelDirProvider: () -> java.io.File = {
+        java.io.File("/data/data/com.termux/cache")
+    },
 ) : TerminalControl {
 
     companion object {
@@ -535,7 +545,10 @@ class TerminalControlImpl(
 
     override suspend fun sendCommandWithSentinel(command: String, timeoutMs: Long): CommandOutcome {
         val token = "t" + SystemClock.elapsedRealtime() + "_" + Random.nextInt(1000, 9999)
-        val script = CommandSentinel.build(command, token)
+        // The status is written to a file rather than printed, so the terminal output stays free of a
+        // marker the user would have to read past.
+        val dir = sentinelDir()
+        val script = CommandSentinel.build(command, token, CommandSentinel.statusPathFor(dir, token))
 
         send(script, enter = true)
 
@@ -544,23 +557,32 @@ class TerminalControlImpl(
         while (SystemClock.elapsedRealtime() < deadline) {
             if (_state.value is TerminalState.Dead) break
             delay(SENTINEL_POLL_INTERVAL_MS)
-            lastSnapshot = snapshot()
-            val combined = lastSnapshot.scrollbackTail + "\n" + lastSnapshot.visibleText
-            val status = CommandSentinel.parseExitStatus(combined, token)
+            // Reading a small file is cheaper than snapshotting the screen and searching it, and it is
+            // what makes the marker invisible.
+            val status = CommandSentinel.readExitStatus(dir, token)
             if (status != null) {
-                val cleaned = lastSnapshot.copy(
-                    visibleText = CommandSentinel.strip(lastSnapshot.visibleText, token),
-                    scrollbackTail = CommandSentinel.strip(lastSnapshot.scrollbackTail, token),
-                )
-                return CommandOutcome(exitStatus = status, state = _state.value, snapshot = cleaned)
+                lastSnapshot = snapshot()
+                return CommandOutcome(exitStatus = status, state = _state.value, snapshot = lastSnapshot)
             }
+            lastSnapshot = snapshot()
         }
 
-        // Timed out or the shell died before reporting: return what we know.
+        // Timed out or the shell died before reporting: return what we know, and drop any stray status
+        // file so a later command with a recycled token cannot read it.
+        CommandSentinel.clear(dir, token)
         val exitStatus = (lastSnapshot.state as? TerminalState.Dead)?.exitStatus
             ?: (if (_state.value is TerminalState.Dead) sessionProvider()?.exitStatus else null)
         return CommandOutcome(exitStatus = exitStatus, state = _state.value, snapshot = lastSnapshot)
     }
+
+    /**
+     * Where command status files are written.
+     *
+     * The default is the app's own cache directory, so no storage permission is involved: a path under
+     * shared storage would fail on a device that has not granted it, and the command would then never be
+     * reported as finished.
+     */
+    private fun sentinelDir(): java.io.File = sentinelDirProvider().apply { mkdirs() }
 
     // ---------------------------------------------------------------- sessions
 
