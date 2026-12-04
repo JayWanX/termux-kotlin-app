@@ -97,6 +97,13 @@ class TermuxTerminalViewClient(
         setSoftKeyboardState(false, true)
         setTerminalCursorBlinkerState(true)
 
+        // Font size and keep-screen-on live in TermuxAppSharedPreferences, which has no observers, so a
+        // change made on a settings screen is invisible here until something re-reads it. This is the
+        // reload path every styling change already goes through; previously it re-applied only the cursor,
+        // which is why the font-size slider did nothing to a running terminal.
+        mActivity.terminalView.setTextSize(mActivity.preferences?.getFontSize() ?: DEFAULT_FONT_SIZE)
+        mActivity.terminalView.keepScreenOn = mActivity.preferences?.shouldKeepScreenOn() == true
+
         // Re-apply the cursor style from termux.properties so that a changed
         // cursor shape takes effect without restarting the session.
         val emulator = mActivity.terminalView.mEmulator ?: return
@@ -533,5 +540,8 @@ class TermuxTerminalViewClient(
 
     companion object {
         private const val LOG_TAG = "TermuxTerminalViewClient"
+
+        /** The terminal's default size, used when the preference cannot be read. */
+        private const val DEFAULT_FONT_SIZE = 14
     }
 }

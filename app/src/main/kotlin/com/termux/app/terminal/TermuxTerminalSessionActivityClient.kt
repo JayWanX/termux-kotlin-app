@@ -11,7 +11,6 @@ import android.text.TextUtils
 import com.termux.R
 import com.termux.app.TermuxActivity
 import com.termux.app.TermuxService
-import com.termux.app.styling.FontManager
 import com.termux.shared.interact.ShareUtils
 import com.termux.shared.logger.Logger
 import com.termux.shared.termux.TermuxConstants
@@ -463,7 +462,6 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
     fun checkForFontAndColors() {
         try {
             val colorsFile: File = TermuxConstants.TERMUX_COLOR_PROPERTIES_FILE
-            val fontFile: File = TermuxConstants.TERMUX_FONT_FILE
 
             val props = Properties()
             if (colorsFile.isFile) {
@@ -477,11 +475,12 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
             session?.emulator?.mColors?.reset()
             updateBackgroundColor()
 
-            val newTypeface = if (fontFile.exists() && fontFile.length() > 0)
-                Typeface.createFromFile(fontFile)
-            else
-                FontManager(mActivity).loadFont(FontManager.DEFAULT_FONT_NAME)
-            mActivity.terminalView.setTypeface(newTypeface)
+            // The font is the file `~/.termux/font.ttf`, read through the one catalogue that knows where
+            // it lives and what to fall back to. This used to construct a `FontManager` inline and ask it
+            // for a font by *name*, which resolved the wrong way round: the eleven names that shipped no
+            // asset returned platform monospace, and the installed file was only read when the name
+            // happened to be the bundled one.
+            mActivity.terminalView.setTypeface(mActivity.terminalFonts.installedTypeface())
         } catch (e: Exception) {
             Logger.logStackTraceWithMessage(LOG_TAG, "Error in checkForFontAndColors()", e)
         }

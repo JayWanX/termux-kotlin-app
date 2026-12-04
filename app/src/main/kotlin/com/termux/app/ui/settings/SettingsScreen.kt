@@ -27,21 +27,24 @@ import com.termux.app.ui.settings.data.*
  * - Collapsible categories
  * - Instant apply (no restart needed)
  * - Profile switching
- * - Theme gallery access
+ *
+ * Colour scheme and font are not here: they belong to the styling screen, which is the only screen that
+ * writes `colors.properties` and `~/.termux/font.ttf`. The "theme" row links there instead of opening a
+ * second picker, because a second picker is what the app used to have and it could not reach the terminal.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     onNavigateBack: () -> Unit,
-    onNavigateToThemeGallery: () -> Unit = {},
+    onNavigateToStyling: () -> Unit = {},
+    onNavigateToAppSettings: () -> Unit = {},
     onNavigateToProfiles: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val isSearchActive by viewModel.isSearchActive.collectAsState()
     val activeProfile by viewModel.activeProfile.collectAsState()
-    val activeTheme by viewModel.activeTheme.collectAsState()
     
     Scaffold(
         topBar = {
@@ -62,10 +65,10 @@ fun SettingsScreen(
                 SettingsContent(
                     settings = state.settings,
                     activeProfile = activeProfile,
-                    activeTheme = activeTheme,
                     searchQuery = searchQuery,
                     viewModel = viewModel,
-                    onNavigateToThemeGallery = onNavigateToThemeGallery,
+                    onNavigateToStyling = onNavigateToStyling,
+                    onNavigateToAppSettings = onNavigateToAppSettings,
                     onNavigateToProfiles = onNavigateToProfiles,
                     modifier = Modifier.padding(paddingValues)
                 )
@@ -137,10 +140,10 @@ private fun SettingsTopBar(
 private fun SettingsContent(
     settings: TermuxSettings,
     activeProfile: Profile?,
-    activeTheme: Theme?,
     searchQuery: String,
     viewModel: SettingsViewModel,
-    onNavigateToThemeGallery: () -> Unit,
+    onNavigateToStyling: () -> Unit,
+    onNavigateToAppSettings: () -> Unit,
     onNavigateToProfiles: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -162,10 +165,9 @@ private fun SettingsContent(
         item {
             AppearanceSection(
                 settings = settings,
-                activeTheme = activeTheme,
                 searchQuery = searchQuery,
                 onFontSizeChange = viewModel::updateFontSize,
-                onNavigateToThemeGallery = onNavigateToThemeGallery
+                onNavigateToStyling = onNavigateToStyling
             )
         }
         
@@ -196,7 +198,8 @@ private fun SettingsContent(
         item {
             AboutSection(
                 searchQuery = searchQuery,
-                onResetToDefaults = viewModel::resetToDefaults
+                onResetToDefaults = viewModel::resetToDefaults,
+                onOpenAppSettings = onNavigateToAppSettings
             )
         }
     }
@@ -307,10 +310,9 @@ private fun ErrorContent(message: String, paddingValues: PaddingValues) {
 @Composable
 private fun AppearanceSection(
     settings: TermuxSettings,
-    activeTheme: Theme?,
     searchQuery: String,
     onFontSizeChange: (Int) -> Unit,
-    onNavigateToThemeGallery: () -> Unit
+    onNavigateToStyling: () -> Unit
 ) {
     // The search terms are the translated category title plus a few keywords that stay meaningful
     // in the active language; matching only against the English words would make the search box
@@ -319,8 +321,8 @@ private fun AppearanceSection(
         listOf(
             stringResource(R.string.settings_category_appearance),
             stringResource(R.string.settings_font_size),
-            stringResource(R.string.settings_theme),
-            "appearance", "font", "theme", "color", "size", "ligature", "spacing"
+            stringResource(R.string.styling_title),
+            "appearance", "font", "theme", "color", "size", "styling"
         ).any { it.contains(searchQuery, ignoreCase = true) }
     
     SettingsCategory(
@@ -328,11 +330,13 @@ private fun AppearanceSection(
         icon = Icons.Default.Palette,
         isVisible = isVisible
     ) {
-        // Theme
+        // Colour scheme and font both live on the styling screen, behind one entry rather than two:
+        // they are the same decision (what the terminal looks like) and both are applied by the same
+        // file writes. The row used to open a theme gallery whose selection never reached the terminal.
         SettingsClickableItem(
-            title = stringResource(R.string.settings_theme),
-            description = activeTheme?.name ?: stringResource(R.string.settings_theme_select),
-            onClick = onNavigateToThemeGallery,
+            title = stringResource(R.string.styling_title),
+            description = stringResource(R.string.settings_theme_select),
+            onClick = onNavigateToStyling,
             icon = Icons.Default.ColorLens
         )
         
@@ -467,7 +471,8 @@ private fun TerminalSection(
 @Composable
 private fun AboutSection(
     searchQuery: String,
-    onResetToDefaults: () -> Unit
+    onResetToDefaults: () -> Unit,
+    onOpenAppSettings: () -> Unit
 ) {
     var showResetDialog by remember { mutableStateOf(false) }
     
@@ -475,7 +480,8 @@ private fun AboutSection(
         listOf(
             stringResource(R.string.settings_category_about),
             stringResource(R.string.settings_version),
-            "about", "reset", "default", "version"
+            stringResource(R.string.settings_open_app_settings),
+            "about", "reset", "default", "version", "language", "assistant"
         ).any { it.contains(searchQuery, ignoreCase = true) }
     
     SettingsCategory(
@@ -483,6 +489,17 @@ private fun AboutSection(
         icon = Icons.Default.Info,
         isVisible = isVisible
     ) {
+        // Everything app-wide rather than terminal-specific: language, assistant, debugging, about, and
+        // the inherited preference screens. Linked rather than duplicated — one screen per subject.
+        SettingsClickableItem(
+            title = stringResource(R.string.settings_open_app_settings),
+            description = stringResource(R.string.settings_open_app_settings_description),
+            onClick = onOpenAppSettings,
+            icon = Icons.Default.Settings
+        )
+        
+        SettingsDivider()
+        
         SettingsClickableItem(
             title = stringResource(R.string.settings_version),
             value = "1.0.0", // TODO: Get from BuildConfig

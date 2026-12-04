@@ -69,6 +69,21 @@ data class ColorScheme(
         color0, color1, color2, color3, color4, color5, color6, color7,
         color8, color9, color10, color11, color12, color13, color14, color15
     )
+
+    /**
+     * The `colors.properties` entries for this scheme, keyed as the terminal reads them.
+     *
+     * The terminal parses this file itself (`TerminalColorScheme.updateWith`), so the key names and the
+     * `#RRGGBB` format are a contract rather than a preference: `foreground`, `background`, `cursor` and
+     * `color0`..`color15`, and an unrecognised key throws there. Producing the map next to the scheme
+     * rather than in whichever screen applies it keeps that contract in one place.
+     */
+    fun toColorsProperties(): Map<String, String> = buildMap {
+        put("foreground", toHex(foreground))
+        put("background", toHex(background))
+        put("cursor", toHex(cursor))
+        for (i in 0..15) put("color$i", toHex(getColor(i)))
+    }
     
     companion object {
         /**

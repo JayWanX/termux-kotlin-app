@@ -318,11 +318,12 @@ repo/
 - Integrated with `SystemEventReceiver` for `BOOT_COMPLETED`
 
 #### Termux:Styling Integration (5 files)
-- `ColorScheme.kt` - 11 built-in schemes (Dracula, Monokai, Nord, etc.)
-- `FontManager.kt` - Font loading from assets and `~/.termux/fonts/`
-- `StylingManager.kt` - Theme management with DataStore
-- `StylingActivity.kt` - Full Compose UI
-- `StylingModule.kt` - Hilt DI module
+- `ColorScheme.kt` - 11 built-in schemes (Dracula, Monokai, Nord, etc.) and their `colors.properties` form
+- `TerminalFonts.kt` - The one font catalogue: what ships, what the user installed, and how a font is
+  installed by writing `~/.termux/font.ttf`
+- `StylingManager.kt` - The two catalogues, read-only; every write belongs to `TerminalSettingsStore`
+- `StylingTabs.kt` - The three tabs (colours, fonts, cursor and bell)
+- `StylingActivity.kt` + `StylingModule.kt` - Entry point, themed from the active palette
 
 #### Termux:Widget Integration (6 files + layouts)
 - `ShortcutScanner.kt` - Scans `~/.shortcuts/`

@@ -97,6 +97,20 @@
             android:label="@string/title_activity_termux_settings"
             android:theme="@style/Theme.TermuxApp.Settings" />
 
+        <!--
+          Terminal behaviour settings: font size, toolbar, bell, keys, margins, profiles.
+
+          Registered because it was not. The Activity existed, was bound to the settings store, and was
+          declared in a file nothing referenced, so every switch it owns was unreachable. It has its own
+          launcher-visible entry point only through the terminal's menu, which is where the settings it
+          covers are used.
+        -->
+        <activity
+            android:name=".app.ui.settings.ComposeSettingsActivity"
+            android:exported="false"
+            android:label="@string/settings_title"
+            android:theme="@style/Theme.TermuxApp.Settings" />
+
         <!-- Styling Activity for theme configuration -->
         <activity
             android:name=".app.styling.StylingActivity"

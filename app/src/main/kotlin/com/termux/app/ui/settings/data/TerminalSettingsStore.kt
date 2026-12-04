@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.termux.shared.logger.Logger
 import com.termux.shared.termux.TermuxConstants
+import com.termux.app.styling.TerminalFonts
 import com.termux.shared.termux.settings.preferences.TermuxAppSharedPreferences
 import com.termux.shared.termux.settings.properties.TermuxPropertyConstants as PropertyConstants
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -49,6 +51,7 @@ private val Context.uiStateStore: DataStore<Preferences> by preferencesDataStore
 @Singleton
 class TerminalSettingsStore @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val fonts: TerminalFonts,
 ) {
     companion object {
         private const val LOG_TAG = "TerminalSettingsStore"
@@ -85,8 +88,15 @@ class TerminalSettingsStore @Inject constructor(
      * Re-read rather than cached: SharedPreferences is an in-memory map after the first load and the
      * properties file is small, so a read is cheap — and a cache would have to be invalidated by every
      * writer, which is exactly the coupling this consolidation removes.
+     *
+     * The scheme name is primed inside the flow rather than left to the caller. It lives in a DataStore and
+     * [read] is synchronous, so without this the first emission always reported the default palette no
+     * matter what was applied — which is exactly how the styling screen came up with "Default" selected
+     * every time. Putting the priming here means no caller can forget it.
      */
-    val settingsFlow: Flow<TermuxSettings> = revision.map { read() }
+    val settingsFlow: Flow<TermuxSettings> = revision
+        .onStart { loadSchemeName() }
+        .map { read() }
 
     /** Reads the current settings once. */
     fun read(): TermuxSettings {
@@ -136,6 +146,7 @@ class TerminalSettingsStore @Inject constructor(
                     PropertyConstants.IVALUE_TERMINAL_MARGIN_VERTICAL_MAX,
                 ),
             colorSchemeName = lastSchemeName ?: TermuxSettings.Defaults.COLOR_SCHEME,
+            fontName = fonts.readCurrentName(),
         )
     }
 
@@ -236,6 +247,15 @@ class TerminalSettingsStore @Inject constructor(
         rememberSchemeName(name)
         write { writeColorsProperties(name, colors) }
     }
+
+    /**
+     * Installs a font and makes the terminal reload.
+     *
+     * The write is the file itself; there is no name to record, because [read] derives the current font
+     * from that file. Recording a name as well would be a second truth that a manual `cp` into
+     * `~/.termux/font.ttf` would leave stale.
+     */
+    suspend fun setFont(name: String) = write { fonts.install(name) }
 
     /**
      * Runs [block], announces the change, and asks the terminal to reload.

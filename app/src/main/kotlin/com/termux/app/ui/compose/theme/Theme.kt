@@ -9,12 +9,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.termux.app.terminal.TerminalPalette
 import com.termux.shared.theme.TermuxUiColorScheme
-import com.termux.app.ui.settings.data.Theme as AppTheme
 
 /**
  * The resolved palette, available as-is to composables.
@@ -34,21 +32,25 @@ val LocalTermuxPalette = staticCompositionLocalOf { TermuxUiColorScheme.DARK }
  * ANSI colours was abandoned: those colours are tuned to be legible as terminal text and are neither
  * readable nor harmonious as UI accents.
  *
- * Three ways in, in priority order:
+ * Two ways in, in priority order:
  * - [palette]: a palette already resolved from the terminal's background. What the terminal-side
- *   screens pass.
- * - [theme]: the selected theme definition, whose background decides dark or light. For screens with
- *   no live terminal, such as settings.
+ *   screens pass, because they can read the live emulator.
+ * - [isDarkPalette]: for screens that have no emulator — settings reads `colors.properties` directly,
+ *   the same file and the same rule the terminal uses.
  * - neither: the dark palette, so a first frame never flashes white over a black terminal.
+ *
+ * There used to be a third way in, a stored `Theme` id resolved against a second palette catalogue. That
+ * catalogue never reached `colors.properties`, so a screen themed by it could disagree with the terminal
+ * behind it, and the settings screen did exactly that. It was removed with the catalogue.
  */
 @Composable
 fun TermuxTheme(
     palette: TermuxUiColorScheme.Scheme? = null,
-    theme: AppTheme? = null,
+    isDarkPalette: Boolean? = null,
     content: @Composable () -> Unit
 ) {
     val scheme = palette
-        ?: theme?.let { TerminalPalette.fromBackground(it.background) }
+        ?: isDarkPalette?.let { if (it) TermuxUiColorScheme.DARK else TermuxUiColorScheme.LIGHT }
         ?: TerminalPalette.fallback
 
     val isDark = scheme.isDark
@@ -62,20 +64,20 @@ fun TermuxTheme(
 
     val view = LocalView.current
     if (!view.isInEditMode) {
-        // Keyed, not a bare `SideEffect`.
+        // Only the icon appearance is set here, not the bar's colour.
         //
-        // `SideEffect` runs after *every* successful composition, and during streaming the assistant
-        // panel recomposes once per token. Each of those runs assigned `window.statusBarColor` and
-        // toggled the system bar appearance, which is a window-level operation: it can force the
-        // decor view to redraw and, on some ROMs, to re-run its layout. The panel was therefore
-        // doing window work dozens of times a second while text arrived, which is the "the panel and
-        // the bubble keep flickering" report.
+        // Every activity in this app declares `android:windowTranslucentStatus="true"`, and under a
+        // translucent bar the framework ignores `window.statusBarColor`: what the user sees is whatever is
+        // painted behind the bar. Assigning it anyway is how a light styling screen ended up with a dark
+        // strip behind the clock — the assignment looked like the fix, did nothing, and hid the real cause,
+        // which was that the activity had picked its window theme before it knew the palette. The colour
+        // now comes from what the screen actually paints.
         //
-        // `LaunchedEffect` with these two keys does that work only when the answer actually changes —
-        // once per theme switch, which is what it is for.
-        LaunchedEffect(surface, isDark) {
+        // The icon flags do still apply under a translucent bar, so they are set — and keyed, not on a bare
+        // `SideEffect`: during streaming the assistant panel recomposes once per token, and a window-level
+        // call on each of those forced a decor redraw that read as flicker.
+        LaunchedEffect(isDark) {
             val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
-            window.statusBarColor = surface.toArgb()
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !isDark
                 isAppearanceLightNavigationBars = !isDark

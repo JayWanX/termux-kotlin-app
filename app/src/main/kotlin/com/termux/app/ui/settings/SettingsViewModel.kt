@@ -14,19 +14,21 @@ import javax.inject.Inject
  * Every setter here writes through [TerminalSettingsStore], which is the single place settings live and the
  * single place that knows where the terminal reads them from. That indirection is the point: the screen used
  * to write a DataStore the terminal never consulted, so most switches did nothing.
+ *
+ * There is no theme state here any more. Choosing a palette belongs to the styling screen, which writes
+ * `colors.properties`; this screen's "theme" row is a link to it rather than a second picker over a second
+ * catalogue that could not reach the terminal.
  */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settingsStore: TerminalSettingsStore,
     private val profileRepository: ProfileRepository,
-    private val themeRepository: ThemeRepository
 ) : ViewModel() {
 
     // ========== Settings State ==========
 
-    /** Current settings, emitting on every change. */
+    /** Current settings, emitting on every change. The store primes the palette name itself. */
     val settings: StateFlow<TermuxSettings?> = settingsStore.settingsFlow
-        .onStart { settingsStore.loadSchemeName() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     // ========== Profile State ==========
@@ -44,18 +46,6 @@ class SettingsViewModel @Inject constructor(
     val activeProfile: StateFlow<Profile?> = profiles
         .map { list -> list.firstOrNull { it.isDefault } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    // ========== Theme State ==========
-
-    val themes: StateFlow<List<Theme>> = themeRepository.getAllThemes()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, Theme.BUILT_IN_THEMES)
-
-    val activeTheme: StateFlow<Theme?> = combine(
-        settings.filterNotNull(),
-        themes
-    ) { current, themes ->
-        themes.find { it.id == current.colorSchemeName }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     // ========== Search State ==========
 
@@ -80,6 +70,10 @@ class SettingsViewModel @Inject constructor(
                 }
             }
         }
+
+        // The list used to open empty on every fresh install because nothing ever created the starter
+        // profiles; the method that would have done it had no callers.
+        viewModelScope.launch { runCatching { profileRepository.ensureDefaultProfiles() } }
     }
 
     // ========== Search Actions ==========
@@ -98,8 +92,6 @@ class SettingsViewModel @Inject constructor(
     // ========== Appearance Actions ==========
 
     fun updateFontSize(size: Int) = launchWrite { settingsStore.setFontSize(size) }
-
-    fun updateTheme(themeName: String) = launchWrite { settingsStore.rememberSchemeName(themeName) }
 
     // ========== Behavior Actions ==========
 
@@ -151,6 +143,7 @@ class SettingsViewModel @Inject constructor(
             // Applying a profile means writing every setting it holds, through the same store the
             // individual switches use. It used to write a DataStore a second time, which is why an
             // activated profile changed the settings screen and nothing else.
+            settingsStore.setFont(profile.fontName)
             settingsStore.setFontSize(profile.fontSize)
             settingsStore.setSoftKeyboardEnabled(profile.softKeyboardEnabled)
             settingsStore.setKeepScreenOn(profile.keepScreenOn)
@@ -191,24 +184,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    // ========== Theme Actions ==========
-
-    fun saveCustomTheme(theme: Theme) {
-        viewModelScope.launch { themeRepository.saveTheme(theme) }
-    }
-
-    fun deleteCustomTheme(themeId: String) {
-        viewModelScope.launch { themeRepository.deleteTheme(themeId) }
-    }
-
-    fun exportTheme(theme: Theme): Flow<String> = flow { emit(themeRepository.exportTheme(theme)) }
-
-    fun importTheme(json: String) {
-        viewModelScope.launch {
-            runCatching { themeRepository.importTheme(json) }.onSuccess { updateTheme(it.id) }
-        }
-    }
-
     // ========== Reset Actions ==========
 
     /** Restores the terminal's own defaults, through the same store every other write uses. */
@@ -227,6 +202,7 @@ class SettingsViewModel @Inject constructor(
             settingsStore.setBackKeyBehavior(BackKeyBehavior.BACK)
             settingsStore.setVolumeKeysBehavior(VolumeKeysBehavior.VOLUME)
             settingsStore.setMargins(TermuxSettings.Defaults.MARGIN, TermuxSettings.Defaults.MARGIN)
+            settingsStore.setFont(TermuxSettings.Defaults.FONT_NAME)
         }
     }
 

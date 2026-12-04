@@ -1,40 +1,54 @@
 package com.termux.app.ui.settings
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.termux.app.activities.SettingsActivity
+import com.termux.app.styling.StylingActivity
+import com.termux.app.terminal.TermuxTerminalSessionActivityClient
 import com.termux.app.ui.compose.theme.TermuxTheme
+import com.termux.shared.activity.ActivityUtils
 import dagger.hilt.android.AndroidEntryPoint
 
-/** Compose-based Settings Activity. */
+/**
+ * The settings screen that owns terminal *behaviour*: font size, toolbar, bell, keys, margins, profiles.
+ *
+ * **Why this needed registering.** It was fully written and bound to [com.termux.app.ui.settings.data.TerminalSettingsStore],
+ * but its Activity was declared in a file that no manifest referenced, so nothing could open it, and the
+ * switches it owns (soft keyboard, keep screen on, toolbar, bell, back key, volume keys) had no reachable
+ * UI at all. A screen that exists and cannot be opened is indistinguishable from a screen that was never
+ * written, except that it keeps the bugs that were fixed in it from reaching the user.
+ *
+ * **Two settings screens, two subjects.** This one is the terminal. App-level things — the language
+ * picker, assistant configuration, debugging toggles, about, and the command-line preference screens
+ * inherited from upstream — stay in [SettingsActivity], linked from the bottom of this screen. That split
+ * follows what each screen can actually change: everything here writes `termux.properties` or
+ * `TermuxAppSharedPreferences`, and everything there writes something app-wide.
+ */
 @AndroidEntryPoint
 class ComposeSettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+
+        // Read before the composition: which palette applies is decided by `colors.properties`, the same
+        // file and the same rule `TermuxActivity` uses, so this screen and the terminal cannot disagree.
+        val isDark = TermuxTerminalSessionActivityClient.preferredPaletteIsDark(this)
 
         setContent {
-            // hiltViewModel() is a composable, so it has to be read inside setContent rather than in
-            // onCreate. The LocalViewModelStoreOwner set up by setContent is this activity.
-            val viewModel: SettingsViewModel = hiltViewModel()
-            val theme by viewModel.activeTheme.collectAsState()
-            TermuxTheme(
-                theme = theme
-            ) {
+            TermuxTheme(isDarkPalette = isDark) {
+                // No explicit inset padding: the window is translucent-status like the terminal's, and
+                // Material3's `TopAppBar` already applies the status-bar inset through its own
+                // `windowInsets`. Adding it here as well would push the bar down twice.
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    SettingsNavigation(
-                        onNavigateBack = { finish() }
-                    )
+                    SettingsNavigation(onNavigateBack = { finish() })
                 }
             }
         }
@@ -47,26 +61,24 @@ fun SettingsNavigation(
     onNavigateBack: () -> Unit
 ) {
     val navController = rememberNavController()
+    val context = LocalContext.current
 
     NavHost(
         navController = navController,
-        startDestination = SettingsDestination.Main.route
+        startDestination = SettingsDestination.Main.route,
     ) {
         composable(SettingsDestination.Main.route) {
             SettingsScreen(
                 onNavigateBack = onNavigateBack,
-                onNavigateToThemeGallery = {
-                    navController.navigate(SettingsDestination.ThemeGallery.route)
+                onNavigateToStyling = {
+                    ActivityUtils.startActivity(context, Intent(context, StylingActivity::class.java))
+                },
+                onNavigateToAppSettings = {
+                    ActivityUtils.startActivity(context, Intent(context, SettingsActivity::class.java))
                 },
                 onNavigateToProfiles = {
                     navController.navigate(SettingsDestination.Profiles.route)
-                }
-            )
-        }
-
-        composable(SettingsDestination.ThemeGallery.route) {
-            ThemeGalleryScreen(
-                onNavigateBack = { navController.popBackStack() }
+                },
             )
         }
 
@@ -81,22 +93,5 @@ fun SettingsNavigation(
 /** Settings navigation destinations. */
 sealed class SettingsDestination(val route: String) {
     data object Main : SettingsDestination("settings_main")
-    data object ThemeGallery : SettingsDestination("settings_theme_gallery")
     data object Profiles : SettingsDestination("settings_profiles")
-}
-
-/**
- * Termux Settings Material 3 theme.
- *
- * Delegates to the shared [TermuxTheme] so settings screens use exactly the same
- * palette as the styling screen and the XML themed activities.
- */
-@Composable
-fun TermuxSettingsTheme(
-    theme: com.termux.app.ui.settings.data.Theme?,
-    content: @Composable () -> Unit
-) {
-    TermuxTheme(theme = theme) {
-        content()
-    }
 }

@@ -27,6 +27,34 @@
       variant needs. Two short blocks that must agree is the lesser evil, and the parity test covers the
       behaviour that matters.
     -->
+    <!--
+      Action-bar overlay.
+
+      The toolbar's background is `?attr/colorPrimaryDark` and its title and menu icons come from
+      `?attr/actionBarTheme`, which for a Material theme resolves to
+      `ThemeOverlay.MaterialComponents.Dark.ActionBar` — a *foreground* that assumes a dark app bar. The
+      two are independent attributes, so nothing kept them in step, and on this app's light theme they
+      landed on the same colour: a pure white title on a pure white bar, which measures as zero ink. That
+      is why the settings screen showed an empty title area with the back arrow missing too — the arrow
+      uses `colorControlNormal`, from the same overlay.
+
+      Defining the overlay here pairs every foreground role with the background the app actually uses,
+      instead of relying on a default that happens to be right in one theme and wrong in the other.
+    -->
+    <style name="ThemeOverlay.TermuxApp.ActionBar" parent="ThemeOverlay.AppCompat.Dark.ActionBar">
+        <item name="android:textColorPrimary">@color/on_surface_dark</item>
+        <item name="android:textColorSecondary">@color/on_surface_muted_dark</item>
+        <item name="actionMenuTextColor">@color/on_surface_dark</item>
+        <item name="colorControlNormal">@color/on_surface_dark</item>
+    </style>
+
+    <style name="ThemeOverlay.TermuxApp.ActionBar.Light" parent="ThemeOverlay.AppCompat.ActionBar">
+        <item name="android:textColorPrimary">@color/on_surface_light</item>
+        <item name="android:textColorSecondary">@color/on_surface_muted_light</item>
+        <item name="actionMenuTextColor">@color/on_surface_light</item>
+        <item name="colorControlNormal">@color/on_surface_light</item>
+    </style>
+
     <style name="Theme.TermuxApp" parent="Theme.BaseActivity.Dark.NoActionBar">
         <item name="android:windowTranslucentStatus">true</item>
         <item name="android:windowTranslucentNavigation">true</item>
@@ -46,6 +74,11 @@
 
         <item name="alertDialogTheme">@style/ThemeOverlay.BaseDialog.Dark</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.BaseDialog.Dark</item>
+
+        <!-- Paired with the bar's own background, so the title, the menu and the up arrow are always
+             readable on it. See the overlay above. -->
+        <item name="actionBarTheme">@style/ThemeOverlay.TermuxApp.ActionBar</item>
+        <item name="actionBarPopupTheme">@style/ThemeOverlay.TermuxApp.ActionBar</item>
     </style>
 
     <!-- Light variant; identical roles, light values. -->
@@ -69,6 +102,9 @@
 
         <item name="alertDialogTheme">@style/ThemeOverlay.BaseDialog.Light</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.BaseDialog.Light</item>
+
+        <item name="actionBarTheme">@style/ThemeOverlay.TermuxApp.ActionBar.Light</item>
+        <item name="actionBarPopupTheme">@style/ThemeOverlay.TermuxApp.ActionBar.Light</item>
     </style>
 
     <!--

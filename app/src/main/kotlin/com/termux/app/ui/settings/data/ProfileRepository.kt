@@ -32,9 +32,8 @@ data class ProfileEntity(
     val updatedAt: Long = System.currentTimeMillis(),
     
     // Appearance
-    val fontFamily: String = TermuxSettings.Defaults.FONT_FAMILY,
+    val fontName: String = TermuxSettings.Defaults.FONT_NAME,
     val fontSize: Int = TermuxSettings.Defaults.FONT_SIZE,
-    val themeName: String = TermuxSettings.Defaults.THEME_NAME,
     
     // Shell configuration
     val shell: String = com.termux.shared.termux.TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH + "/bash",
@@ -64,9 +63,8 @@ data class ProfileEntity(
         name = name,
         description = description,
         isDefault = isDefault,
-        fontFamily = fontFamily,
+        fontName = fontName,
         fontSize = fontSize,
-        themeName = themeName,
         bellEnabled = bellEnabled,
         vibrationEnabled = vibrationEnabled,
         keepScreenOn = keepScreenOn,
@@ -82,9 +80,8 @@ data class ProfileEntity(
             name = profile.name,
             description = profile.description,
             isDefault = profile.isDefault,
-            fontFamily = profile.fontFamily,
+            fontName = profile.fontName,
             fontSize = profile.fontSize,
-            themeName = profile.themeName,
             bellEnabled = profile.bellEnabled,
             vibrationEnabled = profile.vibrationEnabled,
             keepScreenOn = profile.keepScreenOn,
@@ -100,6 +97,10 @@ data class ProfileEntity(
 interface ProfileDao {
     @Query("SELECT * FROM profiles ORDER BY name ASC")
     fun getAllProfiles(): Flow<List<ProfileEntity>>
+
+    /** The same list, once. A `Flow` never completes, so a suspend caller cannot await one. */
+    @Query("SELECT * FROM profiles ORDER BY name ASC")
+    suspend fun getAllProfilesOnce(): List<ProfileEntity>
     
     @Query("SELECT * FROM profiles WHERE id = :id")
     suspend fun getProfile(id: String): ProfileEntity?
@@ -125,10 +126,17 @@ interface ProfileDao {
 
 /**
  * Room database for profiles.
+ *
+ * Version 2 renames `fontFamily` to `fontName` and drops `themeName`. The drop is deliberate rather than
+ * migrated: the theme a v1 row stored named an entry in a catalogue that never reached the terminal, so
+ * carrying it forward would carry forward a setting that does nothing. The font column is renamed because
+ * the value is now a file this app installs, which the old name did not say. `fallbackToDestructiveMigration`
+ * turns both changes into a schema rebuild, which is acceptable for a table that holds named settings
+ * bundles and no history.
  */
 @Database(
     entities = [ProfileEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class ProfileDatabase : RoomDatabase() {
@@ -266,74 +274,32 @@ class ProfileRepository @Inject constructor(
     }
     
     /**
-     * Create default profiles if none exist.
+     * Creates the starter profiles when none exist, and marks one as default.
+     *
+     * Two bugs are fixed here rather than preserved. It had no callers, so the profile list always opened
+     * empty and the "active profile" card had nothing to show; and its fallback branch
+     * (`profileDao.getAllProfiles().collect { }`) collected a Room `Flow`, which never completes — had
+     * anything ever called this, it would have hung at that line forever. The default is now chosen by
+     * query instead of by subscribing to a stream.
      */
     suspend fun ensureDefaultProfiles() {
-        if (profileDao.getProfileCount() == 0) {
-            // Create default profile
-            createProfile("Default", "Default terminal settings")
-            
-            // Create a "Dev" profile example
-            val devProfile = Profile(
-                id = UUID.randomUUID().toString(),
-                name = "Developer",
-                description = "Development environment with larger font",
-                fontSize = 16,
-                themeName = "molten_blue",
-            )
-            profileDao.insertProfile(ProfileEntity.fromProfile(devProfile))
-            
-            // Set first profile as default
-            profileDao.getDefaultProfile() ?: run {
-                profileDao.getAllProfiles().collect { profiles ->
-                    profiles.firstOrNull()?.let {
-                        profileDao.setDefaultProfile(it.id)
-                    }
-                }
-            }
-        }
-    }
-}
+        if (profileDao.getProfileCount() > 0) return
 
-/**
- * Simple in-memory theme repository.
- * 
- * In a full implementation, this would persist custom themes to a database.
- */
-@Singleton
-class ThemeRepositoryImpl @Inject constructor() : ThemeRepository {
-    private val customThemes = mutableListOf<Theme>()
-    
-    override fun getAllThemes(): Flow<List<Theme>> = kotlinx.coroutines.flow.flow {
-        emit(Theme.BUILT_IN_THEMES + customThemes)
-    }
-    
-    override suspend fun getTheme(id: String): Theme? {
-        return Theme.BUILT_IN_THEMES.find { it.id == id }
-            ?: customThemes.find { it.id == id }
-    }
-    
-    override suspend fun saveTheme(theme: Theme) {
-        customThemes.removeAll { it.id == theme.id }
-        customThemes.add(theme)
-    }
-    
-    override suspend fun deleteTheme(id: String) {
-        customThemes.removeAll { it.id == id }
-    }
-    
-    override suspend fun importTheme(json: String): Theme {
-        val imported = kotlinx.serialization.json.Json.decodeFromString<Theme>(json)
-        val newTheme = imported.copy(
+        createProfile("Default", "Default terminal settings")
+
+        // One example beyond the empty default, so the list shows what a profile is for.
+        val devProfile = Profile(
             id = UUID.randomUUID().toString(),
-            name = "${imported.name} (Imported)",
-            isBuiltIn = false
+            name = "Developer",
+            description = "Development environment with larger font",
+            fontSize = 16,
         )
-        saveTheme(newTheme)
-        return newTheme
-    }
-    
-    override suspend fun exportTheme(theme: Theme): String {
-        return kotlinx.serialization.json.Json.encodeToString(theme)
+        profileDao.insertProfile(ProfileEntity.fromProfile(devProfile))
+
+        // Exactly one row may be default. Prefer the one just created by name rather than "whatever the
+        // list returns first", which depended on the ORDER BY.
+        profileDao.getAllProfilesOnce()
+            .firstOrNull { it.name == "Default" }
+            ?.let { profileDao.setDefaultProfile(it.id) }
     }
 }

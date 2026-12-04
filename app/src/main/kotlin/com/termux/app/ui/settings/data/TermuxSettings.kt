@@ -26,28 +26,37 @@ data class TermuxSettings(
     val marginHorizontal: Int,
     val marginVertical: Int,
     val colorSchemeName: String,
+    val fontName: String,
 ) {
     object Defaults {
         const val FONT_SIZE = 14
         const val SOFT_KEYBOARD_ENABLED = true
         const val KEEP_SCREEN_ON = false
         const val TOOLBAR_VISIBLE = true
-        const val CURSOR_BLINK = true
+
+        /**
+         * Blinking is OFF by default, matching upstream's
+         * `DEFAULT_IVALUE_TERMINAL_CURSOR_BLINK_RATE = 0`.
+         *
+         * The styling screen used to default this to true from its own store while the terminal read the
+         * properties file, where the key is absent and therefore 0 — so the switch showed ON over a cursor
+         * that was not blinking, and toggling it twice left the two agreeing only by accident.
+         */
+        const val CURSOR_BLINK = false
         const val BELL_ENABLED = true
         const val VIBRATE_ON_BELL = true
-        /** Alias kept for the profile entity, which names the field `vibrationEnabled`. */
+        /** Alias kept for callers that name the same value after the switch, not the property. */
         const val VIBRATION_ENABLED = VIBRATE_ON_BELL
         const val MARGIN = 0
         const val COLOR_SCHEME = "Default"
 
-        // Profile-only defaults.
-        //
-        // A profile also records a font family and a theme name. They are not terminal *settings* — the
-        // font is a file the styling screen installs, and the palette is a name written to
-        // colors.properties — but a profile has to remember which ones it was created with, so the
-        // constants live here rather than being duplicated in the entity.
-        const val FONT_FAMILY = "jetbrains_mono_nerd"
-        const val THEME_NAME = "dark_steel"
+        /**
+         * The bundled font, which is what the terminal renders when `~/.termux/font.ttf` is absent.
+         *
+         * "default" is not one of the fonts on offer that has to be installed; it is the absence of an
+         * installed font, which is why selecting it deletes the file rather than copying a new one over it.
+         */
+        const val FONT_NAME = "default"
     }
 }
 
@@ -101,15 +110,19 @@ enum class VolumeKeysBehavior {
  * A profile is a named snapshot that can be applied as a unit. It carries only the fields the terminal
  * genuinely honours — applying one writes through the same store the individual switches use, so a profile
  * that claims a setting the terminal ignores can no longer exist.
+ *
+ * It used to carry a `themeName` as well, pointing into a second palette catalogue that never reached
+ * `colors.properties`. A profile that stored a theme which applied nothing was worse than a profile that
+ * stored no theme at all, so the field is gone; the palette now has exactly one catalogue and one way to
+ * apply it, and a profile should carry it the same way once that is worth doing.
  */
 data class Profile(
     val id: String,
     val name: String,
     val description: String? = null,
     val isDefault: Boolean = false,
-    val fontFamily: String = TermuxSettings.Defaults.FONT_FAMILY,
+    val fontName: String = TermuxSettings.Defaults.FONT_NAME,
     val fontSize: Int = TermuxSettings.Defaults.FONT_SIZE,
-    val themeName: String = TermuxSettings.Defaults.THEME_NAME,
     val bellEnabled: Boolean = TermuxSettings.Defaults.BELL_ENABLED,
     val vibrationEnabled: Boolean = TermuxSettings.Defaults.VIBRATE_ON_BELL,
     val keepScreenOn: Boolean = TermuxSettings.Defaults.KEEP_SCREEN_ON,

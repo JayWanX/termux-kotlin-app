@@ -40,7 +40,11 @@ class TerminalViewPreferencesDataStore private constructor(context: Context) : P
 
         when (key) {
             "terminal_margin_adjustment" -> mPreferences.setTerminalMarginAdjustment(value)
+            else -> return
         }
+        // Written into SharedPreferences, which nothing observes: without this the running terminal kept
+        // the old value until the app was restarted.
+        com.termux.app.fragments.settings.SettingsReload.notify(mContext)
     }
 
     override fun getBoolean(key: String?, defValue: Boolean): Boolean {

@@ -28,7 +28,6 @@ import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
 import androidx.viewpager.widget.ViewPager
 import com.termux.R
-import com.termux.app.activities.SettingsActivity
 import com.termux.app.api.file.FileReceiverActivity
 import com.termux.app.locale.AppLocaleManager
 import com.termux.app.terminal.TermuxActivityRootView
@@ -66,6 +65,16 @@ import com.termux.shared.termux.shell.TermuxShellManager
  * A terminal emulator activity.
  */
 class TermuxActivity : AppCompatActivity(), ServiceConnection {
+
+    /**
+     * The font catalogue, for the two clients that repaint the terminal.
+     *
+     * Injected rather than constructed where it is used: the terminal's reload path needs to know which
+     * file is the current font and which face to fall back to, and building a second instance at each call
+     * site is how the two answers drifted apart before.
+     */
+    @javax.inject.Inject
+    lateinit var terminalFonts: com.termux.app.styling.TerminalFonts
 
     /**
      * Applies the language chosen inside the app before anything is inflated.
@@ -198,6 +207,14 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     /** If activity was restarted like due to call to [recreate] after receiving [TERMUX_ACTIVITY.ACTION_RELOAD_STYLE]. */
     private var mIsActivityRecreated = false
 
+    /**
+     * Whether the dark palette was in force when this instance picked its theme.
+     *
+     * [onStart] compares against it to decide whether a palette change needs the window rebuilt rather than
+     * merely reloaded. See [recreateIfPaletteFamilyChanged].
+     */
+    private var mPaletteIsDarkAtCreate = true
+
     /** The [TermuxActivity] is in an invalid state and must not be run. */
     private var mIsInvalidState = false
 
@@ -307,8 +324,22 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         // styling screen) was in front, in which case the broadcast we send was
         // lost because this activity had stopped. Re-apply styling on return so
         // changes such as the cursor shape take effect.
+        //
+        // Both clients, not just the view client. `checkForFontAndColors()` — the one thing that reloads
+        // `colors.properties` into the emulator, reloads the font file and repaints the window background —
+        // lives on the *session* client's hook, and only the view client's was called here. That is why a
+        // colour scheme or font chosen on the styling screen appeared nowhere until the session was
+        // restarted: the screen was in front, so the broadcast was dropped, and coming back ran half of
+        // the reload.
         reloadProperties()
         mTermuxTerminalViewClient?.onReloadActivityStyling()
+        mTermuxTerminalSessionActivityClient?.onReloadActivityStyling()
+
+        // A palette that flipped between dark and light needs the window rebuilt: the activity theme, the
+        // extra-keys bar, the composer and the popup menus are all inflated from XML attributes resolved
+        // once in `onCreate`. Reloading properties cannot repaint any of them, which is why the quick-input
+        // row and the overflow menu kept the old palette until the app itself was restarted.
+        recreateIfPaletteFamilyChanged()
     }
 
     override fun onResume() {
@@ -436,7 +467,33 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         // light/dark toggle. currentSession does not exist yet this early, so the colours are resolved
         // from the same source checkForFontAndColors() later loads into the emulator.
         val dark = TermuxTerminalSessionActivityClient.preferredPaletteIsDark(this)
+        mPaletteIsDarkAtCreate = dark
         setTheme(if (dark) R.style.Theme_TermuxActivity else R.style.Theme_TermuxActivity_Light)
+    }
+
+    /**
+     * Rebuilds the activity when the palette has flipped between dark and light.
+     *
+     * `reloadActivityStyling` cannot do this. The extra-keys row resolves its four colours from theme
+     * attributes in its `init`, the composer resolves its colours from `?attr/toolbarInputXxx`, and the
+     * overflow menu takes its style from `actionBarPopupTheme` — all of them XML attributes, all resolved
+     * against the activity theme chosen in [onCreate]. A colour scheme change from the styling screen runs
+     * none of that again, so a switch from a dark palette to a light one left a light terminal under a dark
+     * quick-input row and dark menus until the whole app was restarted.
+     *
+     * Only a *family* flip triggers this, not every palette change. The UI has two palettes and the terminal
+     * has dozens; two dark schemes produce identical chrome, so recreating for them would flash the screen
+     * for no visible difference.
+     */
+    private fun recreateIfPaletteFamilyChanged() {
+        if (isFinishing || isDestroyed) return
+        val current = TermuxTerminalSessionActivityClient.preferredPaletteIsDark(this)
+        if (current == mPaletteIsDarkAtCreate) return
+
+        Logger.logInfo(LOG_TAG, "palette family changed, recreating the activity")
+        // Recorded before recreating so the new instance's onCreate sees the new value and does not loop.
+        mPaletteIsDarkAtCreate = current
+        recreate()
     }
 
     private fun setMargins() {
@@ -713,7 +770,13 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
                 true
             }
             CONTEXT_MENU_SETTINGS_ID -> {
-                ActivityUtils.startActivity(this, Intent(this, SettingsActivity::class.java))
+                // The Compose settings screen owns everything the terminal honours: font size, toolbar,
+                // bell, keys, margins. It was written and never registered, so this menu used to open
+                // only the app-level preference screens, where most of those switches do not exist.
+                ActivityUtils.startActivity(
+                    this,
+                    Intent(this, com.termux.app.ui.settings.ComposeSettingsActivity::class.java),
+                )
                 true
             }
             CONTEXT_MENU_ASSISTANT_ID -> {

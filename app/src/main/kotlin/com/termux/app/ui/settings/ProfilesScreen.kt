@@ -261,8 +261,8 @@ fun ProfileCard(
                     item {
                         AssistChip(
                             onClick = {},
-                            label = { Text(profile.themeName, style = MaterialTheme.typography.labelSmall) },
-                            leadingIcon = { Icon(Icons.Default.Palette, null, Modifier.size(16.dp)) }
+                            label = { Text(profile.fontName, style = MaterialTheme.typography.labelSmall) },
+                            leadingIcon = { Icon(Icons.Default.FontDownload, null, Modifier.size(16.dp)) }
                         )
                     }
                 }

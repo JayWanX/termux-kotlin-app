@@ -351,7 +351,8 @@
     <string name="styling_available_fonts">Available Fonts</string>
     <string name="styling_font_builtin">Built-in</string>
     <string name="styling_font_custom">Custom</string>
-    <string name="styling_text_rendering">Text Rendering</string>
+    <string name="styling_fonts_hint">Put .ttf or .otf files in ~/.termux/fonts to add more fonts.</string>
+    <string name="styling_font_default">Bundled (JetBrains Mono Nerd)</string>
     <string name="styling_cursor">Cursor</string>
     <string name="styling_cursor_blink_title">Cursor Blink</string>
     <string name="styling_cursor_blink_description">Animate cursor blinking</string>
@@ -405,8 +406,9 @@
     <string name="settings_category_behavior">Behavior</string>
     <string name="settings_category_terminal">Terminal</string>
     <string name="settings_category_about">About</string>
-    <string name="settings_theme">Theme</string>
-    <string name="settings_theme_select">Select a theme</string>
+    <string name="settings_theme_select">Terminal colours and font</string>
+    <string name="settings_open_app_settings">App settings</string>
+    <string name="settings_open_app_settings_description">Language, assistant, debugging and about</string>
     <string name="settings_font_size">Font Size</string>
     <string name="settings_soft_keyboard">Soft Keyboard</string>
     <string name="settings_soft_keyboard_description">Show on-screen keyboard when terminal is focused</string>
@@ -450,10 +452,6 @@
     <string name="profiles_active">Active</string>
     <string name="profiles_more_options">More options</string>
 
-    <!-- Theme gallery -->
-    <string name="themes_title">Theme Gallery</string>
-    <string name="themes_import">Import theme</string>
-    <string name="themes_by_author">by %1$s</string>
 
     <!-- Command palette -->
     <string name="command_palette_search_hint">Search commands…</string>
@@ -568,16 +566,6 @@
     <string name="color_scheme_matrix">Matrix</string>
     <string name="color_scheme_matrix_description">Classic green-on-black hacker theme</string>
 
-    <string name="theme_dark_steel">Dark Steel</string>
-    <string name="theme_molten_blue">Molten Blue</string>
-    <string name="theme_obsidian">Obsidian</string>
-    <string name="theme_solarized_dark">Solarized Dark</string>
-    <string name="theme_solarized_light">Solarized Light</string>
-    <string name="theme_gruvbox_dark">Gruvbox Dark</string>
-    <string name="theme_gruvbox_light">Gruvbox Light</string>
-    <string name="theme_dracula">Dracula</string>
-    <string name="theme_nord">Nord</string>
-    <string name="theme_high_contrast">High Contrast</string>
 
     <string name="template_builtin_home">Home</string>
     <string name="template_builtin_downloads">Downloads</string>

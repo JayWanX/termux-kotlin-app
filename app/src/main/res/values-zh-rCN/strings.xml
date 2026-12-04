@@ -342,7 +342,8 @@
     <string name="styling_available_fonts">可用字体</string>
     <string name="styling_font_builtin">内置</string>
     <string name="styling_font_custom">自定义</string>
-    <string name="styling_text_rendering">文本渲染</string>
+    <string name="styling_fonts_hint">把 .ttf 或 .otf 文件放进 ~/.termux/fonts 即可添加更多字体。</string>
+    <string name="styling_font_default">内置（JetBrains Mono Nerd）</string>
     <string name="styling_cursor">光标</string>
     <string name="styling_cursor_blink_title">光标闪烁</string>
     <string name="styling_cursor_blink_description">让光标闪烁动画</string>
@@ -396,8 +397,9 @@
     <string name="settings_category_behavior">行为</string>
     <string name="settings_category_terminal">终端</string>
     <string name="settings_category_about">关于</string>
-    <string name="settings_theme">主题</string>
-    <string name="settings_theme_select">选择主题</string>
+    <string name="settings_theme_select">终端配色与字体</string>
+    <string name="settings_open_app_settings">应用设置</string>
+    <string name="settings_open_app_settings_description">语言、助手、调试与关于</string>
     <string name="settings_font_size">字体大小</string>
     <string name="settings_soft_keyboard">软键盘</string>
     <string name="settings_soft_keyboard_description">终端获得焦点时显示屏幕键盘</string>
@@ -442,9 +444,6 @@
     <string name="profiles_more_options">更多选项</string>
 
     <!-- 主题库 -->
-    <string name="themes_title">主题库</string>
-    <string name="themes_import">导入主题</string>
-    <string name="themes_by_author">作者：%1$s</string>
 
     <!-- 命令面板 -->
     <string name="command_palette_search_hint">搜索命令…</string>
@@ -555,16 +554,6 @@
     <string name="color_scheme_matrix">Matrix</string>
     <string name="color_scheme_matrix_description">经典的黑底绿字黑客主题</string>
 
-    <string name="theme_dark_steel">暗钢</string>
-    <string name="theme_molten_blue">熔岩蓝</string>
-    <string name="theme_obsidian">黑曜石</string>
-    <string name="theme_solarized_dark">Solarized 深色</string>
-    <string name="theme_solarized_light">Solarized 浅色</string>
-    <string name="theme_gruvbox_dark">Gruvbox 深色</string>
-    <string name="theme_gruvbox_light">Gruvbox 浅色</string>
-    <string name="theme_dracula">Dracula</string>
-    <string name="theme_nord">Nord</string>
-    <string name="theme_high_contrast">高对比度</string>
 
     <string name="template_builtin_home">主目录</string>
     <string name="template_builtin_downloads">下载</string>

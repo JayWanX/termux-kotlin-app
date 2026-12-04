@@ -108,7 +108,6 @@ import com.termux.app.terminal.PanelChrome
 import com.termux.app.terminal.TerminalPalette
 import com.termux.app.ui.compose.theme.LocalTermuxPalette
 import com.termux.app.ui.compose.theme.TermuxTheme
-import com.termux.app.ui.settings.data.Theme
 import com.termux.shared.terminal.TerminalState
 import com.termux.shared.theme.TermuxUiColorScheme
 import kotlinx.coroutines.delay
@@ -172,7 +171,6 @@ fun AiPanel(
     compact: Boolean = false,
     openedAtMs: Long = 0L,
     palette: TermuxUiColorScheme.Scheme? = null,
-    theme: Theme? = null,
     listState: LazyListState = rememberLazyListState(),
     /** Starts a new conversation, leaving the current one in history. */
     onNewConversation: () -> Unit = {},
@@ -191,7 +189,7 @@ fun AiPanel(
     /** Leaves history mode and returns to the transcript. */
     onCloseHistory: () -> Unit = {},
 ) {
-    TermuxTheme(palette = palette, theme = theme) {
+    TermuxTheme(palette = palette) {
 
         val followState = remember { mutableStateOf(FollowTailState()) }
 

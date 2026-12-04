@@ -41,7 +41,11 @@ class TerminalIOPreferencesDataStore private constructor(context: Context) : Pre
         when (key) {
             "soft_keyboard_enabled" -> mPreferences.setSoftKeyboardEnabled(value)
             "soft_keyboard_enabled_only_if_no_hardware" -> mPreferences.setSoftKeyboardEnabledOnlyIfNoHardware(value)
+            else -> return
         }
+        // Written into SharedPreferences, which nothing observes: without this the running terminal kept
+        // the old value until the app was restarted.
+        com.termux.app.fragments.settings.SettingsReload.notify(mContext)
     }
 
     override fun getBoolean(key: String?, defValue: Boolean): Boolean {

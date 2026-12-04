@@ -74,10 +74,11 @@ app/src/main/kotlin/com/termux/app/
 │   ├── BootScriptExecutor.kt     # Script runner
 │   └── BootService.kt            # Foreground service
 ├── styling/
-│   ├── ColorScheme.kt            # 11 built-in themes
-│   ├── FontManager.kt            # Font loading
-│   ├── StylingActivity.kt        # Compose settings UI
-│   ├── StylingManager.kt         # Theme persistence
+│   ├── ColorScheme.kt            # 11 built-in palettes + colors.properties form
+│   ├── TerminalFonts.kt          # Font catalogue; installs ~/.termux/font.ttf
+│   ├── StylingTabs.kt            # Colours / fonts / cursor and bell
+│   ├── StylingActivity.kt        # Compose screen, themed from the palette
+│   ├── StylingManager.kt         # Reads the two catalogues (no writes)
 │   └── StylingModule.kt          # Hilt DI
 └── widget/
     ├── ShortcutScanner.kt        # ~/.shortcuts/ scanner
@@ -250,17 +251,16 @@ These SSL variables enable HTTPS connections to package mirrors and other secure
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                    SettingsScreen.kt                         │
-│                    (Jetpack Compose)                         │
+│  SettingsScreen.kt (Compose)  │  StylingActivity.kt (Compose) │
+│        behaviour settings     │    colours, font, cursor      │
 ├─────────────────────────────────────────────────────────────┤
-│                   SettingsViewModel.kt                       │
-│              (StateFlow, UI State Management)                │
+│            SettingsViewModel.kt (StateFlow)                  │
 ├─────────────────────────────────────────────────────────────┤
-│                  SettingsDataStore.kt                        │
-│          (Preferences DataStore, Type-safe Keys)             │
+│              TerminalSettingsStore.kt                        │
+│      the ONE writer; writes where the terminal reads         │
 ├─────────────────────────────────────────────────────────────┤
-│                   DataStore + Room                           │
-│              (Preferences + Profile Database)                │
+│  TermuxAppSharedPreferences  termux.properties  ~/.termux/    │
+│  colors.properties           font.ttf           Room profiles │
 └─────────────────────────────────────────────────────────────┘
 ```
 

@@ -5,7 +5,6 @@ import androidx.room.Room
 import com.termux.app.pkg.backup.PackageBackupManager
 import com.termux.app.pkg.doctor.PackageDoctor
 import com.termux.app.ui.settings.data.*
-import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -39,29 +38,6 @@ object SettingsModule {
     fun provideProfileDao(database: ProfileDatabase): ProfileDao {
         return database.profileDao()
     }
-    
-    @Provides
-    @Singleton
-    fun provideTerminalSettingsStore(
-        @ApplicationContext context: Context
-    ): TerminalSettingsStore {
-        return TerminalSettingsStore(context)
-    }
-
-}
-
-/**
- * Hilt module for Theme repository binding.
- */
-@Module
-@InstallIn(SingletonComponent::class)
-abstract class ThemeModule {
-    
-    @Binds
-    @Singleton
-    abstract fun bindThemeRepository(
-        impl: ThemeRepositoryImpl
-    ): ThemeRepository
 }
 
 /**
