@@ -45,6 +45,15 @@ object PanelChrome {
     /** Drawn size of the close glyph inside that target. */
     const val CLOSE_GLYPH_DP = 18f
 
+    /**
+     * Header width below which the assistant drops its title and shows only its controls.
+     *
+     * The panel is 36% of the screen, so a 411dp phone leaves ~128dp for header content. The title alone is
+     * ~66dp and two 32dp buttons are 64dp — more than fits, and a title squeezed to "Ass…" costs more
+     * meaning than it adds. Above this width there is room for both.
+     */
+    const val TITLE_VISIBLE_MIN_WIDTH_DP = 200f
+
     /** Thickness of the rule under the header. */
     const val DIVIDER_HEIGHT_DP = 1f
 

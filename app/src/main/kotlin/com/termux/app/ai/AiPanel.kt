@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,12 +45,14 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.PlaylistAdd
@@ -171,6 +174,10 @@ fun AiPanel(
     palette: TermuxUiColorScheme.Scheme? = null,
     theme: Theme? = null,
     listState: LazyListState = rememberLazyListState(),
+    /** Starts a new conversation, leaving the current one in history. */
+    onNewConversation: () -> Unit = {},
+    /** Opens the conversation history. */
+    onOpenHistory: () -> Unit = {},
 ) {
     TermuxTheme(palette = palette, theme = theme) {
 
@@ -269,11 +276,8 @@ fun AiPanel(
                         ),
                 ) {
                     PanelHeader(
-                        state = state,
-                        onReset = { confirmReset = true },
-                        onStop = onStop,
-                        onClose = onClose,
-                        onExport = onExport,
+                        onNewConversation = onNewConversation,
+                        onOpenHistory = onOpenHistory,
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
@@ -306,6 +310,7 @@ fun AiPanel(
                 InputBar(
                     value = input,
                     enabled = !state.isRunning && state.pendingConfirmation == null,
+                    running = state.isRunning,
                     onValueChange = { input = it },
                     onSend = {
                         val text = input.trim()
@@ -314,6 +319,7 @@ fun AiPanel(
                             onSend(text)
                         }
                     },
+                    onStop = onStop,
                 )
             }
 
@@ -421,15 +427,21 @@ private fun Modifier.pointerDismiss(
 
 @Composable
 private fun PanelHeader(
-    state: SessionState,
-    onReset: () -> Unit,
-    onStop: () -> Unit,
-    onClose: () -> Unit,
-    onExport: () -> Unit,
+    onNewConversation: () -> Unit,
+    onOpenHistory: () -> Unit,
 ) {
-    // Deliberately just "Assistant": no "· idle" suffix and no "3/12" round counter. Status and progress
-    // are conveyed by the running dot/stop button and by the transcript itself.
-    Row(
+    // Two controls, no title on a phone, and no close button at all.
+    //
+    // The width is the constraint that decides this. The panel is 36% of the screen, so a 411dp phone gives
+    // it ~148dp and the header has ~128dp of content space. "Assistant" at 15sp bold is ~66dp and two
+    // 32dp buttons are 64dp - 130dp, which does not fit. Dropping the *title* on a narrow panel costs
+    // nothing, because the sheet is single-purpose and the two icons say what it is; squeezing the title to
+    // "Ass…" would cost the header its meaning.
+    //
+    // The close button is gone entirely: the panel has a dismiss gesture, and a permanent 32dp control for
+    // something used once per visit was the least valuable thing in this band. The back key covers
+    // discoverability (see AiPanelController).
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .height(PanelChrome.HEADER_HEIGHT_DP.dp)
@@ -437,70 +449,46 @@ private fun PanelHeader(
                 start = PanelChrome.HEADER_START_PADDING_DP.dp,
                 end = PanelChrome.HEADER_END_PADDING_DP.dp,
             ),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            "Assistant",
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontSize = PanelChrome.TITLE_SIZE_SP.sp,
-                fontWeight = FontWeight.Bold,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        // Takes all the slack, so the controls stay pinned to the right edge however long the title is.
-        // Giving the title the weight instead would have let the icons sit immediately after it.
-        Spacer(Modifier.weight(1f))
-        if (state.isRunning) {
-            Box(
-                modifier = Modifier
-                    .padding(end = 2.dp)
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
+        val roomForTitle = maxWidth >= PanelChrome.TITLE_VISIBLE_MIN_WIDTH_DP.dp
+        Row(
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (roomForTitle) {
+                Text(
+                    "Assistant",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = PanelChrome.TITLE_SIZE_SP.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            // Takes the slack either way, so the controls stay pinned to the trailing edge.
+            Spacer(Modifier.weight(1f))
+            HeaderIconButton(
+                icon = {
+                    Icon(
+                        Icons.Outlined.Add,
+                        contentDescription = stringResource(R.string.action_new_conversation),
+                        tint = headerIconTint(),
+                    )
+                },
+                onClick = onNewConversation,
             )
             HeaderIconButton(
                 icon = {
                     Icon(
-                        Icons.Filled.Stop,
-                        contentDescription = stringResource(R.string.assistant_stop),
+                        Icons.Outlined.History,
+                        contentDescription = stringResource(R.string.assistant_history),
                         tint = headerIconTint(),
                     )
                 },
-                onClick = onStop,
-            )
-        } else if (state.messages.isNotEmpty()) {
-            HeaderIconButton(
-                icon = {
-                    Icon(
-                        Icons.Filled.Save,
-                        contentDescription = stringResource(R.string.assistant_export_conversation),
-                        tint = headerIconTint(),
-                    )
-                },
-                onClick = onExport,
-            )
-            HeaderIconButton(
-                icon = {
-                    Icon(
-                        Icons.Filled.Delete,
-                        contentDescription = stringResource(R.string.assistant_clear_conversation),
-                        tint = headerIconTint(),
-                    )
-                },
-                onClick = onReset,
+                onClick = onOpenHistory,
             )
         }
-        HeaderIconButton(
-            icon = {
-                Icon(
-                    Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.assistant_close_panel),
-                    tint = headerIconTint(),
-                )
-            },
-            onClick = onClose,
-        )
     }
 }
 
@@ -1083,8 +1071,11 @@ private fun ConfirmationBar(summary: String, onConfirm: (Boolean) -> Unit) {
 private fun InputBar(
     value: String,
     enabled: Boolean,
+    /** True while a turn is running, which turns the send button into a stop button. */
+    running: Boolean,
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
+    onStop: () -> Unit,
 ) {
     val density = LocalDensity.current.density
     val palette = LocalTermuxPalette.current
@@ -1160,41 +1151,66 @@ private fun InputBar(
             },
         )
         Spacer(Modifier.width(ComposerSpec.SEND_GAP_DP.dp))
-        SendButton(canSend = canSend, palette = palette, onSend = onSend)
+        SendButton(
+            canSend = canSend,
+            running = running,
+            palette = palette,
+            onSend = onSend,
+            onStop = onStop,
+        )
     }
 }
 
 /**
- * The circular send button, in both of its states.
+ * The circular action button at the end of the composer.
+ *
+ * One button, three states: it sends when there is something to send, it stops while a turn is running, and
+ * it is inert when the field is empty. Modelling stop as this button rather than as a header control is what
+ * mainstream agent clients do, and it buys two things here: the header is freed of a control that changed
+ * shape mid-turn (which made the icons beside it jump), and "the thing that started the turn is the thing
+ * that ends it" needs no explaining.
+ *
+ * The disabled state is a separate pair of colours rather than the accent at reduced alpha: this button is
+ * disabled whenever the field is empty, which is most of the time, and a faint accent still reads as a live
+ * control. Drawn as a bare box rather than with `FilledIconButton`, which paints its own container in its
+ * own disabled colour and would override the palette here.
  */
 @Composable
 private fun SendButton(
     canSend: Boolean,
+    running: Boolean,
     palette: TermuxUiColorScheme.Scheme,
     onSend: () -> Unit,
+    onStop: () -> Unit,
 ) {
-    val fill = if (canSend) {
-        Color(ComposerTint.sendFill(palette))
-    } else {
-        Color(ComposerTint.sendFillDisabled(palette))
+    // Stop is always live: a turn that is running must be interruptible even with an empty field.
+    val live = running || canSend
+    val fill = when {
+        running -> Color(ComposerTint.sendFill(palette))
+        canSend -> Color(ComposerTint.sendFill(palette))
+        else -> Color(ComposerTint.sendFillDisabled(palette))
     }
-    val glyph = if (canSend) {
-        Color(ComposerTint.sendGlyph(palette))
-    } else {
-        Color(ComposerTint.sendGlyphDisabled(palette))
+    val glyph = when {
+        running -> Color(ComposerTint.sendGlyph(palette))
+        canSend -> Color(ComposerTint.sendGlyph(palette))
+        else -> Color(ComposerTint.sendGlyphDisabled(palette))
     }
-    val sendLabel = stringResource(R.string.terminal_toolbar_text_input_send)
+    val label = if (running) {
+        stringResource(R.string.assistant_stop)
+    } else {
+        stringResource(R.string.terminal_toolbar_text_input_send)
+    }
     Box(
         modifier = Modifier
             .size(ComposerSpec.SEND_SIZE_DP.dp)
             .clip(CircleShape)
             .background(fill)
-            .clickable(enabled = canSend, onClick = onSend)
-            .semantics { contentDescription = sendLabel },
+            .clickable(enabled = live) { if (running) onStop() else onSend() }
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.Filled.Send,
+            imageVector = if (running) Icons.Filled.Stop else Icons.Filled.Send,
             contentDescription = null,
             tint = glyph,
             modifier = Modifier.size(ComposerSpec.SEND_GLYPH_DP.dp),

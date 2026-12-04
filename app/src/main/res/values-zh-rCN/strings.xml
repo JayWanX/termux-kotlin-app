@@ -368,6 +368,8 @@
     <string name="assistant_export_conversation">导出对话</string>
     <string name="assistant_clear_conversation">清除对话</string>
     <string name="assistant_close_panel">关闭面板</string>
+    <string name="assistant_history">会话历史</string>
+    <string name="action_new_conversation">新建会话</string>
     <string name="assistant_show_full_output">显示完整命令与结果</string>
     <string name="assistant_approval_required">需要确认</string>
     <string name="assistant_input_hint">询问关于终端的问题…</string>

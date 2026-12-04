@@ -246,6 +246,11 @@ class AiPanelController(
                     compact = compact,
                     openedAtMs = openedAtMs.value,
                     palette = paletteProvider(),
+                    onNewConversation = {
+                        stop()
+                        current.reset()
+                    },
+                    onOpenHistory = { /* M5 wires the history view */ },
                 )
             }
         }

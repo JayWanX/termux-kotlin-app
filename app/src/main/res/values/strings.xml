@@ -377,6 +377,8 @@
     <string name="assistant_export_conversation">Export conversation</string>
     <string name="assistant_clear_conversation">Clear conversation</string>
     <string name="assistant_close_panel">Close panel</string>
+    <string name="assistant_history">Conversation history</string>
+    <string name="action_new_conversation">New conversation</string>
     <string name="assistant_show_full_output">Show full command and result</string>
     <string name="assistant_approval_required">Approval required</string>
     <string name="assistant_input_hint">Ask about the terminal…</string>
