@@ -203,26 +203,39 @@ class PanelSymmetryTest {
         val bitmap = Bitmap.createBitmap(PANEL_W, PANEL_H, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(bitmap))
 
-        // The user bubble is the primaryContainer tint, the assistant's is surfaceVariant. Scanning
-        // down the whole transcript finds both regardless of which row each one happens to sit on.
+        // The user bubble is the primaryContainer tint; the assistant's reply is flat text on the panel
+        // surface, so it is located by its bright glyphs rather than by a fill.
         val userColour = TermuxUiColorScheme.DARK.primaryContainer and 0xFFFFFF
-        val assistantColour = TermuxUiColorScheme.DARK.surfaceVariant and 0xFFFFFF
         val userSpan = widestSpanOf(bitmap, userColour)
-        val assistantSpan = widestSpanOf(bitmap, assistantColour)
         assertTrue("no user bubble found", userSpan != null)
-        assertTrue("no assistant bubble found", assistantSpan != null)
         assertTrue(
             "the user's bubble must hang from the right edge: $userSpan",
             userSpan!!.second >= PANEL_W - 24,
         )
         assertTrue(
-            "the assistant's bubble must hang from the left edge: $assistantSpan",
-            assistantSpan!!.first <= 24,
-        )
-        assertTrue(
             "the user's bubble must be clear of the left edge: $userSpan",
             userSpan.first > PANEL_W / 4,
         )
+        val replyLeft = firstBrightInkColumn(bitmap)
+        assertTrue("no assistant reply drawn", replyLeft >= 0)
+        assertTrue(
+            "the assistant's reply must start at the left edge: $replyLeft",
+            replyLeft <= 24,
+        )
+    }
+
+    /** The leftmost column carrying body-bright text, which is where the flat reply starts. */
+    private fun firstBrightInkColumn(bitmap: Bitmap): Int {
+        for (x in 0 until bitmap.width) {
+            for (y in 60 until bitmap.height) {
+                val px = bitmap.getPixel(x, y)
+                val r = (px shr 16) and 0xFF
+                val g = (px shr 8) and 0xFF
+                val b = px and 0xFF
+                if ((r + g + b) / 3 > 200) return x
+            }
+        }
+        return -1
     }
 
     /** The widest run of [colour] found on any single row, as first..last. */

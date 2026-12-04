@@ -29,9 +29,6 @@ sealed interface AgentEvent {
         val fullResult: String = "",
     ) : AgentEvent
 
-    /** Progress within the round budget. */
-    data class RoundProgress(val current: Int, val max: Int) : AgentEvent
-
     /** The user must approve something; the UI shows a dialog. */
     data class ConfirmationRequired(val summary: String) : AgentEvent
 
@@ -39,12 +36,15 @@ sealed interface AgentEvent {
     data class TextDelta(val text: String) : AgentEvent
 
     /**
-     * The model's reasoning arrived, without its content.
+     * The model's thinking, updated as it streams.
      *
-     * Carries only a length, because the point is to say "it is thinking" without putting the thinking
-     * on screen. Never emitted unless reasoning is enabled.
+     * Carries the whole text assembled so far rather than a fragment, so the panel can replace its block
+     * instead of rebuilding one per token. Never emitted unless reasoning is enabled.
      */
-    data class ReasoningProgress(val chars: Int, val elapsedMs: Long = 0L) : AgentEvent
+    data class ReasoningDelta(
+        val text: String,
+        val elapsedMs: Long = 0L,
+    ) : AgentEvent
 
     /** Final answer, or an explanation of why the turn ended. */
     data class Final(val text: String) : AgentEvent
@@ -53,7 +53,6 @@ sealed interface AgentEvent {
 /** The outcome of one user turn. */
 sealed interface AgentResult {
     data class Done(val text: String) : AgentResult
-    data class RoundLimitReached(val maxRounds: Int, val message: String) : AgentResult
     data class Failed(val message: String) : AgentResult
     data object Cancelled : AgentResult
 }
@@ -62,7 +61,8 @@ sealed interface AgentResult {
  * The assistant's turn loop.
  *
  * Shape: inject a fresh terminal snapshot, ask the model, run any requested tools, feed the results
- * back, repeat until the model answers in prose or the round budget runs out.
+ * back, repeat until the model answers in prose. There is no round cap: a turn continues for as many
+ * tool calls as the task needs, and can always be stopped with the Stop button.
  *
  * Three details are load-bearing and easy to get wrong:
  *
@@ -115,13 +115,9 @@ class AgentLoop(
         onEvent: suspend (AgentEvent) -> Unit,
     ): AgentResult {
         val working = buildWorkingMessages(history)
-        val maxRounds = config.maxRounds
-        var round = 0
 
         try {
-            onEvent(AgentEvent.RoundProgress(0, maxRounds))
-
-            while (round < maxRounds) {
+            while (true) {
                 currentCoroutineContext().ensureActive()
 
                 // Refresh the snapshot every round so the model reasons about the screen as it is now.
@@ -134,25 +130,47 @@ class AgentLoop(
                 // Streaming so the panel can render text as it is generated instead of waiting for the
                 // whole reply. Tool calls are still delivered whole at the end of the stream.
                 //
-                // The delta callback is not a suspending context, so deltas are buffered in a channel
-                // and drained here, where onEvent can be awaited.
-                val deltaChannel = Channel<String>(capacity = Channel.UNLIMITED)
+                // The delta callback is not a suspending context, so events are buffered in a channel and
+                // drained here, where onEvent can be awaited.
+                //
+                // **One** channel, not one per kind. Reasoning and answer fragments are produced by the
+                // same parser in a single order, and two channels drained by two coroutines have no
+                // ordering between them: the answer could be emitted before the thinking it followed,
+                // which is exactly the interleaving bug this event model exists to prevent. A single
+                // FIFO channel carries the parser's order through untouched.
+                val events = Channel<AgentEvent>(capacity = Channel.UNLIMITED)
                 var completion: Completion? = null
                 var streamError: Throwable? = null
+                val reasoningSoFar = StringBuilder()
 
                 coroutineScope {
                     val drain = launch {
-                        for (delta in deltaChannel) {
-                            onEvent(AgentEvent.TextDelta(delta))
+                        for (event in events) {
+                            onEvent(event)
                         }
                     }
-                    streamingClient.stream(working, registry.specs()) { delta ->
-                        deltaChannel.trySend(delta)
-                    }.collect { result ->
+                    streamingClient.stream(
+                        working,
+                        registry.specs(),
+                        // Accumulated here rather than in the drain: the callback already runs in parser
+                        // order, so the snapshot sent with each fragment is ordered too.
+                        onDelta = { delta -> events.trySend(AgentEvent.TextDelta(delta)) },
+                        onReasoning = { fragment ->
+                            if (config.reasoning) {
+                                reasoningSoFar.append(fragment)
+                                events.trySend(
+                                    AgentEvent.ReasoningDelta(
+                                        text = reasoningSoFar.toString(),
+                                        elapsedMs = SystemClock.elapsedRealtime() - roundStartedAt,
+                                    ),
+                                )
+                            }
+                        },
+                    ).collect { result ->
                         completion = result.getOrNull()
                         streamError = result.exceptionOrNull()
                     }
-                    deltaChannel.close()
+                    events.close()
                     drain.join()
                 }
 
@@ -165,23 +183,11 @@ class AgentLoop(
                             ?: "请求没有返回任何内容（连接可能被中断）",
                     )
 
-                // Reasoning is reported as progress only, and only when the user asked for it. Its text
-                // is never streamed into the reply, so a model that thinks for a long time does not
-                // visibly rewrite the message bubble. With the setting off nothing is reported at all:
-                // an unexplained "it thought" row on every turn is noise for a user who did not ask for
-                // reasoning in the first place.
-                if (config.reasoning) {
-                    outcome.reasoning?.length?.takeIf { it > 0 }?.let {
-                        onEvent(
-                            AgentEvent.ReasoningProgress(
-                                chars = it,
-                                // Measured rather than inferred: the stream is the only place the wait is
-                                // observable, and it is what the user is waiting through.
-                                elapsedMs = SystemClock.elapsedRealtime() - roundStartedAt,
-                            ),
-                        )
-                    }
-                }
+                // Reasoning already reached the panel as it streamed, through ReasoningDelta. Nothing is
+                // emitted for it here: a second event at the end of the round would place the block after
+                // the text it actually preceded, which is the ordering this turn model exists to keep.
+                // With the setting off nothing was forwarded at all, so an unexplained "it thought" row
+                // never appears for a user who did not ask for reasoning.
 
                 if (outcome.toolCalls.isEmpty()) {
                     val text = outcome.content?.trim().orEmpty()
@@ -202,8 +208,6 @@ class AgentLoop(
                 }
 
                 working += ChatMsg.assistant(outcome.content, outcome.toolCalls)
-                round++
-                onEvent(AgentEvent.RoundProgress(round, maxRounds))
 
                 for (call in outcome.toolCalls) {
                     currentCoroutineContext().ensureActive()
@@ -211,10 +215,6 @@ class AgentLoop(
                     working += ChatMsg.tool(call.id, result.asToolText())
                 }
             }
-
-            val exhausted = "已达工具调用轮次上限（$maxRounds）。回复“继续”，我会读取当前状态后接着处理。"
-            onEvent(AgentEvent.Final(exhausted))
-            return AgentResult.RoundLimitReached(maxRounds, exhausted)
         } catch (e: CancellationException) {
             return AgentResult.Cancelled
         }

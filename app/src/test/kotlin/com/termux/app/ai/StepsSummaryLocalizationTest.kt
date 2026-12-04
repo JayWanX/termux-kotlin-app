@@ -24,8 +24,7 @@ class StepsSummaryLocalizationTest {
 
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
-    private fun message(vararg steps: TurnStep) = TurnMessage(
-        role = ChatMsg.ROLE_ASSISTANT,
+    private fun message(vararg steps: TurnStep) = TurnMessage.assistant(
         text = "ok",
         steps = steps.toList(),
     )

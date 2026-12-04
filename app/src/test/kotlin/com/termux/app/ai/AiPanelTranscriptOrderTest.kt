@@ -40,7 +40,7 @@ class AiPanelTranscriptOrderTest {
         const val H = 700
     }
 
-    private fun render(state: SessionState): Bitmap {
+    private fun render(state: SessionState, terminalState: TerminalState = TerminalState.Idle(1200L)): Bitmap {
         val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
         val host = FrameLayout(activity)
         activity.setContentView(host)
@@ -52,7 +52,7 @@ class AiPanelTranscriptOrderTest {
             setContent {
                 AiPanel(
                     state = state,
-                    terminalState = TerminalState.Idle(1200L),
+                    terminalState = terminalState,
                     onSend = {}, onStop = {}, onConfirm = {}, onReset = {}, onClose = {},
                     compact = true,
                     palette = TermuxUiColorScheme.DARK,
@@ -86,6 +86,25 @@ class AiPanelTranscriptOrderTest {
         return -1
     }
 
+    /**
+     * The first row carrying bright text.
+     *
+     * The assistant's reply is no longer drawn in a filled bubble, so it is located by its own glyphs:
+     * the body colour on a dark panel is far brighter than both the surface and the user's bubble tint.
+     */
+    private fun firstBrightTextRow(bitmap: Bitmap): Int {
+        for (y in 60 until (bitmap.height - 90)) {
+            for (x in 0 until bitmap.width) {
+                val px = bitmap.getPixel(x, y)
+                val r = (px shr 16) and 0xFF
+                val g = (px shr 8) and 0xFF
+                val b = px and 0xFF
+                if ((r + g + b) / 3 > 200) return y
+            }
+        }
+        return -1
+    }
+
     @Test
     fun `the oldest message is drawn above the newest`() {
         // User then assistant: the question must be above the answer.
@@ -99,19 +118,20 @@ class AiPanelTranscriptOrderTest {
             ),
         )
 
-        val userTint = firstRowOf(bitmap, TermuxUiColorScheme.DARK.primaryContainer)
-        val assistantTint = firstRowOf(bitmap, TermuxUiColorScheme.DARK.surfaceVariant)
+        // The user's bubble is the accent container; the reply is plain bright text on the surface.
+        val userRow = firstRowOf(bitmap, TermuxUiColorScheme.DARK.primaryContainer)
+        val assistantRow = firstBrightTextRow(bitmap)
 
         assertTrue(
-            "Both bubbles must be drawn to compare their order; " +
-                "userRow=$userTint assistantRow=$assistantTint",
-            userTint >= 0 && assistantTint >= 0,
+            "Both the question and the answer must be drawn to compare their order; " +
+                "userRow=$userRow assistantRow=$assistantRow",
+            userRow >= 0 && assistantRow >= 0,
         )
         assertTrue(
             "The user's question must be drawn above the assistant's reply. A reversed list that " +
                 "flips the wrong sign renders the conversation upside down and every scroll " +
-                "assertion still passes. userRow=$userTint assistantRow=$assistantTint",
-            userTint < assistantTint,
+                "assertion still passes. userRow=$userRow assistantRow=$assistantRow",
+            userRow < assistantRow,
         )
     }
 }

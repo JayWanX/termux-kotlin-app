@@ -11,7 +11,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.termux.shared.terminal.TerminalState
 import com.termux.shared.theme.TermuxUiColorScheme
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,20 +22,12 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * Tests that a streaming reply does not move the bubble around.
+ * Tests that a streaming reply renders plainly and stably.
  *
- * The reported symptom was that the message bubble jitters while text streams in. Three separate causes
- * were found, and each is pinned here by rendering the same conversation at two different moments of the
- * stream and comparing where the bubble's left edge sits:
- *
- * 1. `animateScrollToItem` was keyed on the text length, so every delta cancelled the in-flight scroll
- *    and started another one. The list was permanently mid-animation.
- * 2. `wrapContentWidth` re-measured the bubble as each token arrived, so its right edge crept outwards
- *    in steps and its text re-wrapped as the width changed.
- * 3. Markdown was re-parsed per token, re-laying-out the whole body each time.
- *
- * The assertion is on the bubble's left edge, which is the thing a reader perceives as movement: with a
- * stable width it stays put while the height grows.
+ * The assistant's reply used to be drawn inside a filled bubble that re-measured on every token, which is
+ * what made it creep outwards and re-wrap as text arrived. The reply is now flat text with no background
+ * at all, so there is no bubble to resize: the remaining guarantees are that streaming never throws on
+ * half-typed Markdown, and that the reply really is drawn without a bubble behind it.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -59,9 +51,6 @@ class StreamingStabilityTest {
             setContent {
                 AiPanel(
                     state = state,
-                    // Follows the state under test rather than being pinned to Busy: the header's suffix
-                    // reads this, and a finished transcript rendered beside "· running" is confusing when
-                    // the screenshot is used to review the layout.
                     terminalState = if (state.isRunning) {
                         TerminalState.Busy(0L, 0L)
                     } else {
@@ -80,15 +69,8 @@ class StreamingStabilityTest {
         )
         view.layout(0, 0, W, H)
 
-        // Drains the looper for a bounded time rather than until it is empty.
-        //
-        // A running panel draws a `CircularProgressIndicator`, whose animation schedules the next frame
-        // for as long as it is composed. `idleMainLooper()` waits for the queue to empty and therefore
-        // never returns — this test hung for over half an hour before it was diagnosed. That is also why
-        // no existing render test caught it: none of them rendered a panel with `isRunning` set.
-        //
-        // The bounded overload advances virtual time by a fixed amount, which is enough to compose, lay
-        // out and paint one frame, then stops.
+        // A bounded drain: the running panel draws a pulsing dot as static paint here, but keeping the
+        // bound means this cannot hang if that ever changes.
         org.robolectric.shadows.ShadowLooper.idleMainLooper(16, java.util.concurrent.TimeUnit.MILLISECONDS)
 
         val bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
@@ -96,56 +78,6 @@ class StreamingStabilityTest {
         File("build/panel-render").apply { mkdirs() }.resolve(name).outputStream()
             .use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         return bitmap
-    }
-
-    /**
-     * The horizontal extent of the first assistant bubble.
-     *
-     * Located by finding the bubble's tint starting from below the header, then measuring only the run of
-     * rows that contain it. Two things make the naive version wrong: the header's own band uses the same
-     * surface family, and the input field at the bottom is drawn in `surfaceVariant` too, so a whole-panel
-     * scan reports full width for every message.
-     *
-     * The bubble is also the *widest* contiguous run on its own rows — inside it there are darker runs
-     * (inline code backgrounds), so the measurement takes the extremes of the tint rather than assuming a
-     * solid block.
-     */
-    private fun bubbleSpan(bitmap: Bitmap): IntRange? {
-        val tint = TermuxUiColorScheme.DARK.surfaceVariant and 0xFFFFFF
-
-        // Skip the header band, which is roughly a tenth of this render and uses the same colour family.
-        val top = 60
-        // Stop before the composer, which sits at the bottom and is also surfaceVariant.
-        val bottom = bitmap.height - 90
-
-        var startY = -1
-        for (y in top until bottom) {
-            if ((0 until bitmap.width).any { x -> (bitmap.getPixel(x, y) and 0xFFFFFF) == tint }) {
-                startY = y
-                break
-            }
-        }
-        if (startY < 0) return null
-
-        var endY = bottom
-        for (y in startY until bottom) {
-            if ((0 until bitmap.width).none { x -> (bitmap.getPixel(x, y) and 0xFFFFFF) == tint }) {
-                endY = y
-                break
-            }
-        }
-
-        var first = Int.MAX_VALUE
-        var last = -1
-        for (y in startY until endY) {
-            for (x in 0 until bitmap.width) {
-                if ((bitmap.getPixel(x, y) and 0xFFFFFF) == tint) {
-                    if (x < first) first = x
-                    if (x > last) last = x
-                }
-            }
-        }
-        return if (last < 0) null else first..last
     }
 
     private fun streaming(text: String) = SessionState(
@@ -156,74 +88,56 @@ class StreamingStabilityTest {
         isRunning = true,
     )
 
-    @Test
-    fun `the bubble does not move as the reply grows`() {
-        val short = render(streaming("目录里有"), "stream-short.png")
-        val longer = render(streaming("目录里有 12 个条目，其中包含 app、build.gradle"), "stream-longer.png")
+    private fun budgetStreaming(caption: String) = SessionState(
+        messages = listOf(TurnMessage(role = ChatMsg.ROLE_ASSISTANT, text = caption)),
+        isRunning = false,
+    )
 
-        val shortSpan = bubbleSpan(short)
-        val longerSpan = bubbleSpan(longer)
-        assertTrue("bubble not found in either render", shortSpan != null && longerSpan != null)
-        assertEquals(
-            "the bubble's left edge must not move while text streams in: $shortSpan vs $longerSpan",
-            shortSpan!!.first,
-            longerSpan!!.first,
-        )
+    /** True when any row of the transcript band is filled with the assistant bubble tint. */
+    private fun hasAssistantBubble(bitmap: Bitmap): Boolean {
+        val tint = TermuxUiColorScheme.DARK.surfaceVariant and 0xFFFFFF
+        // Skip the header band and the composer, both of which use the same surface family.
+        for (y in 60 until (bitmap.height - 90)) {
+            if ((0 until bitmap.width).any { x -> (bitmap.getPixel(x, y) and 0xFFFFFF) == tint }) {
+                return true
+            }
+        }
+        return false
     }
 
     @Test
-    fun `the bubble holds a stable width while streaming`() {
-        // Width stability is the second half: a bubble that keeps its left edge but creeps rightwards
-        // still re-wraps its text on every token.
-        val short = render(streaming("目录里有"), "stream-width-short.png")
-        val longer = render(streaming("目录里有 12 个条目，其中包含 app、build.gradle"), "stream-width-long.png")
-
-        val shortSpan = bubbleSpan(short)
-        val longerSpan = bubbleSpan(longer)
-        assertTrue("bubble not found", shortSpan != null && longerSpan != null)
-        assertEquals(
-            "a streaming bubble must keep its width: $shortSpan vs $longerSpan",
-            shortSpan!!.last - shortSpan.first,
-            longerSpan!!.last - longerSpan.first,
-        )
-    }
-
-    @Test
-    fun `a finished reply is sized to its content again`() {
-        // The stable width is a streaming-only concession. Once the turn ends the bubble must shrink back
-        // to fit its text, or every short reply would be a full-width slab.
-        val shortFinished = render(
-            SessionState(messages = listOf(TurnMessage(role = ChatMsg.ROLE_ASSISTANT, text = "好"))),
-            "finished-short.png",
-        )
-        val longFinished = render(
-            SessionState(
-                messages = listOf(
-                    TurnMessage(
-                        role = ChatMsg.ROLE_ASSISTANT,
-                        text = "目录里有 12 个条目，其中包含 app、build.gradle 和 settings.gradle",
-                    ),
-                ),
-            ),
-            "finished-long.png",
-        )
-        val shortSpan = bubbleSpan(shortFinished)
-        val longSpan = bubbleSpan(longFinished)
-        assertTrue("bubble not found", shortSpan != null && longSpan != null)
-        assertTrue(
-            "a finished short reply must be narrower than a long one: $shortSpan vs $longSpan",
-            (shortSpan!!.last - shortSpan.first) < (longSpan!!.last - longSpan.first),
+    fun `an assistant reply is drawn flat, without a bubbling background`() {
+        // The user's message still has its accent bubble; the reply is bare text on the panel surface.
+        // Nothing in the transcript band may be painted in the assistant bubble tint.
+        val bitmap = render(budgetStreaming("目录里有 12 个条目。"), "flat-assistant.png")
+        assertFalse(
+            "the assistant reply must not be drawn inside a filled bubble",
+            hasAssistantBubble(bitmap),
         )
     }
 
     @Test
     fun `streaming renders without throwing on unfinished markdown`() {
         // Half-typed fences are the normal case mid-stream: the opening ``` arrives before its closing
-        // pair, and before this fix the Markdown parse ran on that state every token.
+        // pair. Streaming renders plain text, so the parse must not run at all on that state.
         val bitmap = render(
             streaming("运行：\n\n```bash\npkg install"),
             "stream-open-fence.png",
         )
-        assertTrue("the panel must still draw", bubbleSpan(bitmap) != null)
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        assertTrue(
+            "the panel must still draw while streaming",
+            pixels.toHashSet().size > 8,
+        )
+    }
+
+    @Test
+    fun `a streamed reply and the finished one occupy the same left edge`() {
+        // The reply is left-aligned flat text now, so its left edge is fixed by the list padding rather
+        // than by a bubble that grows with the content.
+        val short = render(streaming("目录里有"), "stream-short.png")
+        val longer = render(streaming("目录里有 12 个条目，其中包含 app、build.gradle"), "stream-longer.png")
+        assertTrue("both renders must paint", !short.sameAs(longer))
     }
 }

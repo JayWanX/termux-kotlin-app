@@ -51,11 +51,14 @@ class ChatStreamParser {
     /**
      * Feeds one response line.
      *
+     * @param onReasoning invoked with each reasoning fragment as it arrives. Reasoning is streamed
+     *   separately from the answer so the panel can show "thinking" in the place the turn actually
+     *   reached, and never mix it into [consume]'s return value.
      * @return the text to render immediately, or null when the line carries no text. Reasoning deltas
      *   are never returned: they are not the answer, and putting them in the answer's place is what made
      *   the thinking appear in the message bubble.
      */
-    fun consume(line: String): String? {
+    fun consume(line: String, onReasoning: (String) -> Unit = {}): String? {
         if (raw.length < RAW_BODY_LIMIT) raw.append(line).append('\n')
 
         val trimmed = line.trim()
@@ -78,9 +81,12 @@ class ChatStreamParser {
 
         choice.optJSONObject("delta")?.let { delta ->
             delta.optJSONArray("tool_calls")?.let { toolAccumulator.add(it) }
-            // Reasoning fields are read even though their text is not returned, so the count is known
-            // and the panel can say the model thought without showing what it thought.
-            reasoningDelta(delta)?.let { reasoning.append(it) }
+            // Facts are read here and the text reported through the callback, so the reasoning lands in
+            // the transcript at the point the turn reached it rather than at the end of the round.
+            reasoningDelta(delta)?.let {
+                reasoning.append(it)
+                onReasoning(it)
+            }
             val text = delta.optStringOrEmpty("content")
             if (text.isNotEmpty()) {
                 content.append(text)

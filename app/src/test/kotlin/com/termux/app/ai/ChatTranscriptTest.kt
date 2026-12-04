@@ -84,8 +84,7 @@ class ChatTranscriptTest {
         val longResult = "y".repeat(5000)
         val json = export(
             listOf(
-                TurnMessage(
-                    role = ChatMsg.ROLE_ASSISTANT,
+                TurnMessage.assistant(
                     text = "done",
                     steps = listOf(
                         TurnStep(
@@ -110,8 +109,7 @@ class ChatTranscriptTest {
     fun `a step records whether it finished and whether it failed`() {
         val json = export(
             listOf(
-                TurnMessage(
-                    role = ChatMsg.ROLE_ASSISTANT,
+                TurnMessage.assistant(
                     text = "",
                     steps = listOf(
                         TurnStep("a", "ok", finished = true),
@@ -152,6 +150,29 @@ class ChatTranscriptTest {
             .getJSONObject("reasoning")
         assertEquals(812, reasoning.getInt("chars"))
         assertEquals(4200L, reasoning.getLong("durationMs"))
+    }
+
+    @Test
+    fun `the thinking itself is exported when it was kept`() {
+        // The panel shows the reasoning only behind a dialog, so the file is where a user can read it
+        // afterwards. A message with no retained text omits the field rather than writing a blank one.
+        val json = export(
+            listOf(
+                TurnMessage(
+                    role = ChatMsg.ROLE_ASSISTANT,
+                    text = "answer",
+                    blocks = listOf(
+                        TurnBlock.Reasoning(text = "先看依赖，再动手。", elapsedMs = 2100L),
+                        TurnBlock.Text("answer"),
+                    ),
+                    reasoningChars = 11,
+                    reasoningMs = 2100L,
+                ),
+            ),
+        )
+        val reasoning = json.getJSONArray("messages").getJSONObject(0)
+            .getJSONObject("reasoning")
+        assertEquals("先看依赖，再动手。", reasoning.getString("text"))
     }
 
     @Test

@@ -36,7 +36,6 @@ class AssistantPreferencesFragment : PreferenceFragmentCompat() {
         bindApiUrl()
         bindApiKey()
         bindModel()
-        bindRounds()
         bindConfirmCommands()
     }
 
@@ -124,21 +123,6 @@ class AssistantPreferencesFragment : PreferenceFragmentCompat() {
             setOnPreferenceChangeListener { _, value ->
                 config.model = value as String
                 summary = config.model.ifBlank { getString(R.string.assistant_model_empty) }
-                true
-            }
-        }
-    }
-
-    private fun bindRounds() {
-        findPreference<EditTextPreference>("assistant_max_rounds")?.apply {
-            text = config.maxRounds.toString()
-            summary = config.maxRounds.toString()
-            setOnPreferenceChangeListener { _, value ->
-                val parsed = (value as String).toIntOrNull()
-                if (parsed == null) return@setOnPreferenceChangeListener false
-                config.maxRounds = parsed
-                text = config.maxRounds.toString()
-                summary = config.maxRounds.toString()
                 true
             }
         }

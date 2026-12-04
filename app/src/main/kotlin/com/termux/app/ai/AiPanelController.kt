@@ -243,7 +243,6 @@ class AiPanelController(
                     onReset = { current.reset() },
                     onClose = { hide() },
                     onExport = { exportTranscript(panelState) },
-                    onToggleSteps = { messageId -> current.toggleSteps(messageId) },
                     compact = compact,
                     openedAtMs = openedAtMs.value,
                     palette = paletteProvider(),

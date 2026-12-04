@@ -44,13 +44,6 @@
 
     <PreferenceCategory app:title="@string/assistant_category_behaviour">
 
-        <EditTextPreference
-            app:key="assistant_max_rounds"
-            app:title="@string/assistant_max_rounds_title"
-            app:summary="@string/assistant_max_rounds_summary"
-            app:dialogTitle="@string/assistant_max_rounds_title"
-            app:useSimpleSummaryProvider="false" />
-
         <SwitchPreferenceCompat
             app:key="assistant_confirm_commands"
             app:title="@string/assistant_confirm_title"

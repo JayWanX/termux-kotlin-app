@@ -119,12 +119,11 @@ class AssistantTextFixTest {
         assertFalse("no marker on uncut output: $text", text.contains("truncated"))
     }
 
-    // ------------------------------------------------------- round-limit turn
+    // ---------------------------------------------------------- tool rounds
 
     @Test
-    fun `round-limit turn records its notice so the follow-up has context`() = runBlocking {
+    fun `a turn keeps calling tools until the model answers`() = runBlocking {
         val config = AiConfigForTest.create()
-        val maxRounds = config.maxRounds
         val captured = mutableListOf<List<ChatMsg>>()
 
         val client = object : StreamingChatClient(config) {
@@ -134,12 +133,13 @@ class AssistantTextFixTest {
                 messages: List<ChatMsg>,
                 tools: List<ToolSpec>,
                 onDelta: (String) -> Unit,
+                onReasoning: (String) -> Unit,
             ): Flow<Result<Completion>> {
                 // The loop mutates one working list across rounds, so store a copy: without it
                 // every captured entry aliases the same list and ends up with the final contents.
                 captured += messages.toList()
                 calls++
-                val completion = if (calls <= maxRounds) {
+                val completion = if (calls <= 40) {
                     Completion(content = null, toolCalls = listOf(ToolCall("c$calls", "noop", "{}")))
                 } else {
                     Completion(content = "ok", toolCalls = emptyList())
@@ -155,39 +155,10 @@ class AssistantTextFixTest {
             terminal = StubTerminal(CommandOutcome(null, idle, snapshotOf(idle, ""))),
         )
 
-        val first = session.send("hi")
-        assertTrue("expected the round limit, got $first", first is AgentResult.RoundLimitReached)
-        val notice = (first as AgentResult.RoundLimitReached).message
-        assertTrue(notice, notice.contains("轮次上限"))
-        // The panel shows the same notice the history now records.
-        assertTrue(session.state.value.messages.last().text.contains("轮次上限"))
-
-        val second = session.send("继续")
-        assertTrue("expected a normal completion, got $second", second is AgentResult.Done)
-
-        val resumed = captured.last()
-        assertEquals("system must lead", ChatMsg.ROLE_SYSTEM, resumed.first().role)
-        val noticeIndex = resumed.indexOfFirst {
-            it.role == ChatMsg.ROLE_ASSISTANT && it.content?.contains("轮次上限") == true
-        }
-        assertTrue("notice missing from replay: $resumed", noticeIndex > 0)
-        val continueIndex = resumed.indexOfFirst {
-            it.role == ChatMsg.ROLE_USER && it.content == "继续"
-        }
-        assertTrue("follow-up must come after the notice", continueIndex > noticeIndex)
-        val lastMessage = resumed.last()
-        assertEquals(ChatMsg.ROLE_USER, lastMessage.role)
-        assertTrue(
-            "the fresh snapshot closes the request: $resumed",
-            lastMessage.content.orEmpty().startsWith("=== Current terminal state ==="),
-        )
-        // Two user turns in a row (other than the injected snapshot) would read as the user
-        // talking to themselves; the recorded notice is what keeps the sequence well-formed.
-        resumed.dropLast(1).zipWithNext().forEachIndexed { index, (before, after) ->
-            assertFalse(
-                "adjacent user messages at $index: $resumed",
-                before.role == ChatMsg.ROLE_USER && after.role == ChatMsg.ROLE_USER,
-            )
-        }
+        // More tool calls than the old 12-round cap: the loop must keep going until prose arrives.
+        val result = session.send("hi")
+        assertTrue("expected a normal completion, got $result", result is AgentResult.Done)
+        assertEquals("ok", (result as AgentResult.Done).text)
+        assertEquals(41, client.calls)
     }
 }

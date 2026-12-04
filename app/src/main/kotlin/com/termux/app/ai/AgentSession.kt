@@ -7,12 +7,38 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 
+/**
+ * One rendered block inside an assistant message.
+ *
+ * Blocks are kept in the exact order their events arrived, so the panel renders reasoning, tool calls and
+ * model text the way the turn actually unfolded instead of grouping every tool call at the top and dumping
+ * the answer at the bottom.
+ */
+sealed interface TurnBlock {
+    /** The model reasoned before whatever came next. The full text is kept for the detail dialog. */
+    data class Reasoning(
+        val text: String,
+        val elapsedMs: Long,
+    ) : TurnBlock
+
+    /** One tool step, filled in as its call and result arrive. */
+    data class Step(val step: TurnStep) : TurnBlock
+
+    /** A chunk of model output. Consecutive deltas are fused so streaming does not create one block per token. */
+    data class Text(val text: String) : TurnBlock
+}
+
 /** One rendered message in the panel. */
 data class TurnMessage(
     val id: String = UUID.randomUUID().toString(),
     val role: String,
     val text: String,
-    val steps: List<TurnStep> = emptyList(),
+    /**
+     * The message's content in execution order: reasoning, tool steps and text in the sequence their
+     * events were emitted. Kept separately from [text], which remains the plain answer used by the
+     * transcript exporter and by callers that only want the prose.
+     */
+    val blocks: List<TurnBlock> = emptyList(),
     /**
      * Whether the tool steps for this message are expanded.
      *
@@ -23,46 +49,61 @@ data class TurnMessage(
     /**
      * How much the model thought before answering, in characters.
      *
-     * A count rather than the text. The panel is a side bar, so several hundred words of chain of thought
-     * read to the user as the answer having gone wrong — and rendering it into the bubble means the
-     * bubble re-lays-out on every delta, which is where the reported jitter came from. Zero means the
-     * model did not reason, or reasoning is switched off.
+     * Retained for the exported transcript, which records counts and durations rather than the reasoning
+     * text. The panel shows the duration, not the count.
      */
     val reasoningChars: Int = 0,
     /**
      * How long the model spent thinking, in milliseconds.
      *
-     * Shown next to the reasoning row. "Thought for a moment" alone does not distinguish a model that
-     * deliberated for two seconds from one that took forty, and the second case is worth knowing about
-     * when a turn feels slow.
+     * Shown beside the reasoning row: "thought for a moment" alone cannot tell a two-second deliberation
+     * from a forty-second one.
      */
     val reasoningMs: Long = 0L,
 ) {
+    /** The tool steps of this message, in execution order. */
+    val steps: List<TurnStep>
+        get() = blocks.mapNotNull { (it as? TurnBlock.Step)?.step }
+
+    companion object {
+        /**
+         * Builds an assistant message whose blocks are the given steps followed by [text].
+         *
+         * A convenience for state that comes from somewhere other than a live turn — tests, restored
+         * transcripts — where there is no recorded event order to honour.
+         */
+        fun assistant(
+            text: String,
+            steps: List<TurnStep> = emptyList(),
+            stepsExpanded: Boolean = false,
+            reasoningChars: Int = 0,
+            reasoningMs: Long = 0L,
+        ): TurnMessage = TurnMessage(
+            role = ChatMsg.ROLE_ASSISTANT,
+            text = text,
+            blocks = steps.map { TurnBlock.Step(it) } + if (text.isNotBlank()) {
+                listOf(TurnBlock.Text(text))
+            } else {
+                emptyList()
+            },
+            stepsExpanded = stepsExpanded,
+            reasoningChars = reasoningChars,
+            reasoningMs = reasoningMs,
+        )
+    }
+
     /**
      * How many of [steps] the tool refused.
      *
-     * One place decides this, because two places used to and they disagreed: [AgentSession] marks a
-     * step failed when its result starts with "Error" *or* "Refused", while this summary originally
-     * matched the detail text against "Error" alone. A refused step was therefore drawn in the error
-     * colour while being counted as a success in the "N failed" tally — the summary could read
-     * "0 failed" directly above a visibly failed row.
-     *
-     * Counting `isError` rather than re-deriving the answer from text also means the tally and the row's
-     * colour cannot disagree again: both read the same flag.
+     * One place decides this: [AgentSession] marks a step failed when its result starts with "Error" or
+     * "Refused", and this summary reads the same flag so the tally and the row colour cannot disagree.
      */
     private fun failedCount(steps: List<TurnStep>): Int = steps.count { it.isError }
 
     /**
      * A one-line summary of the steps, shown while collapsed.
      *
-     * English defaults here; the panel passes localized strings through [stepsSummary] instead, because
-     * a `data class` has no `Context` and this text is user-visible. The panel is the only caller.
-     *
-     * **Neither end of this line says "Done".** It said "Done · 6 steps · 1 failed", which reads as a
-     * statement that the *work* is done — but this row is the tool-call log, and "done" describes the
-     * calls, not the turn: the model may go on to call more tools, and "done" next to "1 failed" is
-     * contradictory on its face. The row now labels what it is — tool calls — and lets the count and the
-     * per-step dots carry the outcome.
+     * English defaults here; the panel passes localized strings through [stepsSummary] instead.
      */
     val stepsSummary: String
         get() {
@@ -78,17 +119,9 @@ data class TurnMessage(
             }
         }
 
-    /**
-     * The same summary, in the user's language.
-     *
-     * Separate from [stepsSummary] rather than replacing it: the data class stays free of Android
-     * dependencies so it can be constructed and asserted on in a plain JVM test, and the panel — which
-     * has a `Context` — supplies the strings.
-     *
-     * The two status words differ in meaning and are not interchangeable: `running` says calls are still
-     * arriving, while the settled state names the thing being described.
-     */
+    /** The same summary, in the user's language. */
     fun stepsSummary(context: android.content.Context): String {
+        val steps = steps
         if (steps.isEmpty()) return ""
         val finished = steps.count { it.finished }
         val failed = failedCount(steps)
@@ -113,10 +146,8 @@ data class TurnMessage(
 /**
  * A tool step shown under a message.
  *
- * [detail] is the short form that fits on the row. [fullDetail] carries the whole thing — the complete
+ * [detail] is the short form that fits on the row. [fullArguments] carries the whole thing — the complete
  * arguments for a call, and the complete result for a finished one — so the row can offer it in a dialog.
- * Keeping them separate is deliberate: the row must stay one or two lines, but truncating the stored
- * value as well would mean the user could never see what a command actually was or what it returned.
  */
 data class TurnStep(
     val label: String,
@@ -153,8 +184,6 @@ data class TurnStep(
 data class SessionState(
     val messages: List<TurnMessage> = emptyList(),
     val isRunning: Boolean = false,
-    val round: Int = 0,
-    val maxRounds: Int = AiConfig.DEFAULT_MAX_ROUNDS,
     val pendingConfirmation: String? = null,
     /** Whether reasoning is enabled, so the panel can show it as a collapsible section. */
     val reasoningEnabled: Boolean = false,
@@ -178,7 +207,7 @@ class AgentSession(
     }
 
     private val _state = MutableStateFlow(
-        SessionState(maxRounds = config.maxRounds, reasoningEnabled = config.reasoning),
+        SessionState(reasoningEnabled = config.reasoning),
     )
     val state: StateFlow<SessionState> = _state.asStateFlow()
 
@@ -198,10 +227,7 @@ class AgentSession(
     /** Clears the conversation. */
     fun reset() {
         history.clear()
-        _state.value = SessionState(
-            maxRounds = config.maxRounds,
-            reasoningEnabled = config.reasoning,
-        )
+        _state.value = SessionState(reasoningEnabled = config.reasoning)
     }
 
     /**
@@ -246,7 +272,7 @@ class AgentSession(
 
         history += ChatMsg.user(trimmed)
         appendMessage(TurnMessage(role = ChatMsg.ROLE_USER, text = trimmed))
-        _state.value = _state.value.copy(isRunning = true, round = 0)
+        _state.value = _state.value.copy(isRunning = true)
 
         val assistantMessage = TurnMessage(role = ChatMsg.ROLE_ASSISTANT, text = "")
         appendMessage(assistantMessage)
@@ -272,9 +298,6 @@ class AgentSession(
         val result = try {
             loop.run(history, context) { event -> handleEvent(assistantMessage.id, event) }
         } catch (e: Exception) {
-            // The loop reports expected failures as a return value, but a bug or an unexpected
-            // exception would otherwise leave the empty assistant bubble on screen with nothing in it
-            // and no hint that anything went wrong.
             com.termux.shared.logger.Logger.logStackTraceWithMessage(LOG_TAG, "turn failed", e)
             AgentResult.Failed(e.message ?: e::class.java.simpleName)
         } finally {
@@ -283,15 +306,7 @@ class AgentSession(
 
         when (result) {
             is AgentResult.Done -> history += ChatMsg.assistant(result.text)
-            // Surface the reason in the transcript. Without this a failed turn looked identical to a
-            // model that silently chose to say nothing, which is exactly the "no reaction" the panel
-            // used to show when the endpoint was unreachable.
             is AgentResult.Failed -> showFailure(assistantMessage.id, result.message)
-            // Record the notice so the conversation stays well-formed: without an assistant entry
-            // the next message would be two user turns in a row, and "继续" would have nothing to
-            // refer to. The turn's own tool calls are not replayed (by design), so the wording
-            // promises re-orientation from the fresh snapshot, not a resume of the lost context.
-            is AgentResult.RoundLimitReached -> history += ChatMsg.assistant(result.message)
             AgentResult.Cancelled -> Unit
         }
         return result
@@ -300,13 +315,8 @@ class AgentSession(
     /**
      * Puts a failure into the assistant's bubble so it is visible without opening a log.
      *
-     * The endpoint is included. It is the single fact needed to tell a wrong URL from a wrong model
-     * name from a server that is not running, and the settings screen no longer echoes the resolved
-     * route, so this is the one place a user can see what was actually called.
-     *
-     * Appended rather than only used when the bubble is empty: a turn can stream half an answer and
-     * then fail, and replacing that text would throw away the part that did arrive. Leaving it alone
-     * (the previous behaviour) hid the failure entirely, which is the "no reaction, no error" case.
+     * Appended rather than only used when the bubble is empty: a turn can stream half an answer and then
+     * fail, and replacing that text would throw away the part that did arrive.
      */
     private fun showFailure(assistantId: String, message: String) {
         val current = _state.value
@@ -320,60 +330,94 @@ class AgentSession(
     private fun handleEvent(assistantId: String, event: AgentEvent) {
         val current = _state.value
         when (event) {
-            is AgentEvent.RoundProgress -> {
-                _state.value = current.copy(round = event.current, maxRounds = event.max)
-            }
-
             is AgentEvent.ToolStep -> {
                 val message = current.messages.find { it.id == assistantId } ?: return
-                val updated = message.copy(
-                    steps = message.steps + TurnStep(
-                        label = event.label,
-                        detail = event.detail,
-                        fullArguments = event.fullArguments,
-                    ),
+                val step = TurnStep(
+                    label = event.label,
+                    detail = event.detail,
+                    fullArguments = event.fullArguments,
                 )
-                replaceMessage(updated)
+                replaceMessage(
+                    message.copy(blocks = message.blocks + TurnBlock.Step(step)),
+                )
             }
 
             is AgentEvent.ToolFinished -> {
                 val message = current.messages.find { it.id == assistantId } ?: return
-                val steps = message.steps.toMutableList()
                 val isError = event.summary.startsWith("Error", ignoreCase = true) ||
                     event.summary.startsWith("Refused", ignoreCase = true)
-                val index = steps.indexOfLast { it.label == event.label && !it.finished }
-                if (index >= 0) {
-                    steps[index] = steps[index].copy(
-                        detail = event.summary,
-                        finished = true,
-                        isError = isError,
-                        fullResult = event.fullResult,
+                var updated = false
+                val blocks = message.blocks.map { block ->
+                    if (!updated && block is TurnBlock.Step &&
+                        block.step.label == event.label && !block.step.finished
+                    ) {
+                        updated = true
+                        block.copy(
+                            step = block.step.copy(
+                                detail = event.summary,
+                                finished = true,
+                                isError = isError,
+                                fullResult = event.fullResult,
+                            ),
+                        )
+                    } else {
+                        block
+                    }
+                }
+                if (!updated) {
+                    replaceMessage(
+                        message.copy(
+                            blocks = message.blocks + TurnBlock.Step(
+                                TurnStep(
+                                    label = event.label,
+                                    detail = event.summary,
+                                    finished = true,
+                                    isError = isError,
+                                    fullResult = event.fullResult,
+                                ),
+                            ),
+                        ),
                     )
                 } else {
-                    steps += TurnStep(
-                        label = event.label,
-                        detail = event.summary,
-                        finished = true,
-                        isError = isError,
-                        fullResult = event.fullResult,
-                    )
+                    replaceMessage(message.copy(blocks = blocks))
                 }
-                replaceMessage(message.copy(steps = steps))
             }
 
             is AgentEvent.TextDelta -> {
-                // Append incrementally so the panel shows the reply as it is generated.
+                // Append incrementally so the panel shows the reply as it is generated. Consecutive
+                // deltas fuse into one text block so streaming does not add a block per token.
                 val message = current.messages.find { it.id == assistantId } ?: return
-                replaceMessage(message.copy(text = message.text + event.text))
-            }
-
-            is AgentEvent.ReasoningProgress -> {
-                // A count, never the text: the panel shows "thought for a moment" as a collapsed line
-                // rather than pouring the chain of thought into the reply bubble.
-                val message = current.messages.find { it.id == assistantId } ?: return
+                val blocks = message.blocks
+                val fused = if (blocks.isNotEmpty() && blocks.last() is TurnBlock.Text) {
+                    val last = blocks.last() as TurnBlock.Text
+                    blocks.dropLast(1) + last.copy(text = last.text + event.text)
+                } else {
+                    blocks + TurnBlock.Text(event.text)
+                }
                 replaceMessage(
                     message.copy(
-                        reasoningChars = event.chars,
+                        text = message.text + event.text,
+                        blocks = fused,
+                    ),
+                )
+            }
+
+            is AgentEvent.ReasoningDelta -> {
+                // Replace the reasoning block this round is filling in, rather than appending a new one
+                // per token. The block belongs where the turn reached it, so it stays ahead of the text
+                // that follows it — appending at the end of the round would put it after that text.
+                val message = current.messages.find { it.id == assistantId } ?: return
+                val blocks = message.blocks
+                val block = TurnBlock.Reasoning(text = event.text, elapsedMs = event.elapsedMs)
+                val updated = if (blocks.isNotEmpty() && blocks.last() is TurnBlock.Reasoning) {
+                    blocks.dropLast(1) + block
+                } else {
+                    blocks + block
+                }
+                replaceMessage(
+                    message.copy(
+                        blocks = updated,
+                        reasoningChars = event.text.length,
                         reasoningMs = event.elapsedMs,
                     ),
                 )
@@ -386,9 +430,14 @@ class AgentSession(
             is AgentEvent.Final -> {
                 val message = current.messages.find { it.id == assistantId } ?: return
                 // The streamed text is already present; only overwrite when the final text differs,
-                // which happens for locally generated notices such as the round-limit message.
+                // which happens for locally generated notices.
                 if (message.text.isBlank() || message.text != event.text) {
-                    replaceMessage(message.copy(text = event.text))
+                    val blocks = if (message.blocks.isNotEmpty() && message.blocks.last() is TurnBlock.Text) {
+                        message.blocks.dropLast(1) + TurnBlock.Text(event.text)
+                    } else {
+                        message.blocks + TurnBlock.Text(event.text)
+                    }
+                    replaceMessage(message.copy(text = event.text, blocks = blocks))
                 }
             }
         }

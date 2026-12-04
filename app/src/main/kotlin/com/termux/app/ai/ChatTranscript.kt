@@ -17,8 +17,9 @@ import org.json.JSONObject
  * - **Untruncated tool text.** [TurnStep.fullArguments] and [TurnStep.fullResult] are used, never the
  *   one-line [TurnStep.detail]. The panel truncates its rows for reasons of space; a truncated export
  *   would carry that loss into the only copy the user keeps.
- * - **Reasoning is counts only.** The text was never retained — see [TurnMessage.reasoningChars] — so
- *   there is nothing to export beyond how much there was and how long it took.
+ * - **Reasoning text and counts.** [TurnBlock.Reasoning] carries the full chain of thought, so the export
+ *   records it alongside how long the model spent on it. A message built before reasoning was retained
+ *   has only the counts, and still exports those.
  * - **No system prompt.** It embeds a live terminal snapshot: noise for a transcript, and it can carry
  *   paths the user did not mean to hand to whatever they send the file to.
  * - **No credential.** [meta]'s endpoint is written; the API key is not part of this type at all.
@@ -135,6 +136,12 @@ object ChatTranscript {
             val reasoning = JSONObject()
             reasoning.put("chars", message.reasoningChars)
             reasoning.put("durationMs", message.reasoningMs)
+            // The text itself, when the turn retained it. Absent for older messages, which recorded only
+            // how much thinking there was.
+            val text = message.blocks
+                .filterIsInstance<TurnBlock.Reasoning>()
+                .joinToString("\n\n") { it.text }
+            if (text.isNotBlank()) reasoning.put("text", text)
             obj.put("reasoning", reasoning)
         }
 

@@ -22,8 +22,7 @@ class TurnMessageStepsTest {
             TurnStep(label = label, detail = if (isError) "Error: x" else "ok", finished = true, isError = isError)
         }
 
-    private fun message(steps: List<TurnStep> = emptyList()) = TurnMessage(
-        role = ChatMsg.ROLE_ASSISTANT,
+    private fun message(steps: List<TurnStep> = emptyList()) = TurnMessage.assistant(
         text = "done",
         steps = steps,
     )

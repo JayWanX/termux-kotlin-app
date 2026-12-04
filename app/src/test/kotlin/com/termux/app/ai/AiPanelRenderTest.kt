@@ -52,8 +52,7 @@ class AiPanelRenderTest {
                 role = ChatMsg.ROLE_USER,
                 text = "看看当前目录，然后把 build.gradle 里的版本号改成 1.3.0",
             ),
-            TurnMessage(
-                role = ChatMsg.ROLE_ASSISTANT,
+            TurnMessage.assistant(
                 text = "目录里有 12 个条目：\n\n- `app/`\n- `build.gradle`\n- `settings.gradle`\n\n" +
                     "已把 `versionName` 改为 **1.3.0**。",
                 steps = listOf(
@@ -71,8 +70,9 @@ class AiPanelRenderTest {
             TurnMessage(
                 role = ChatMsg.ROLE_ASSISTANT,
                 text = "测试没能跑起来：Gradle 需要一个可用的 JDK。",
-                steps = listOf(
-                    TurnStep("send_command", "./gradlew test", finished = true, isError = true),
+                blocks = listOf(
+                    TurnBlock.Step(TurnStep("send_command", "./gradlew test", finished = true, isError = true)),
+                    TurnBlock.Text("测试没能跑起来：Gradle 需要一个可用的 JDK。"),
                 ),
             ),
         ),
@@ -170,7 +170,12 @@ class AiPanelRenderTest {
                     TurnMessage(
                         role = ChatMsg.ROLE_ASSISTANT,
                         text = "已按职责拆成三个类。",
+                        blocks = listOf(
+                            TurnBlock.Reasoning(text = "先看依赖关系，再按职责拆分。", elapsedMs = 4200L),
+                            TurnBlock.Text("已按职责拆成三个类。"),
+                        ),
                         reasoningChars = 1840,
+                        reasoningMs = 4200L,
                     ),
                 ),
                 reasoningEnabled = true,

@@ -74,11 +74,17 @@ open class StreamingChatClient(
      *
      * Emits text deltas as they arrive. When the stream finishes, [Completion] carries the assembled
      * content and any tool calls that were requested.
+     *
+     * @param onDelta called for each fragment of the answer.
+     * @param onReasoning called for each fragment of the model's thinking, when it produces any. Separate
+     *   from [onDelta] so the panel can place the thinking where it happened without ever rendering it as
+     *   the answer.
      */
     open fun stream(
         messages: List<ChatMsg>,
         tools: List<ToolSpec>,
         onDelta: (String) -> Unit,
+        onReasoning: (String) -> Unit = {},
     ): Flow<Result<Completion>> = callbackFlow {
         val apiUrl = resolveChatUrl(config.apiUrl)
         val model = config.model
@@ -128,7 +134,10 @@ open class StreamingChatClient(
                         } else {
                             while (!source.exhausted()) {
                                 val line = source.readUtf8Line() ?: break
-                                parser.consume(line)?.let { onDelta(it) }
+                                // Reasoning is forwarded through its own callback, so it reaches the
+                                // panel at the point in the turn it was generated rather than being held
+                                // until the round ends.
+                                parser.consume(line, onReasoning)?.let { onDelta(it) }
                             }
                             val completion = parser.result()
                             // Uses the parser's own verdict rather than re-testing content here:

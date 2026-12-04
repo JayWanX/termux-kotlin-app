@@ -24,7 +24,6 @@ class AiConfig private constructor(private val context: Context) {
         private const val KEY_API_URL = "api_url"
         private const val KEY_API_KEY = "api_key"
         private const val KEY_MODEL = "model"
-        private const val KEY_MAX_ROUNDS = "max_rounds"
         private const val KEY_CONFIRM_COMMANDS = "confirm_commands"
         private const val KEY_CONFIRM_FILE_EDITS = "confirm_file_edits"
         private const val KEY_REASONING = "reasoning"
@@ -34,10 +33,6 @@ class AiConfig private constructor(private val context: Context) {
             Preset("deepseek", "DeepSeek", "https://api.deepseek.com/chat/completions", "deepseek-chat"),
             Preset("custom", "Custom", "", ""),
         )
-
-        const val DEFAULT_MAX_ROUNDS: Int = 12
-        const val MIN_MAX_ROUNDS: Int = 1
-        const val MAX_MAX_ROUNDS: Int = 30
 
         @Volatile
         private var instance: AiConfig? = null
@@ -88,14 +83,6 @@ class AiConfig private constructor(private val context: Context) {
         get() = prefs.getString(KEY_MODEL, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_MODEL, value.trim()).apply()
 
-    /** Upper bound on tool-calling rounds per user message. */
-    var maxRounds: Int
-        get() = prefs.getInt(KEY_MAX_ROUNDS, DEFAULT_MAX_ROUNDS)
-            .coerceIn(MIN_MAX_ROUNDS, MAX_MAX_ROUNDS)
-        set(value) = prefs.edit()
-            .putInt(KEY_MAX_ROUNDS, value.coerceIn(MIN_MAX_ROUNDS, MAX_MAX_ROUNDS))
-            .apply()
-
     /** Whether running shell commands requires an explicit confirmation each time. */
     var confirmCommands: Boolean
         get() = prefs.getBoolean(KEY_CONFIRM_COMMANDS, true)
@@ -120,8 +107,8 @@ class AiConfig private constructor(private val context: Context) {
      * cost: the panel re-lays-out on every delta, so a long reasoning stream visibly jitters the bubble
      * it is being written into.
      *
-     * When switched on, the thinking is kept and shown — collapsed, as one line — rather than rendered
-     * as message text. See [TurnMessage.reasoning].
+     * When switched on, the thinking is kept and shown — as one line that opens a detail dialog — rather
+     * than rendered as message text. See [TurnBlock.Reasoning].
      */
     var reasoning: Boolean
         get() = prefs.getBoolean(KEY_REASONING, false)

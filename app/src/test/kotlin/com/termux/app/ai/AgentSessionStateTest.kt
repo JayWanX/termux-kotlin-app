@@ -72,7 +72,6 @@ class AgentSessionStateTest {
         val state = session.state.value
         assertTrue(state.messages.isEmpty())
         assertFalse(state.isRunning)
-        assertEquals(0, state.round)
         assertTrue(state.pendingConfirmation == null)
     }
 
@@ -107,6 +106,153 @@ class AgentSessionStateTest {
             session.send("")
             assertFalse(session.state.value.isRunning)
         }
+}
+
+/**
+ * The transcript must keep the order events actually arrived in.
+ *
+ * Modelling the turn as one list of blocks rather than three separate lists is what makes this
+ * representable at all: with reasoning, tool calls and text in dedicated fields, the renderer had no
+ * choice but to group them, which put every tool call at the top and the answer at the bottom no matter
+ * which came first.
+ */
+@RunWith(RobolectricTestRunner::class)
+class TurnBlockOrderTest {
+
+    /** Minimal terminal stub: the loop only needs a snapshot, which is unused here. */
+    private class StubTerminal : com.termux.shared.terminal.TerminalControl {
+        override val state = MutableStateFlow<com.termux.shared.terminal.TerminalState>(
+            com.termux.shared.terminal.TerminalState.Idle(1000L),
+        )
+
+        override fun isAttached(): Boolean = true
+
+        override suspend fun snapshot(maxChars: Int) = com.termux.shared.terminal.TerminalSnapshot(
+            state = state.value,
+            visibleText = "",
+            scrollbackTail = "",
+            cursorRow = 0,
+            cursorCol = 0,
+            rows = 24,
+            cols = 80,
+        )
+
+        override suspend fun send(text: String, enter: Boolean) = Unit
+        override suspend fun sendKey(key: com.termux.shared.terminal.TerminalKey) = Unit
+        override suspend fun awaitIdle(timeoutMs: Long) = state.value
+        override suspend fun sendCommandWithSentinel(command: String, timeoutMs: Long) =
+            com.termux.shared.terminal.CommandOutcome(null, state.value, snapshot())
+
+        override fun sessions() = emptyList<com.termux.shared.terminal.SessionInfo>()
+        override suspend fun transcript(): String = ""
+        override fun selectSession(sessionId: String) = false
+    }
+
+    @Test
+    fun `a message keeps the order its events were recorded in`() {
+        val message = TurnMessage(
+            role = ChatMsg.ROLE_ASSISTANT,
+            text = "final",
+            blocks = listOf(
+                TurnBlock.Reasoning(text = "thinking", elapsedMs = 100L),
+                TurnBlock.Step(TurnStep("read_file", "12 lines", finished = true)),
+                TurnBlock.Text("partial"),
+                TurnBlock.Step(TurnStep("send_command", "ls", finished = true)),
+                TurnBlock.Text("final"),
+            ),
+        )
+
+        val kinds = message.blocks.map { block ->
+            when (block) {
+                is TurnBlock.Reasoning -> "reasoning"
+                is TurnBlock.Step -> "step:" + block.step.label
+                is TurnBlock.Text -> "text:" + block.text
+            }
+        }
+        assertEquals(
+            listOf("reasoning", "step:read_file", "text:partial", "step:send_command", "text:final"),
+            kinds,
+        )
+    }
+
+    @Test
+    fun `steps are collected from the blocks in order`() {
+        val message = TurnMessage(
+            role = ChatMsg.ROLE_ASSISTANT,
+            text = "",
+            blocks = listOf(
+                TurnBlock.Step(TurnStep("a", "1", finished = true)),
+                TurnBlock.Text("x"),
+                TurnBlock.Step(TurnStep("b", "2", finished = true)),
+            ),
+        )
+        assertEquals(listOf("a", "b"), message.steps.map { it.label })
+    }
+
+    @Test
+    fun `the assistant factory puts steps above the text`() {
+        val message = TurnMessage.assistant(
+            text = "done",
+            steps = listOf(TurnStep("a", "1", finished = true)),
+        )
+        assertTrue(message.blocks.first() is TurnBlock.Step)
+        assertTrue(message.blocks.last() is TurnBlock.Text)
+    }
+
+    @Test
+    fun `streamed reasoning lands ahead of the answer it preceded`() = kotlinx.coroutines.runBlocking {
+        // The ordering requirement in practice: a model thinks, then answers. Reasoning used to be
+        // reported once, at the end of the round, which appended it *after* the streamed answer.
+        //
+        // This drives the real AgentSession with a client that streams a reasoning fragment before a
+        // content fragment, and checks the block order the panel will render.
+        val config = AiConfig.get(org.robolectric.RuntimeEnvironment.getApplication())
+        config.reasoning = true
+
+        val client = object : StreamingChatClient(config) {
+            override fun stream(
+                messages: List<ChatMsg>,
+                tools: List<ToolSpec>,
+                onDelta: (String) -> Unit,
+                onReasoning: (String) -> Unit,
+            ): kotlinx.coroutines.flow.Flow<Result<Completion>> {
+                onReasoning("先想一想。")
+                onDelta("答案。")
+                return kotlinx.coroutines.flow.flowOf(
+                    Result.success(
+                        Completion(
+                            content = "答案。",
+                            toolCalls = emptyList(),
+                            reasoning = "先想一想。",
+                        ),
+                    ),
+                )
+            }
+        }
+
+        val session = AgentSession(
+            config = config,
+            loop = AgentLoop(client, ToolRegistry(), config),
+            terminal = StubTerminal(),
+        )
+
+        session.send("你好")
+
+        val blocks = session.state.value.messages.last().blocks
+        assertTrue(
+            "expected a reasoning block first, got $blocks",
+            blocks.firstOrNull() is TurnBlock.Reasoning,
+        )
+        val reasoning = blocks.filterIsInstance<TurnBlock.Reasoning>().single()
+        assertEquals("先想一想。", reasoning.text)
+        assertTrue(
+            "the thinking must be drawn above the answer it preceded, got $blocks",
+            blocks.indexOfFirst { it is TurnBlock.Reasoning } <
+                blocks.indexOfFirst { it is TurnBlock.Text },
+        )
+        // The answer itself must not contain the thinking.
+        assertEquals("答案。", session.state.value.messages.last().text)
+    }
 }
 
 /**
