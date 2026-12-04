@@ -88,7 +88,8 @@ class ChatTranscriptTest {
                     text = "done",
                     steps = listOf(
                         TurnStep(
-                            label = "send_command",
+                            tool = "send_command",
+                            subject = "ls -la",
                             detail = "short summary",
                             finished = true,
                             fullArguments = longArguments,
@@ -112,9 +113,9 @@ class ChatTranscriptTest {
                 TurnMessage.assistant(
                     text = "",
                     steps = listOf(
-                        TurnStep("a", "ok", finished = true),
-                        TurnStep("b", "boom", finished = true, isError = true),
-                        TurnStep("c", "running"),
+                        TurnStep("a", detail = "ok", finished = true),
+                        TurnStep("b", detail = "boom", finished = true, isError = true),
+                        TurnStep("c", detail = "running"),
                     ),
                 ),
             ),

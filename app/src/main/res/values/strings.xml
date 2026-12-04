@@ -285,20 +285,22 @@
     <string name="assistant_confirm_edits_title">Confirm every file edit</string>
     <string name="assistant_confirm_edits_summary">Ask before the assistant edits or overwrites a file</string>
     <string name="assistant_reasoning_title">Enable reasoning</string>
-    <string name="assistant_reasoning_summary">Let models that support it think before answering. The thinking is shown as a single line that opens a detail dialog, never as the reply</string>
-    <string name="assistant_reasoning_section">Thought for %1$s</string>
+    <string name="assistant_reasoning_summary">Reasons at the model\'s default thinking effort</string>
+    <string name="assistant_reasoning_effort_title">Thinking effort</string>
+    <string name="assistant_reasoning_effort_unset">Model default</string>
+    <string name="assistant_reasoning_effort_summary_hint">Leave empty to use the model\'s default; otherwise sent as reasoning_effort</string>
+    <!--
+      The reasoning row. While the model is still thinking no duration is shown at all: a running count
+      freezes whenever the model pauses, which reads as broken, and the pause is exactly when it would.
+    -->
+    <string name="assistant_reasoning_thinking">Thinking</string>
+    <string name="assistant_reasoning_done">Thought for %1$s</string>
     <!-- The duration in the reasoning row. The unit lives here, not in Kotlin, so a translation can put
-         the counter where its own grammar needs it. -->
-    <string name="assistant_reasoning_under_second">&#60;1s</string>
-    <string name="assistant_reasoning_seconds">%1$ds</string>
+         the counter where its own grammar needs it. Milliseconds are their own case rather than being
+         rounded to "under a second", which told the user nothing about a fast turn. -->
+    <string name="assistant_reasoning_millis">%1$dms</string>
+    <string name="assistant_reasoning_seconds">%1$ss</string>
     <string name="assistant_reasoning_minutes">%1$dm %2$ds</string>
-    <!-- The collapsed summary row above expanded tool calls.
-         "Tool calls" names what the row lists instead of saying "Done", which claimed the work was
-         finished when the row only knows the calls are. "Running" is the in-flight state. -->
-    <string name="assistant_steps_label">Tool calls</string>
-    <string name="assistant_steps_running">Running</string>
-    <string name="assistant_steps_summary">%1$s · %2$s</string>
-    <string name="assistant_steps_summary_failed">%1$s · %2$s · %3$d failed</string>
     <string name="assistant_export_saved">Saved %1$s</string>
     <string name="assistant_export_failed">Could not save the export: %1$s</string>
     <string name="assistant_export_failed_no_picker">No app available to choose a file location</string>

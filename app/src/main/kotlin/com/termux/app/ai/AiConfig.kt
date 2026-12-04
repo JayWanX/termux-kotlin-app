@@ -27,6 +27,7 @@ class AiConfig private constructor(private val context: Context) {
         private const val KEY_CONFIRM_COMMANDS = "confirm_commands"
         private const val KEY_CONFIRM_FILE_EDITS = "confirm_file_edits"
         private const val KEY_REASONING = "reasoning"
+        private const val KEY_REASONING_EFFORT = "reasoning_effort"
 
         /** Presets. All of them speak the OpenAI chat-completions protocol. */
         val PRESETS: List<Preset> = listOf(
@@ -113,6 +114,21 @@ class AiConfig private constructor(private val context: Context) {
     var reasoning: Boolean
         get() = prefs.getBoolean(KEY_REASONING, false)
         set(value) = prefs.edit().putBoolean(KEY_REASONING, value).apply()
+
+    /**
+     * The thinking effort to request, sent verbatim as the request body's `reasoning_effort`.
+     *
+     * Empty by default, and **empty means the field is not sent at all** rather than sent as null: providers
+     * that do not implement it reject or ignore an explicit null, while an absent field is simply the
+     * default behaviour every OpenAI-compatible endpoint already has.
+     *
+     * A free-text value rather than an enum. The accepted vocabulary differs per provider and changes
+     * between model generations; pinning it to `low`/`medium`/`high` here would go stale and would refuse
+     * values the server accepts.
+     */
+    var reasoningEffort: String
+        get() = prefs.getString(KEY_REASONING_EFFORT, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_REASONING_EFFORT, value.trim()).apply()
 
     /** True when the assistant both is enabled and has enough configuration to run. */
     fun isUsable(): Boolean = enabled && apiUrl.isNotBlank() && model.isNotBlank()

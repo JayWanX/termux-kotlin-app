@@ -40,11 +40,21 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GppMaybe
-import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.NoteAdd
+import androidx.compose.material.icons.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -120,11 +130,6 @@ private const val DISMISS_ARM_DELAY_MS = 250L
  * Widest a message bubble may get, as a fraction of the panel.
  */
 private const val BUBBLE_MAX_WIDTH_FRACTION = 0.86f
-
-/**
- * How much of a tool step's detail the row shows before eliding.
- */
-private const val TRUNCATED_DETAIL_CHARS = 120
 
 /** How long the copy button shows its confirmation before returning to "Copy". */
 private const val COPY_CONFIRM_MS = 1400L
@@ -688,7 +693,16 @@ private fun CodeBlock(language: String, code: String) {
 @Composable
 private fun ReasoningSection(block: TurnBlock.Reasoning) {
     var showDetail by remember(block) { mutableStateOf(false) }
-    val duration = localizedDuration(block.elapsedMs)
+    // No duration at all while the model is still thinking.
+    //
+    // A live counter was tried and removed: it only advances when a token arrives, so it freezes for
+    // seconds at a time on a model that pauses — which reads as a stuck UI rather than as progress. The
+    // row now says one short word and then, once, the real total.
+    val title = if (block.finished) {
+        stringResource(R.string.assistant_reasoning_done, localizedDuration(block.elapsedMs))
+    } else {
+        stringResource(R.string.assistant_reasoning_thinking)
+    }
 
     Row(
         modifier = Modifier
@@ -707,24 +721,18 @@ private fun ReasoningSection(block: TurnBlock.Reasoning) {
         )
         Spacer(Modifier.width(5.dp))
         Text(
-            text = stringResource(R.string.assistant_reasoning_section, duration),
+            text = title,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Icon(
-            imageVector = Icons.Filled.OpenInFull,
-            contentDescription = stringResource(R.string.assistant_show_full_output),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.size(13.dp),
-        )
     }
 
     if (showDetail) {
         TextDetailDialog(
-            title = stringResource(R.string.assistant_reasoning_section, duration),
+            title = title,
             text = block.text,
             onDismiss = { showDetail = false },
         )
@@ -734,18 +742,26 @@ private fun ReasoningSection(block: TurnBlock.Reasoning) {
 /**
  * Formats a duration the way a person reads one at a glance, in the user's language.
  *
+ * Three cases, and the sub-second one is the reason this is not simply "seconds with one decimal": a model
+ * that deliberated for 200ms did think, and rounding that to `0.2s` or to "under a second" both report the
+ * one thing the user cares about — that the turn was fast — less precisely than milliseconds do.
+ *
  * The units live in string resources rather than being concatenated here, so a translation can word the
  * row naturally instead of inheriting English word order.
  */
 @Composable
 private fun localizedDuration(elapsedMs: Long): String = when {
+    elapsedMs < 100L -> stringResource(R.string.assistant_reasoning_millis, elapsedMs.toInt())
+
     elapsedMs < 60_000L -> {
-        val seconds = (elapsedMs + 500L) / 1000L
-        if (seconds <= 0L) {
-            stringResource(R.string.assistant_reasoning_under_second)
+        // One decimal, trimmed: `3.2s`, but `3s` rather than `3.0s`.
+        val tenths = (elapsedMs + 50L) / 100L
+        val text = if (tenths % 10L == 0L) {
+            (tenths / 10L).toString()
         } else {
-            stringResource(R.string.assistant_reasoning_seconds, seconds.toInt())
+            "${tenths / 10L}.${tenths % 10L}"
         }
+        stringResource(R.string.assistant_reasoning_seconds, text)
     }
 
     else -> {
@@ -765,9 +781,11 @@ private fun localizedDuration(elapsedMs: Long): String = when {
  * user's units.
  */
 internal fun formatDuration(elapsedMs: Long): String = when {
-    elapsedMs <= 0L -> ""
-    elapsedMs < 1000L -> "<1s"
-    elapsedMs < 60_000L -> "${(elapsedMs + 500L) / 1000L}s"
+    elapsedMs < 100L -> "${elapsedMs}ms"
+    elapsedMs < 60_000L -> {
+        val tenths = (elapsedMs + 50L) / 100L
+        if (tenths % 10L == 0L) "${tenths / 10L}s" else "${tenths / 10L}.${tenths % 10L}s"
+    }
     else -> {
         val totalSeconds = (elapsedMs + 500L) / 1000L
         "${totalSeconds / 60L}m ${totalSeconds % 60L}s"
@@ -775,83 +793,102 @@ internal fun formatDuration(elapsedMs: Long): String = when {
 }
 
 /**
- * One tool step, and the dialog that shows its full arguments and result.
+ * One tool step: a single line, in the same shape as the reasoning row above it.
  *
- * Each row owns its dialog, so two steps in one reply open independently — a panel-wide value would make
- * the second open close the first.
+ * The row used to be two lines — a label and a truncated result under it — which at twelve steps turned
+ * the transcript into a wall of grey text and buried the reply. One line per call keeps the *shape* of the
+ * turn legible: the user can see at a glance how many things the model did without reading any of them.
+ *
+ * The status is carried by the icon's colour rather than by a separate dot. A dot plus an icon is two
+ * elements saying one thing, and with the row down to one line there is no longer room for both.
+ *
+ * The trailing expand glyph is gone for the same reason. The whole row is the target, and its meaning is
+ * already conveyed by the icon, so `semantics` carries the click for accessibility instead.
  */
 @Composable
 private fun ToolStepRow(step: TurnStep) {
     var showDetail by remember(step) { mutableStateOf(false) }
-    val dot = when {
-        step.isError -> MaterialTheme.colorScheme.error
-        step.finished -> MaterialTheme.colorScheme.primary
-        else -> Color(LocalTermuxPalette.current.onSurfaceMuted)
-    }
     // Only a step with more behind it is tappable, so the affordance never promises a dialog that would
     // just repeat the row.
     val tappable = step.hasMore
+
+    val tint = when {
+        step.isError -> MaterialTheme.colorScheme.error
+        step.finished -> MaterialTheme.colorScheme.primary
+        // In flight. The muted role rather than `secondary`: this theme maps secondary to primary, so a
+        // running step and a finished one drew the identical colour.
+        else -> Color(LocalTermuxPalette.current.onSurfaceMuted)
+    }
+    val textColor = if (step.isError) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
     if (showDetail) {
         ToolDetailDialog(step = step, onDismiss = { showDetail = false })
     }
 
+    // Resolved here because the semantics lambda is not a composable scope.
+    val showFullLabel = stringResource(R.string.assistant_show_full_output)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
-            .then(if (tappable) Modifier.clickable { showDetail = true } else Modifier)
+            .clip(RoundedCornerShape(7.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .then(
+                if (tappable) {
+                    Modifier
+                        .clickable { showDetail = true }
+                        .semantics { contentDescription = step.label + " · " + showFullLabel }
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = 7.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .padding(top = 4.dp)
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(dot),
+        Icon(
+            imageVector = toolIcon(step.tool),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(15.dp),
         )
-        Spacer(Modifier.width(6.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = step.label,
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (step.detail.isNotBlank()) {
-                Text(
-                    // A truncated row still has to look truncated, otherwise the dialog is the only way
-                    // to discover that there is more.
-                    text = if (tappable && step.detail.length > TRUNCATED_DETAIL_CHARS) {
-                        step.detail.take(TRUNCATED_DETAIL_CHARS) + "…"
-                    } else {
-                        step.detail.take(220)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (step.isError) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
-                    },
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (tappable) {
-            Icon(
-                imageVector = Icons.Filled.OpenInFull,
-                contentDescription = stringResource(R.string.assistant_show_full_output),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(13.dp),
-            )
-        }
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = step.label,
+            style = MaterialTheme.typography.labelSmall,
+            color = textColor,
+            // One line, ellipsised by Compose. A long path or a long command must not wrap: a wrapping row
+            // is what made the tool section tall enough to hide the reply.
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
     }
+}
+
+/**
+ * The icon for a tool.
+ *
+ * Every tool gets one that says what it does rather than that it is a tool: a document for reading, a
+ * crossed-out bin for deleting, a terminal prompt for running a command. An unknown tool falls back to a
+ * wrench — the generic "did something" glyph — so a tool added without an entry here still renders instead
+ * of crashing or showing nothing.
+ */
+private fun toolIcon(tool: String): androidx.compose.ui.graphics.vector.ImageVector = when (tool) {
+    "read_file" -> Icons.Outlined.Description
+    "write_file" -> Icons.Outlined.NoteAdd
+    "edit_file" -> Icons.Outlined.EditNote
+    "multi_edit" -> Icons.Outlined.PlaylistAdd
+    "list_files" -> Icons.Outlined.FolderOpen
+    "move_file" -> Icons.Outlined.DriveFileMove
+    "delete_file" -> Icons.Outlined.DeleteOutline
+    "send_command" -> Icons.Outlined.Terminal
+    "send_key" -> Icons.Outlined.Keyboard
+    "read_terminal" -> Icons.Outlined.Visibility
+    else -> Icons.Outlined.Build
 }
 
 /**

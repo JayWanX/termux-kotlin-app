@@ -8,18 +8,18 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Tests for the panel's step collapsing.
+ * Tests for the assistant message's step bookkeeping.
  *
- * Steps are collapsed by default because they are diagnostic detail; a dozen expanded command lines
- * bury the reply the user asked for. The summary line therefore has to carry enough information on its
- * own, which is what these cases pin down.
+ * The collapsed summary row this file used to cover is gone: steps now render inline, one line each, in
+ * execution order, so there is no block to summarise. What still matters is that a message exposes its
+ * steps in that same order and keeps the expanded flag as inert state.
  */
 @RunWith(RobolectricTestRunner::class)
 class TurnMessageStepsTest {
 
     private fun steps(vararg specs: Pair<String, Boolean>): List<TurnStep> =
-        specs.mapIndexed { i, (label, isError) ->
-            TurnStep(label = label, detail = if (isError) "Error: x" else "ok", finished = true, isError = isError)
+        specs.map { (tool, isError) ->
+            TurnStep(tool = tool, detail = if (isError) "Error: x" else "ok", finished = true, isError = isError)
         }
 
     private fun message(steps: List<TurnStep> = emptyList()) = TurnMessage.assistant(
@@ -28,73 +28,41 @@ class TurnMessageStepsTest {
     )
 
     @Test
-    fun `steps are collapsed by default`() {
-        val msg = message(steps("read_terminal" to false))
-        assertFalse("steps must start collapsed", msg.stepsExpanded)
+    fun `the expanded flag survives as inert state`() {
+        // Nothing reads it now, but it is part of the persisted message shape, so it must still round-trip
+        // rather than silently vanish.
+        val msg = message(steps("read_terminal" to false)).copy(stepsExpanded = true)
+        assertTrue(msg.stepsExpanded)
+        assertFalse(message(steps("read_terminal" to false)).stepsExpanded)
     }
 
     @Test
-    fun `summary is empty when there are no steps`() {
-        assertEquals("", message().stepsSummary)
+    fun `steps keep the order they were built in`() {
+        val msg = message(steps("read_terminal" to false, "send_command" to false, "edit_file" to false))
+        assertEquals(
+            listOf("read_terminal", "send_command", "edit_file"),
+            msg.steps.map { it.tool },
+        )
     }
 
     @Test
-    fun `summary counts steps`() {
-        val msg = message(steps("a" to false, "b" to false))
-        assertTrue(msg.stepsSummary.contains("2 steps"))
+    fun `a message with no steps exposes an empty list`() {
+        assertTrue(message().steps.isEmpty())
     }
 
     @Test
-    fun `summary uses singular for one step`() {
-        assertTrue(message(steps("a" to false)).stepsSummary.contains("1 step"))
-        assertFalse(message(steps("a" to false)).stepsSummary.contains("1 steps"))
-    }
-
-    @Test
-    fun `summary names what the row lists rather than claiming the work is done`() {
-        // "Done · 6 steps · 1 failed" claimed the work was over when the row only knows that the calls
-        // it lists have finished — and it contradicted itself next to "1 failed". The row names itself
-        // instead.
-        val summary = message(steps("a" to false)).stepsSummary
-        assertTrue("The settled summary must name the row: $summary", summary.startsWith("Tool calls"))
-        assertFalse("The summary must not claim the turn is done: $summary", summary.contains("Done"))
-    }
-
-    @Test
-    fun `summary flags failures`() {
-        val msg = message(steps("ok" to false, "bad" to true))
-        assertTrue(msg.stepsSummary.contains("1 failed"))
-    }
-
-    @Test
-    fun `a refused step counts as failed, not as a success`() {
-        // AgentSession marks a step failed when the result starts with "Error" *or* "Refused", while the
-        // summary used to look for "Error" alone — so a refused step was drawn red and simultaneously
-        // left out of the failure tally. The summary now counts `isError`, the same flag the row paints.
+    fun `a refused step is flagged as an error`() {
+        // AgentSession marks a step failed when its result starts with "Error" *or* "Refused". A refused
+        // step disagreeing with the error colour is the defect this pins.
         val refused = TurnStep(
-            label = "run",
+            tool = "send_command",
+            subject = "rm -rf /tmp/x",
             detail = "Refused: not approved",
             finished = true,
             isError = true,
         )
 
-        assertTrue(
-            "A refused step must appear in the failure tally",
-            message(listOf(refused)).stepsSummary.contains("1 failed"),
-        )
-    }
-
-    @Test
-    fun `no failure flag when all succeed`() {
-        assertFalse(message(steps("a" to false)).stepsSummary.contains("failed"))
-    }
-
-    @Test
-    fun `expanded flag is independent of content`() {
-        val msg = message(steps("a" to false)).copy(stepsExpanded = true)
-        assertTrue(msg.stepsExpanded)
-        // The summary is still meaningful while expanded.
-        assertTrue(msg.stepsSummary.contains("1 step"))
+        assertTrue(message(listOf(refused)).steps.single().isError)
     }
 }
 

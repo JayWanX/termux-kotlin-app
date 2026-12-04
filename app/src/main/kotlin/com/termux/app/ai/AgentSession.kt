@@ -15,10 +15,17 @@ import java.util.UUID
  * the answer at the bottom.
  */
 sealed interface TurnBlock {
-    /** The model reasoned before whatever came next. The full text is kept for the detail dialog. */
+    /**
+     * The model reasoned before whatever came next. The full text is kept for the detail dialog.
+     *
+     * @param finished whether the thinking is over. While false the row says "思考中" with no duration at
+     *   all: showing a running count that freezes whenever the model pauses looked broken, and the pause is
+     *   exactly when a live timer would stop.
+     */
     data class Reasoning(
         val text: String,
         val elapsedMs: Long,
+        val finished: Boolean = false,
     ) : TurnBlock
 
     /** One tool step, filled in as its call and result arrive. */
@@ -42,15 +49,16 @@ data class TurnMessage(
     /**
      * Whether the tool steps for this message are expanded.
      *
-     * Collapsed by default: tool steps are diagnostic detail, not the answer. Showing a dozen command
-     * lines at full size buries the reply the user actually asked for.
+     * Steps now render inline, one row each, in execution order, so nothing in the panel reads this any
+     * more. It is kept because the flag is part of the persisted message shape and removing it would be a
+     * schema change for no gain.
      */
     val stepsExpanded: Boolean = false,
     /**
-     * How much the model thought before answering, in characters.
+     * Whether the model thought before answering.
      *
-     * Retained for the exported transcript, which records counts and durations rather than the reasoning
-     * text. The panel shows the duration, not the count.
+     * The reasoning row is driven by the blocks themselves; this pair exists for the exported transcript,
+     * which records a count and a duration rather than the text.
      */
     val reasoningChars: Int = 0,
     /**
@@ -92,66 +100,27 @@ data class TurnMessage(
         )
     }
 
-    /**
-     * How many of [steps] the tool refused.
-     *
-     * One place decides this: [AgentSession] marks a step failed when its result starts with "Error" or
-     * "Refused", and this summary reads the same flag so the tally and the row colour cannot disagree.
-     */
-    private fun failedCount(steps: List<TurnStep>): Int = steps.count { it.isError }
-
-    /**
-     * A one-line summary of the steps, shown while collapsed.
-     *
-     * English defaults here; the panel passes localized strings through [stepsSummary] instead.
-     */
-    val stepsSummary: String
-        get() {
-            if (steps.isEmpty()) return ""
-            val finished = steps.count { it.finished }
-            val failed = failedCount(steps)
-            return buildString {
-                append(if (finished < steps.size) "Running" else "Tool calls")
-                append(" · ")
-                append(steps.size)
-                append(if (steps.size == 1) " step" else " steps")
-                if (failed > 0) append(" · ").append(failed).append(" failed")
-            }
-        }
-
-    /** The same summary, in the user's language. */
-    fun stepsSummary(context: android.content.Context): String {
-        val steps = steps
-        if (steps.isEmpty()) return ""
-        val finished = steps.count { it.finished }
-        val failed = failedCount(steps)
-        val status = if (finished < steps.size) {
-            context.getString(com.termux.R.string.assistant_steps_running)
-        } else {
-            context.getString(com.termux.R.string.assistant_steps_label)
-        }
-        val count = context.resources.getQuantityString(
-            com.termux.R.plurals.assistant_steps_count,
-            steps.size,
-            steps.size,
-        )
-        return if (failed > 0) {
-            context.getString(com.termux.R.string.assistant_steps_summary_failed, status, count, failed)
-        } else {
-            context.getString(com.termux.R.string.assistant_steps_summary, status, count)
-        }
-    }
 }
 
 /**
  * A tool step shown under a message.
  *
- * [detail] is the short form that fits on the row. [fullArguments] carries the whole thing — the complete
- * arguments for a call, and the complete result for a finished one — so the row can offer it in a dialog.
+ * The fields are kept apart rather than stored as one pre-formatted sentence: the row needs the tool to
+ * choose an icon, the subject to truncate on its own, and the purpose to stand in for a long command. A
+ * sentence assembled in the loop could only be drawn as text.
+ *
+ * [detail] is the short result summary that fits on the row. [fullArguments] carries the whole thing — the
+ * complete arguments for a call, and the complete result for a finished one — so the row can offer it in a
+ * dialog.
  */
 data class TurnStep(
-    val label: String,
-    val detail: String,
+    /** The tool's wire name, e.g. `read_file`. Selects the icon. */
+    val tool: String,
+    /** The path, command or key the tool acted on, abbreviated for display but untruncated. */
+    val subject: String = "",
+    /** For `send_command`, a few words naming the command's goal. Shown instead of the raw command. */
+    val purpose: String = "",
+    val detail: String = "",
     val finished: Boolean = false,
     /** Whether the step produced an error, so the collapsed summary can flag it. */
     val isError: Boolean = false,
@@ -160,6 +129,10 @@ data class TurnStep(
     /** The untruncated result text, once the step has finished. */
     val fullResult: String = "",
 ) {
+    /** The row's one-line text, e.g. `读取文件：~/scripts/ofm.sh`. */
+    val label: String
+        get() = ToolLabel.of(tool, subject, purpose)
+
     /** True when there is more than the row shows, so the row can be perused in full. */
     val hasMore: Boolean
         get() = fullArguments.isNotBlank() || fullResult.isNotBlank()
@@ -333,12 +306,14 @@ class AgentSession(
             is AgentEvent.ToolStep -> {
                 val message = current.messages.find { it.id == assistantId } ?: return
                 val step = TurnStep(
-                    label = event.label,
-                    detail = event.detail,
+                    tool = event.tool,
+                    subject = event.subject,
+                    purpose = event.purpose,
                     fullArguments = event.fullArguments,
                 )
                 replaceMessage(
-                    message.copy(blocks = message.blocks + TurnBlock.Step(step)),
+                    // Any reasoning before this call is over: the model has moved on to acting.
+                    message.copy(blocks = closeReasoning(message.blocks) + TurnBlock.Step(step)),
                 )
             }
 
@@ -348,8 +323,12 @@ class AgentSession(
                     event.summary.startsWith("Refused", ignoreCase = true)
                 var updated = false
                 val blocks = message.blocks.map { block ->
+                    // Matched on the tool and subject, not on the rendered label: two calls to the same
+                    // tool with the same purpose would otherwise be indistinguishable.
                     if (!updated && block is TurnBlock.Step &&
-                        block.step.label == event.label && !block.step.finished
+                        block.step.tool == event.tool &&
+                        block.step.subject == event.subject &&
+                        !block.step.finished
                     ) {
                         updated = true
                         block.copy(
@@ -369,7 +348,8 @@ class AgentSession(
                         message.copy(
                             blocks = message.blocks + TurnBlock.Step(
                                 TurnStep(
-                                    label = event.label,
+                                    tool = event.tool,
+                                    subject = event.subject,
                                     detail = event.summary,
                                     finished = true,
                                     isError = isError,
@@ -392,7 +372,8 @@ class AgentSession(
                     val last = blocks.last() as TurnBlock.Text
                     blocks.dropLast(1) + last.copy(text = last.text + event.text)
                 } else {
-                    blocks + TurnBlock.Text(event.text)
+                    // Text after a tool call means the thinking is over and the answer has begun.
+                    closeReasoning(blocks) + TurnBlock.Text(event.text)
                 }
                 replaceMessage(
                     message.copy(
@@ -429,18 +410,34 @@ class AgentSession(
 
             is AgentEvent.Final -> {
                 val message = current.messages.find { it.id == assistantId } ?: return
+                val closed = closeReasoning(message.blocks)
                 // The streamed text is already present; only overwrite when the final text differs,
                 // which happens for locally generated notices.
-                if (message.text.isBlank() || message.text != event.text) {
-                    val blocks = if (message.blocks.isNotEmpty() && message.blocks.last() is TurnBlock.Text) {
-                        message.blocks.dropLast(1) + TurnBlock.Text(event.text)
+                val blocks = if (message.text.isBlank() || message.text != event.text) {
+                    if (closed.isNotEmpty() && closed.last() is TurnBlock.Text) {
+                        closed.dropLast(1) + TurnBlock.Text(event.text)
                     } else {
-                        message.blocks + TurnBlock.Text(event.text)
+                        closed + TurnBlock.Text(event.text)
                     }
-                    replaceMessage(message.copy(text = event.text, blocks = blocks))
+                } else {
+                    closed
                 }
+                replaceMessage(message.copy(text = event.text, blocks = blocks))
             }
         }
+    }
+
+    /**
+     * Marks the last reasoning block as finished.
+     *
+     * The turn structure is what decides this: once the model calls a tool or starts answering, whatever it
+     * thought before that is over, and there is no separate "thinking ended" event to wait for.
+     */
+    private fun closeReasoning(blocks: List<TurnBlock>): List<TurnBlock> {
+        if (blocks.isEmpty()) return blocks
+        val last = blocks.last()
+        if (last !is TurnBlock.Reasoning || last.finished) return blocks
+        return blocks.dropLast(1) + last.copy(finished = true)
     }
 
     private fun appendMessage(message: TurnMessage) {

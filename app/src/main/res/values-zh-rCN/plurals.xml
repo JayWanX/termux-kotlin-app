@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Chinese has no plural agreement, so both quantities share one form. The `one` entry is
-         required: a missing quantity falls back to the English wording on some API levels. -->
-    <plurals name="assistant_steps_count">
-        <item quantity="one">%d 步</item>
-        <item quantity="other">%d 步</item>
-    </plurals>
-</resources>

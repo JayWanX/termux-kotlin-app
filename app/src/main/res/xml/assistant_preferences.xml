@@ -58,14 +58,24 @@
 
         <!--
           Off by default: a reasoning model's chain of thought is long, is not the answer, and the side
-          panel is too narrow to read it in. Switching it on keeps the thinking but shows it collapsed,
-          as one line, rather than as message text.
+          panel is too narrow to read it in. Switching it on keeps the thinking behind a one-line row.
         -->
         <SwitchPreferenceCompat
             app:key="assistant_reasoning"
             app:title="@string/assistant_reasoning_title"
             app:summary="@string/assistant_reasoning_summary"
             app:defaultValue="false" />
+
+        <!--
+          Optional. Left empty the request carries no reasoning_effort at all, which every
+          OpenAI-compatible endpoint already treats as its own default.
+        -->
+        <EditTextPreference
+            app:key="assistant_reasoning_effort"
+            app:title="@string/assistant_reasoning_effort_title"
+            app:summary="@string/assistant_reasoning_effort_unset"
+            app:dialogTitle="@string/assistant_reasoning_effort_title"
+            app:useSimpleSummaryProvider="false" />
 
     </PreferenceCategory>
 

@@ -13,17 +13,25 @@ import org.json.JSONObject
 
 /** Events surfaced to the UI while a turn is running. */
 sealed interface AgentEvent {
-    /** A tool is about to run. */
+    /**
+     * A tool is about to run.
+     *
+     * The parts are kept separate rather than pre-formatted into [label]: the row picks an icon from
+     * [tool] and truncates [subject] on its own.
+     */
     data class ToolStep(
-        val label: String,
-        val detail: String,
+        val tool: String,
+        val subject: String,
+        /** For `send_command`, a few words naming the command's goal, when the model supplied one. */
+        val purpose: String = "",
         /** The arguments as the model sent them, untruncated, for the detail dialog. */
         val fullArguments: String = "",
     ) : AgentEvent
 
-    /** A tool finished. */
+    /** A tool finished. [tool] and [subject] identify which call it was. */
     data class ToolFinished(
-        val label: String,
+        val tool: String,
+        val subject: String,
         val summary: String,
         /** The complete result, untruncated, for the detail dialog. */
         val fullResult: String = "",
@@ -228,9 +236,23 @@ class AgentLoop(
     ): ToolResult {
         val risk = registry.riskOf(call.name)
         val arguments = parseArguments(call.arguments)
-        val label = describeCall(call.name, arguments)
+        // Structured, not a sentence: the row needs the tool for its icon and the subject to truncate, and
+        // the confirmation prompt needs the same wording the transcript will show.
+        val subject = describeSubject(call.name, arguments, context)
+        val purpose = if (call.name == "send_command") {
+            arguments.optString("purpose").trim()
+        } else {
+            ""
+        }
         // The row shows a one-line form; the dialog needs what was actually sent.
-        onEvent(AgentEvent.ToolStep(label, call.name, fullArguments = formatArguments(call.arguments)))
+        onEvent(
+            AgentEvent.ToolStep(
+                tool = call.name,
+                subject = subject,
+                purpose = purpose,
+                fullArguments = formatArguments(call.arguments),
+            ),
+        )
 
         val needsConfirmation = when (risk) {
             RiskLevel.DESTRUCTIVE -> true
@@ -243,12 +265,20 @@ class AgentLoop(
         }
 
         if (needsConfirmation) {
-            onEvent(AgentEvent.ConfirmationRequired(label))
-            val approved = context.requestConfirmation(label)
+            // The prompt says what the transcript row will say, so approving and then reading the
+            // transcript cannot show two different descriptions of one action.
+            val summary = ToolLabel.of(call.name, subject, purpose)
+            onEvent(AgentEvent.ConfirmationRequired(summary))
+            val approved = context.requestConfirmation(summary)
             if (!approved) {
                 val denied = ToolResult.Denied("the user declined this action")
                 onEvent(
-                    AgentEvent.ToolFinished(label, denied.asToolText(), fullResult = denied.asToolText()),
+                    AgentEvent.ToolFinished(
+                        tool = call.name,
+                        subject = subject,
+                        summary = denied.asToolText(),
+                        fullResult = denied.asToolText(),
+                    ),
                 )
                 return denied
             }
@@ -258,7 +288,14 @@ class AgentLoop(
         val full = result.asToolText()
         // Truncated for the row, complete for the dialog. The truncation used to be the only copy, so a
         // long command's output was unrecoverable from the panel.
-        onEvent(AgentEvent.ToolFinished(label, full.take(500), fullResult = full))
+        onEvent(
+            AgentEvent.ToolFinished(
+                tool = call.name,
+                subject = subject,
+                summary = full.take(500),
+                fullResult = full,
+            ),
+        )
         return result
     }
 
@@ -283,19 +320,33 @@ class AgentLoop(
     /** True for tools that mutate the filesystem rather than the terminal. */
     private fun isFileTool(name: String): Boolean = name in FILE_MUTATING_TOOLS
 
-    /** A short, human-readable description of a call, used for the confirmation dialog. */
-    fun describeCall(name: String, arguments: JSONObject): String = when (name) {
-        "send_command" -> "运行命令：${arguments.optString("command").trim()}"
-        "send_key" -> "按键：${arguments.optString("key")}"
-        "read_terminal" -> "读取终端内容"
-        "read_file" -> "读取文件：${arguments.optString("path")}"
-        "list_files" -> "列出目录：${arguments.optString("path").ifBlank { "~" }}"
-        "edit_file" -> "编辑文件：${arguments.optString("path")}"
-        "multi_edit" -> "批量编辑：${arguments.optString("path")}"
-        "write_file" -> "写入文件：${arguments.optString("path")}"
-        "move_file" -> "移动/重命名：${arguments.optString("source")} → ${arguments.optString("destination")}"
-        "delete_file" -> "删除：${arguments.optString("path")}"
-        else -> name
+    /**
+     * What a call was pointed at: a path, a command, a key.
+     *
+     * Display-only and abbreviated: home-relative paths are folded to `~`, because the full prefix is 28
+     * characters of "somewhere under home" that would push the identifying part out of a one-line row.
+     * The untruncated arguments are still carried separately for the detail dialog, so nothing is lost.
+     */
+    private fun describeSubject(
+        name: String,
+        arguments: JSONObject,
+        context: ToolContext,
+    ): String {
+        fun path(value: String): String = PathDisplay.abbreviate(value, context.homeDir)
+        return when (name) {
+            "send_command" -> arguments.optString("command").trim()
+            "send_key" -> arguments.optString("key")
+            "read_terminal" -> ""
+            "read_file", "edit_file", "multi_edit", "write_file", "delete_file" ->
+                path(arguments.optString("path"))
+            "list_files" -> path(arguments.optString("path").ifBlank { "~" })
+            "move_file" -> {
+                val source = path(arguments.optString("source"))
+                val destination = path(arguments.optString("destination"))
+                if (source.isBlank() && destination.isBlank()) "" else "$source → $destination"
+            }
+            else -> ""
+        }
     }
 
     /** Builds the initial message list: system prompt plus recent conversation. */

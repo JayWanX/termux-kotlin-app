@@ -56,10 +56,20 @@ class AiPanelRenderTest {
                 text = "目录里有 12 个条目：\n\n- `app/`\n- `build.gradle`\n- `settings.gradle`\n\n" +
                     "已把 `versionName` 改为 **1.3.0**。",
                 steps = listOf(
-                    TurnStep("read_terminal", "24 rows · idle", finished = true),
-                    TurnStep("send_command", "ls -la → exit 0", finished = true),
-                    TurnStep("read_file", "build.gradle:33 `versionName \"1.2.3\"`", finished = true),
-                    TurnStep("edit_file", "versionName \"1.3.0\"", finished = true),
+                    TurnStep(tool = "read_terminal", detail = "24 rows · idle", finished = true),
+                    TurnStep(tool = "send_command", subject = "ls -la", detail = "exit 0", finished = true),
+                    TurnStep(
+                        tool = "read_file",
+                        subject = "~/build.gradle",
+                        detail = "33 lines",
+                        finished = true,
+                    ),
+                    TurnStep(
+                        tool = "edit_file",
+                        subject = "~/build.gradle",
+                        detail = "versionName \"1.3.0\"",
+                        finished = true,
+                    ),
                 ),
                 stepsExpanded = expanded,
             ),
@@ -71,7 +81,15 @@ class AiPanelRenderTest {
                 role = ChatMsg.ROLE_ASSISTANT,
                 text = "测试没能跑起来：Gradle 需要一个可用的 JDK。",
                 blocks = listOf(
-                    TurnBlock.Step(TurnStep("send_command", "./gradlew test", finished = true, isError = true)),
+                    TurnBlock.Step(
+                        TurnStep(
+                            tool = "send_command",
+                            subject = "./gradlew test",
+                            detail = "exit 1",
+                            finished = true,
+                            isError = true,
+                        ),
+                    ),
                     TurnBlock.Text("测试没能跑起来：Gradle 需要一个可用的 JDK。"),
                 ),
             ),

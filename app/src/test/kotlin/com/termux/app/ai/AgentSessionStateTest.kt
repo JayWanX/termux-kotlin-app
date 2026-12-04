@@ -154,10 +154,10 @@ class TurnBlockOrderTest {
             role = ChatMsg.ROLE_ASSISTANT,
             text = "final",
             blocks = listOf(
-                TurnBlock.Reasoning(text = "thinking", elapsedMs = 100L),
-                TurnBlock.Step(TurnStep("read_file", "12 lines", finished = true)),
+                TurnBlock.Reasoning(text = "thinking", elapsedMs = 100L, finished = true),
+                TurnBlock.Step(TurnStep(tool = "read_file", subject = "~/a.txt", finished = true)),
                 TurnBlock.Text("partial"),
-                TurnBlock.Step(TurnStep("send_command", "ls", finished = true)),
+                TurnBlock.Step(TurnStep(tool = "send_command", subject = "ls", finished = true)),
                 TurnBlock.Text("final"),
             ),
         )
@@ -170,7 +170,7 @@ class TurnBlockOrderTest {
             }
         }
         assertEquals(
-            listOf("reasoning", "step:read_file", "text:partial", "step:send_command", "text:final"),
+            listOf("reasoning", "step:读取文件：~/a.txt", "text:partial", "step:运行命令：ls", "text:final"),
             kinds,
         )
     }
@@ -181,19 +181,19 @@ class TurnBlockOrderTest {
             role = ChatMsg.ROLE_ASSISTANT,
             text = "",
             blocks = listOf(
-                TurnBlock.Step(TurnStep("a", "1", finished = true)),
+                TurnBlock.Step(TurnStep(tool = "a", finished = true)),
                 TurnBlock.Text("x"),
-                TurnBlock.Step(TurnStep("b", "2", finished = true)),
+                TurnBlock.Step(TurnStep(tool = "b", finished = true)),
             ),
         )
-        assertEquals(listOf("a", "b"), message.steps.map { it.label })
+        assertEquals(listOf("a", "b"), message.steps.map { it.tool })
     }
 
     @Test
     fun `the assistant factory puts steps above the text`() {
         val message = TurnMessage.assistant(
             text = "done",
-            steps = listOf(TurnStep("a", "1", finished = true)),
+            steps = listOf(TurnStep(tool = "a", finished = true)),
         )
         assertTrue(message.blocks.first() is TurnBlock.Step)
         assertTrue(message.blocks.last() is TurnBlock.Text)
@@ -252,6 +252,23 @@ class TurnBlockOrderTest {
         )
         // The answer itself must not contain the thinking.
         assertEquals("答案。", session.state.value.messages.last().text)
+
+        // Once the answer has begun, the thinking is over: the row switches from "思考中" to its duration.
+        assertTrue(
+            "reasoning must be marked finished once the answer starts, got $reasoning",
+            reasoning.finished,
+        )
+    }
+
+    @Test
+    fun `reasoning stays unfinished while nothing else has arrived`() {
+        // The row shows "思考中" with no duration while this is false, so the flag has to stay false for
+        // as long as the model is still thinking rather than being set eagerly on the first fragment.
+        val block = TurnBlock.Reasoning(text = "…", elapsedMs = 200L)
+        assertFalse(
+            "a freshly streamed reasoning block must not claim to be finished",
+            block.finished,
+        )
     }
 }
 

@@ -150,7 +150,25 @@ class AssistantPreferencesFragment : PreferenceFragmentCompat() {
                 true
             }
         }
+        findPreference<EditTextPreference>("assistant_reasoning_effort")?.apply {
+            text = config.reasoningEffort
+            summary = reasoningEffortSummary(config.reasoningEffort)
+            setOnPreferenceChangeListener { _, value ->
+                config.reasoningEffort = value as String
+                summary = reasoningEffortSummary(config.reasoningEffort)
+                true
+            }
+        }
     }
+
+    /**
+     * Shows the effort value, or its placeholder when unset.
+     *
+     * The unset case is stated in words rather than left blank: an empty row reads as "not configured
+     * correctly", while "use the model's default" is the actual behaviour and a legitimate choice.
+     */
+    private fun reasoningEffortSummary(value: String): String =
+        value.trim().ifBlank { getString(R.string.assistant_reasoning_effort_unset) }
 
     /** Shows only the first and last few characters of a key. */
     private fun maskKey(key: String): String = when {

@@ -192,6 +192,12 @@ open class StreamingChatClient(
                     put("tools", toolArray)
                     put("tool_choice", "auto")
                 }
+                // Only when the user set one. An absent field is what every OpenAI-compatible endpoint
+                // already treats as "use your default"; an explicit null is a different request and some
+                // providers reject it, which would break the assistant for users who never touched it.
+                config.reasoningEffort.takeIf { it.isNotBlank() }?.let {
+                    put("reasoning_effort", it)
+                }
             }
     }
 
