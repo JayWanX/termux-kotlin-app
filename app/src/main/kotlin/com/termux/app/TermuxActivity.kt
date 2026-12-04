@@ -945,7 +945,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         // Attachment is cheap and [AiAssistant.isAvailable] still gates whether it can be used.
         val aiConfig = com.termux.app.ai.AiConfig.get(this)
         if (aiConfig.enabled) {
-            com.termux.app.ai.AiAssistant.attach(terminalControl, aiConfig)
+            com.termux.app.ai.AiAssistant.attach(terminalControl, aiConfig, this)
         } else {
             com.termux.app.ai.AiAssistant.detach()
         }
@@ -1037,7 +1037,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         // The panel can only open when the assistant is bound to a live TerminalControl. Re-attach
         // here so that enabling the assistant from Settings while this activity is kept alive works
         // without requiring a restart.
-        com.termux.app.ai.AiAssistant.attach(terminalControl, config)
+        com.termux.app.ai.AiAssistant.attach(terminalControl, config, this)
         if (!com.termux.app.ai.AiAssistant.isAvailable()) {
             Toast.makeText(this, R.string.assistant_not_configured, Toast.LENGTH_LONG).show()
             return

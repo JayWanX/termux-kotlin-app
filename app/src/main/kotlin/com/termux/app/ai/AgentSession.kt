@@ -5,6 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 /**
@@ -180,10 +181,26 @@ class AgentSession(
     private val config: AiConfig,
     private val loop: AgentLoop,
     private val terminal: TerminalControl,
+    /**
+     * Where turns are written so the conversation survives the panel closing, the screen rotating and the
+     * process being killed.
+     *
+     * Optional and defaulted to a no-op: the session's own logic is what most tests care about, and a
+     * session that cannot start without a database would be harder to construct than the thing it tests.
+     */
+    private val store: AssistantStore? = null,
 ) {
 
     companion object {
         private const val LOG_TAG = "AgentSession"
+
+        /**
+         * How often a streaming assistant message is written while it is still growing.
+         *
+         * Every delta would write on every token. Two seconds means a crash loses at most the last two
+         * seconds of a reply, which is the part the user would least mind re-reading.
+         */
+        private const val STREAMING_FLUSH_MS = 2_000L
     }
 
     private val _state = MutableStateFlow(
@@ -204,13 +221,90 @@ class AgentSession(
     /** Stable id for this session, used to keep edit backups separated. */
     val sessionId: String = UUID.randomUUID().toString().take(8)
 
-    /** Clears the conversation. */
+    /** The stored conversation this session writes to, created on the first message. */
+    private var conversationId: String? = null
+
+    /** When the running assistant message was last written, for the streaming flush interval. */
+    private var lastFlushAt = 0L
+
+    /** True once this session's transcript was restored from storage, so it is not restored twice. */
+    private var restored = false
+
+    /**
+     * Scope for storage writes that must not block the event callback.
+     *
+     * A child of the caller's context via `CoroutineScope`, but intentionally not cancelled with the turn:
+     * the writes have to land even when the user stops the turn, which is exactly when a half-finished
+     * reply most needs saving.
+     */
+    private val scope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+    )
+
+    /** The id of the stored conversation, for callers that need to act on it. */
+    fun conversationId(): String? = conversationId
+
+    /**
+     * Clears the conversation.
+     *
+     * Starts a new stored conversation rather than deleting the old one: "new conversation" means the
+     * current one is finished, and a user who clears by accident should find it in the history.
+     */
     fun reset() {
         history.clear()
+        conversationId = null
+        restored = true
         _state.value = SessionState(
             reasoningEnabled = config.reasoning,
             streamMarkdown = config.streamMarkdown,
         )
+    }
+
+    /**
+     * Loads a stored conversation into this session.
+     *
+     * Replaces the transcript rather than merging: "open this conversation" means this is now what the
+     * panel shows. The wire-format history is rebuilt from the prose only, which is all the model is
+     * replayed — see AgentLoop.HISTORY_LIMIT.
+     */
+    suspend fun open(conversationId: String) {
+        val store = store ?: return
+        val messages = io { store.load(conversationId) }
+        this.conversationId = conversationId
+        restored = true
+        history.clear()
+        messages.forEach { message ->
+            when (message.role) {
+                ChatMsg.ROLE_USER -> history += ChatMsg.user(message.text)
+                ChatMsg.ROLE_ASSISTANT -> history += ChatMsg.assistant(message.text)
+            }
+        }
+        _state.value = _state.value.copy(
+            messages = messages,
+            isRunning = false,
+            pendingConfirmation = null,
+        )
+    }
+
+    /**
+     * Restores the most recent stored conversation, once.
+     *
+     * Called when the panel is opened. A session with nothing stored stays empty, and a session that has
+     * already been restored is left alone so re-opening the panel does not reload over an in-flight turn.
+     */
+    suspend fun restoreLatest() {
+        if (restored) return
+        val store = store ?: return
+        restored = true
+        val latest = io { store.load(store.latestId() ?: return@io emptyList()) }
+        if (latest.isEmpty()) return
+        latest.forEach { message ->
+            when (message.role) {
+                ChatMsg.ROLE_USER -> history += ChatMsg.user(message.text)
+                ChatMsg.ROLE_ASSISTANT -> history += ChatMsg.assistant(message.text)
+            }
+        }
+        _state.value = _state.value.copy(messages = latest)
     }
 
     /**
@@ -256,12 +350,16 @@ class AgentSession(
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return AgentResult.Done("")
 
+        val opening = ensureConversation(trimmed)
         history += ChatMsg.user(trimmed)
-        appendMessage(TurnMessage(role = ChatMsg.ROLE_USER, text = trimmed))
+        val userMessage = TurnMessage(role = ChatMsg.ROLE_USER, text = trimmed)
+        appendMessage(userMessage)
+        persist(userMessage, force = true)
         _state.value = _state.value.copy(isRunning = true)
 
         val assistantMessage = TurnMessage(role = ChatMsg.ROLE_ASSISTANT, text = "")
         appendMessage(assistantMessage)
+        persist(assistantMessage, force = true)
 
         val context = object : ToolContext {
             override val terminal: TerminalControl = this@AgentSession.terminal
@@ -295,7 +393,56 @@ class AgentSession(
             is AgentResult.Failed -> showFailure(assistantMessage.id, result.message)
             AgentResult.Cancelled -> Unit
         }
+
+        // Written unconditionally, and whatever the outcome: a cancelled or failed turn is still part of
+        // the conversation, and the flush that matters most is the one that captures a half-finished reply.
+        _state.value.messages.lastOrNull { it.id == assistantMessage.id }?.let {
+            persist(it, force = true)
+        }
+        io { store?.trim(100) }
         return result
+    }
+
+    /**
+     * Writes [message] to storage.
+     *
+     * @param force write now regardless of the streaming interval. Used at the boundaries — the user's
+     *   message, the assistant message opening, and the end of the turn — where losing the write would lose
+     *   something structural rather than a few tokens.
+     */
+    private suspend fun persist(message: TurnMessage, force: Boolean) {
+        val store = store ?: return
+        val id = conversationId ?: return
+        if (!force) {
+            val now = System.currentTimeMillis()
+            if (now - lastFlushAt < STREAMING_FLUSH_MS) return
+            lastFlushAt = now
+        } else {
+            lastFlushAt = System.currentTimeMillis()
+        }
+        val seq = _state.value.messages.indexOfFirst { it.id == message.id }
+        if (seq < 0) return
+        io { store.save(id, message, seq) }
+    }
+
+    /**
+     * Opens a stored conversation for this turn, creating one on first use.
+     *
+     * The title is the user's first message, which is the only thing about a conversation that is known at
+     * the moment it starts.
+     */
+    private suspend fun ensureConversation(firstMessage: String): String? {
+        conversationId?.let { return it }
+        val store = store ?: return null
+        val created = io {
+            store.create(
+                title = firstMessage,
+                model = config.model,
+                endpoint = config.apiUrl,
+            )
+        }
+        conversationId = created
+        return created
     }
 
     /**
@@ -388,12 +535,13 @@ class AgentSession(
                     // Text after a tool call means the thinking is over and the answer has begun.
                     closeReasoning(blocks) + TurnBlock.Text(event.text)
                 }
-                replaceMessage(
-                    message.copy(
-                        text = message.text + event.text,
-                        blocks = fused,
-                    ),
+                val updated = message.copy(
+                    text = message.text + event.text,
+                    blocks = fused,
                 )
+                replaceMessage(updated)
+                // Rate-limited by the event handler itself, so most deltas return immediately.
+                persistStreaming(updated)
             }
 
             is AgentEvent.ReasoningDelta -> {
@@ -451,6 +599,24 @@ class AgentSession(
         val last = blocks.last()
         if (last !is TurnBlock.Reasoning || last.finished) return blocks
         return blocks.dropLast(1) + last.copy(finished = true)
+    }
+
+    /**
+     * Queues a rate-limited write of a streaming message.
+     *
+     * [handleEvent] is a plain callback, not a suspending context, so the write is launched on this session's
+     * own scope. The interval is checked first, so the common case — hundreds of deltas per second — starts
+     * no coroutine and does no I/O at all.
+     */
+    private fun persistStreaming(message: TurnMessage) {
+        val store = store ?: return
+        val id = conversationId ?: return
+        val now = System.currentTimeMillis()
+        if (now - lastFlushAt < STREAMING_FLUSH_MS) return
+        lastFlushAt = now
+        val seq = _state.value.messages.indexOfFirst { it.id == message.id }
+        if (seq < 0) return
+        scope.launch { io { store.save(id, message, seq) } }
     }
 
     private fun appendMessage(message: TurnMessage) {

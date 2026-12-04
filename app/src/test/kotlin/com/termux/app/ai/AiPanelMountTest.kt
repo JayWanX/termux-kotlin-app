@@ -64,7 +64,7 @@ class AiPanelMountTest {
         config.enabled = true
         config.apiUrl = "https://example.invalid/v1/chat/completions"
         config.model = "test-model"
-        AiAssistant.attach(StubTerminal(), config)
+        AiAssistant.attach(StubTerminal(), config, org.robolectric.RuntimeEnvironment.getApplication())
         return AiAssistant.isAvailable()
     }
 

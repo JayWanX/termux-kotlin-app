@@ -127,6 +127,13 @@ class AiPanelController(
         panelVisible = true
         openedAtMs.value = android.os.SystemClock.elapsedRealtime()
 
+        // Picks up the conversation from last time. Idempotent inside the session, so re-opening the panel
+        // while a turn is in flight does not reload over it.
+        lifecycleOwner.lifecycleScope.launch {
+            runCatching { current.restoreLatest() }
+                .onFailure { Logger.logError(LOG_TAG, "could not restore the conversation: ${it.message}") }
+        }
+
         // A side sheet that snaps into place is hard to follow: the terminal beside it changes width
         // instantly and there is no cue about where the panel came from. Sliding it in from its own edge
         // makes the movement legible and ties it to the gesture that opened it.

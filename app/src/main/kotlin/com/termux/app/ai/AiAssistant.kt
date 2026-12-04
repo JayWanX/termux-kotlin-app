@@ -23,8 +23,12 @@ object AiAssistant {
      * Safe to call repeatedly; the most recent attachment wins. Call from the UI layer only when the
      * assistant is actually going to be shown.
      */
-    fun attach(control: TerminalControl, config: AiConfig) {
-        attachment = Attachment(control, config)
+    fun attach(
+        control: TerminalControl,
+        config: AiConfig,
+        context: android.content.Context,
+    ) {
+        attachment = Attachment(control, config, context.applicationContext)
     }
 
     /** Releases the binding. The assistant becomes inert until [attach] is called again. */
@@ -54,11 +58,14 @@ object AiAssistant {
                 config = current.config,
             ),
             terminal = current.control,
+            store = AssistantDatabaseFactory.store(current.context),
         )
     }
 
     private data class Attachment(
         val control: TerminalControl,
         val config: AiConfig,
+        /** Needed to open the assistant database; the config only holds settings. */
+        val context: android.content.Context,
     )
 }
