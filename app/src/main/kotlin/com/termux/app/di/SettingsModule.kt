@@ -42,20 +42,12 @@ object SettingsModule {
     
     @Provides
     @Singleton
-    fun provideSettingsDataStore(
+    fun provideTerminalSettingsStore(
         @ApplicationContext context: Context
-    ): SettingsDataStore {
-        return SettingsDataStore(context)
+    ): TerminalSettingsStore {
+        return TerminalSettingsStore(context)
     }
-    
-    @Provides
-    @Singleton
-    fun provideProfileRepository(
-        profileDao: ProfileDao,
-        settingsDataStore: SettingsDataStore
-    ): ProfileRepository {
-        return ProfileRepository(profileDao, settingsDataStore)
-    }
+
 }
 
 /**

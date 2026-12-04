@@ -40,7 +40,7 @@ fun ThemeGalleryScreen(
 ) {
     val themes by viewModel.themes.collectAsState()
     val settings by viewModel.settings.collectAsState()
-    val currentThemeId = settings?.themeName ?: Theme.DEFAULT_THEME_ID
+    val currentThemeId = settings?.colorSchemeName ?: Theme.DEFAULT_THEME_ID
     
     Scaffold(
         topBar = {

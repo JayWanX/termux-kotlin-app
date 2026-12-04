@@ -35,8 +35,6 @@ data class ProfileEntity(
     val fontFamily: String = TermuxSettings.Defaults.FONT_FAMILY,
     val fontSize: Int = TermuxSettings.Defaults.FONT_SIZE,
     val themeName: String = TermuxSettings.Defaults.THEME_NAME,
-    val lineSpacing: Float = TermuxSettings.Defaults.LINE_SPACING,
-    val ligaturesEnabled: Boolean = TermuxSettings.Defaults.LIGATURES_ENABLED,
     
     // Shell configuration
     val shell: String = com.termux.shared.termux.TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH + "/bash",
@@ -69,8 +67,6 @@ data class ProfileEntity(
         fontFamily = fontFamily,
         fontSize = fontSize,
         themeName = themeName,
-        lineSpacing = lineSpacing,
-        ligaturesEnabled = ligaturesEnabled,
         bellEnabled = bellEnabled,
         vibrationEnabled = vibrationEnabled,
         keepScreenOn = keepScreenOn,
@@ -89,8 +85,6 @@ data class ProfileEntity(
             fontFamily = profile.fontFamily,
             fontSize = profile.fontSize,
             themeName = profile.themeName,
-            lineSpacing = profile.lineSpacing,
-            ligaturesEnabled = profile.ligaturesEnabled,
             bellEnabled = profile.bellEnabled,
             vibrationEnabled = profile.vibrationEnabled,
             keepScreenOn = profile.keepScreenOn,
@@ -149,7 +143,6 @@ abstract class ProfileDatabase : RoomDatabase() {
 @Singleton
 class ProfileRepository @Inject constructor(
     private val profileDao: ProfileDao,
-    private val settingsDataStore: SettingsDataStore
 ) {
     private val json = Json { 
         ignoreUnknownKeys = true 
@@ -229,11 +222,15 @@ class ProfileRepository @Inject constructor(
     }
     
     /**
-     * Activate a profile, applying its settings to DataStore.
+     * Marks a profile as the default.
+     *
+     * Applying its settings is the caller's job — [SettingsViewModel.activateProfile] does it through the
+     * same store the individual switches use. This method used to write a second DataStore directly, which
+     * is why activating a profile changed the settings screen and nothing in the terminal.
      */
     suspend fun activateProfile(profileId: String) {
-        val profile = getProfile(profileId) ?: return
-        settingsDataStore.applyProfile(profile)
+        getProfile(profileId) ?: return
+        setDefaultProfile(profileId)
     }
     
     /**
@@ -283,7 +280,6 @@ class ProfileRepository @Inject constructor(
                 description = "Development environment with larger font",
                 fontSize = 16,
                 themeName = "molten_blue",
-                ligaturesEnabled = true
             )
             profileDao.insertProfile(ProfileEntity.fromProfile(devProfile))
             

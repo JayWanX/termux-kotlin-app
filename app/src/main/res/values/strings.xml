@@ -408,11 +408,6 @@
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_select">Select a theme</string>
     <string name="settings_font_size">Font Size</string>
-    <string name="settings_line_spacing">Line Spacing</string>
-    <string name="settings_font_ligatures">Font Ligatures</string>
-    <string name="settings_font_ligatures_description">Display programming ligatures (requires compatible font)</string>
-    <string name="settings_dynamic_colors">Dynamic Colors</string>
-    <string name="settings_dynamic_colors_description">Use system wallpaper colors (Android 12+)</string>
     <string name="settings_soft_keyboard">Soft Keyboard</string>
     <string name="settings_soft_keyboard_description">Show on-screen keyboard when terminal is focused</string>
     <string name="settings_keep_screen_on">Keep Screen On</string>
@@ -423,7 +418,6 @@
     <string name="settings_terminal_bell_description">Play sound on terminal bell character</string>
     <string name="settings_vibration">Vibration</string>
     <string name="settings_vibration_description">Vibrate on keyboard input</string>
-    <string name="settings_scroll_sensitivity">Scroll Sensitivity</string>
     <string name="settings_back_key_behavior">Back Key Behavior</string>
     <string name="settings_back_key_behavior_description">Action when pressing the back key</string>
     <string name="settings_back_key_navigate">Navigate Back</string>

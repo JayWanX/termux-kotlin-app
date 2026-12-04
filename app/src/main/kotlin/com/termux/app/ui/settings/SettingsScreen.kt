@@ -165,9 +165,6 @@ private fun SettingsContent(
                 activeTheme = activeTheme,
                 searchQuery = searchQuery,
                 onFontSizeChange = viewModel::updateFontSize,
-                onLineSpacingChange = viewModel::updateLineSpacing,
-                onLigaturesChange = viewModel::updateLigatures,
-                onDynamicColorsChange = viewModel::updateDynamicColors,
                 onNavigateToThemeGallery = onNavigateToThemeGallery
             )
         }
@@ -190,7 +187,6 @@ private fun SettingsContent(
             TerminalSection(
                 settings = settings,
                 searchQuery = searchQuery,
-                onScrollSensitivityChange = viewModel::updateScrollSensitivity,
                 onBackKeyBehaviorChange = viewModel::updateBackKeyBehavior,
                 onVolumeKeysBehaviorChange = viewModel::updateVolumeKeysBehavior
             )
@@ -314,9 +310,6 @@ private fun AppearanceSection(
     activeTheme: Theme?,
     searchQuery: String,
     onFontSizeChange: (Int) -> Unit,
-    onLineSpacingChange: (Float) -> Unit,
-    onLigaturesChange: (Boolean) -> Unit,
-    onDynamicColorsChange: (Boolean) -> Unit,
     onNavigateToThemeGallery: () -> Unit
 ) {
     // The search terms are the translated category title plus a few keywords that stay meaningful
@@ -353,34 +346,6 @@ private fun AppearanceSection(
             valueRange = 8f..32f,
             steps = 23,
             valueLabel = "${settings.fontSize}sp"
-        )
-        
-        // Line Spacing
-        SettingsSliderItem(
-            title = stringResource(R.string.settings_line_spacing),
-            value = settings.lineSpacing,
-            onValueChange = onLineSpacingChange,
-            valueRange = 1.0f..2.0f,
-            steps = 9,
-            valueLabel = String.format("%.1fx", settings.lineSpacing)
-        )
-        
-        SettingsDivider()
-        
-        // Ligatures
-        SettingsSwitchItem(
-            title = stringResource(R.string.settings_font_ligatures),
-            description = stringResource(R.string.settings_font_ligatures_description),
-            checked = settings.ligaturesEnabled,
-            onCheckedChange = onLigaturesChange
-        )
-        
-        // Dynamic Colors (Android 12+)
-        SettingsSwitchItem(
-            title = stringResource(R.string.settings_dynamic_colors),
-            description = stringResource(R.string.settings_dynamic_colors_description),
-            checked = settings.dynamicColors,
-            onCheckedChange = onDynamicColorsChange
         )
     }
 }
@@ -441,7 +406,7 @@ private fun BehaviorSection(
         SettingsSwitchItem(
             title = stringResource(R.string.settings_vibration),
             description = stringResource(R.string.settings_vibration_description),
-            checked = settings.vibrationEnabled,
+            checked = settings.vibrateOnBell,
             onCheckedChange = onVibrationChange
         )
     }
@@ -451,15 +416,13 @@ private fun BehaviorSection(
 private fun TerminalSection(
     settings: TermuxSettings,
     searchQuery: String,
-    onScrollSensitivityChange: (Float) -> Unit,
     onBackKeyBehaviorChange: (BackKeyBehavior) -> Unit,
     onVolumeKeysBehaviorChange: (VolumeKeysBehavior) -> Unit
 ) {
     val isVisible = searchQuery.isEmpty() ||
         listOf(
             stringResource(R.string.settings_category_terminal),
-            stringResource(R.string.settings_scroll_sensitivity),
-            "terminal", "scroll", "back", "volume", "key"
+            "terminal", "back", "volume", "key"
         ).any { it.contains(searchQuery, ignoreCase = true) }
     
     SettingsCategory(
@@ -467,17 +430,6 @@ private fun TerminalSection(
         icon = Icons.Default.Terminal,
         isVisible = isVisible
     ) {
-        SettingsSliderItem(
-            title = stringResource(R.string.settings_scroll_sensitivity),
-            value = settings.scrollSensitivity,
-            onValueChange = onScrollSensitivityChange,
-            valueRange = 0.5f..3.0f,
-            steps = 24,
-            valueLabel = String.format("%.1fx", settings.scrollSensitivity)
-        )
-        
-        SettingsDivider()
-        
         SettingsDropdownItem(
             title = stringResource(R.string.settings_back_key_behavior),
             description = stringResource(R.string.settings_back_key_behavior_description),

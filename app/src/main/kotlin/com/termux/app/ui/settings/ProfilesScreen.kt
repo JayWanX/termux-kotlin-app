@@ -36,7 +36,7 @@ fun ProfilesScreen(
 ) {
     val profiles by viewModel.profiles.collectAsState()
     val settings by viewModel.settings.collectAsState()
-    val activeProfileId = settings?.activeProfileId
+    val activeProfileId = viewModel.activeProfile.collectAsState().value?.id
     
     var showCreateDialog by remember { mutableStateOf(false) }
     var profileToEdit by remember { mutableStateOf<Profile?>(null) }
