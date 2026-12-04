@@ -167,6 +167,8 @@ private fun SettingsContent(
     onPaletteFamilyChanged: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(vertical = 8.dp)
@@ -215,10 +217,17 @@ private fun SettingsContent(
         }
 
         item {
-            AssistantSection(
-                searchQuery = searchQuery,
-                viewModel = viewModel,
-            )
+            // Loaded by class name, not imported. The layering rule is that deleting
+            // `com.termux.app.ai` leaves a working app; an import here would make the settings screen
+            // depend on the assistant and the rule would be false. When the package is absent the lookup
+            // fails and the category simply is not built — which is exactly the behaviour required.
+            //
+            // Resolved once per screen rather than per recomposition: this reflects, so doing it on every
+            // frame of a slider drag would be a discouraged reflective load per pixel.
+            val assistantSection = remember {
+                OptionalSettingsSections.load(OptionalSettingsSections.ASSISTANT, context)
+            }
+            assistantSection?.Content(searchQuery)
         }
 
         item {

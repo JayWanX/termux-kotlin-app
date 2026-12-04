@@ -4,15 +4,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.termux.R
-import com.termux.app.ai.AiConfig
 import com.termux.app.ui.settings.components.*
 import com.termux.app.ui.settings.data.*
 
@@ -123,141 +120,6 @@ internal fun TerminalSection(
         )
     }
 }
-
-/**
- * The assistant, as a first-class category.
- *
- * It used to be three taps down: About → App settings → Assistant. That buried the configuration of a
- * whole feature — nine settings — under a category whose purpose is to tell you about the app, and the
- * assistant is invisible until it is configured, so nothing on the way down hinted that it existed.
- *
- * The configuration itself lives in [AiConfig], which is encrypted; this section reads it once and writes
- * through it. It is not routed through [TerminalSettingsStore] because none of it is terminal state.
- */
-@Composable
-internal fun AssistantSection(
-    searchQuery: String,
-    viewModel: SettingsViewModel,
-) {
-    val config by viewModel.aiConfig.collectAsState()
-
-    val isVisible = searchQuery.isEmpty() ||
-        listOf(
-            stringResource(R.string.assistant_preferences_title),
-            stringResource(R.string.assistant_enabled_title),
-            "assistant", "ai", "endpoint", "api", "model", "reasoning",
-        ).any { it.contains(searchQuery, ignoreCase = true) }
-
-    SettingsCategory(
-        title = stringResource(R.string.assistant_preferences_title),
-        icon = Icons.Default.SmartToy,
-        isVisible = isVisible,
-    ) {
-        // Read once and branch on a local, rather than asserting non-null inside the composable: the
-        // config is null until the first emission arrives, and a `!!` there would crash the screen
-        // during exactly the frame that is supposed to render its placeholder.
-        val current = config
-        if (current == null) {
-            Text(
-                stringResource(R.string.assistant_preferences_summary),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-        SettingsSwitchItem(
-            title = stringResource(R.string.assistant_enabled_title),
-            description = stringResource(R.string.assistant_enabled_summary),
-            checked = current.enabled,
-            onCheckedChange = { viewModel.updateAssistantEnabled(it) },
-        )
-
-        SettingsDivider()
-
-        SettingsClickableItem(
-            title = stringResource(R.string.assistant_preset_title),
-            description = stringResource(R.string.assistant_preset_summary),
-            value = current.presetLabel(),
-            onClick = { viewModel.cycleAssistantPreset() },
-        )
-        SettingsTextItem(
-            title = stringResource(R.string.assistant_api_url_title),
-            value = current.apiUrl.ifBlank { stringResource(R.string.assistant_api_url_empty) },
-        )
-
-        SettingsTextItem(
-            title = stringResource(R.string.assistant_api_key_title),
-            value = if (current.apiKey.isBlank()) {
-                stringResource(R.string.assistant_api_key_empty)
-            } else {
-                MASKED_SECRET
-            },
-            secure = true,
-        )
-
-        SettingsTextItem(
-            title = stringResource(R.string.assistant_model_title),
-            value = current.model.ifBlank { stringResource(R.string.assistant_model_empty) },
-        )
-
-        Text(
-            stringResource(R.string.assistant_api_url_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        SettingsDivider()
-
-        SettingsSwitchItem(
-            title = stringResource(R.string.assistant_confirm_title),
-            description = stringResource(R.string.assistant_confirm_summary),
-            checked = current.confirmCommands,
-            onCheckedChange = { viewModel.updateAssistantConfirmCommands(it) },
-        )
-
-        SettingsSwitchItem(
-            title = stringResource(R.string.assistant_confirm_edits_title),
-            description = stringResource(R.string.assistant_confirm_edits_summary),
-            checked = current.confirmFileEdits,
-            onCheckedChange = { viewModel.updateAssistantConfirmFileEdits(it) },
-        )
-
-        SettingsSwitchItem(
-            title = stringResource(R.string.assistant_reasoning_title),
-            description = stringResource(R.string.assistant_reasoning_summary),
-            checked = current.reasoning,
-            onCheckedChange = { viewModel.updateAssistantReasoning(it) },
-        )
-
-        SettingsTextItem(
-            title = stringResource(R.string.assistant_reasoning_effort_title),
-            value = current.reasoningEffort.ifBlank {
-                stringResource(R.string.assistant_reasoning_effort_unset)
-            },
-        )
-
-        Text(
-            stringResource(R.string.assistant_reasoning_effort_summary_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        }
-    }
-}
-
-/** What a stored key looks like once it has been entered, so it is visible that one exists and not what. */
-private const val MASKED_SECRET = "••••••••"
-
-/**
- * The preset the stored endpoint belongs to.
- *
- * Matched by prefix rather than equality because a stored endpoint may carry a path beyond the preset's
- * base, and by the same rule the assistant itself resolves one.
- */
-private fun com.termux.app.ai.AiConfig.Snapshot.presetLabel(): String =
-    AiConfig.PRESETS
-        .firstOrNull { it.apiUrl.isNotEmpty() && apiUrl.startsWith(it.apiUrl) }
-        ?.label
-        ?: AiConfig.PRESETS.last().label
 
 /**
  * The app-level category: everything that is not about the terminal.

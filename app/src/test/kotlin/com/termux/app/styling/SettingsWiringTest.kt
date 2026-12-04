@@ -296,6 +296,49 @@ class SettingsWiringTest {
     }
 
     @Test
+    fun `settings code does not import the assistant`() {
+        // The project's layering invariant, checked here as well as by `scripts/check-layering.sh`: delete
+        // `com.termux.app.ai` and the app still compiles and runs. Writing the assistant's nine settings
+        // into the settings screen would have made neutral settings code depend on the assistant, and it
+        // did — the CI layering step rejected it before a single test ran.
+        //
+        // Only real `import` statements are considered, so the explanations in the section that document the
+        // dependency are not false positives.
+        val offenders = sources().filter { (file, text) ->
+            file.invariantSeparatorsPath.contains("ui/settings/") &&
+                Regex("""^\s*import\s+com\.termux\.app\.ai\.""", RegexOption.MULTILINE)
+                    .containsMatchIn(text)
+        }.keys.map { it.name }
+
+        assertTrue(
+            "the settings screen must not import the assistant — delete the ai package must still build: $offenders",
+            offenders.isEmpty(),
+        )
+    }
+
+    @Test
+    fun `the assistant category is reached by class name, not import`() {
+        // The mechanism that keeps the invariant: the section lives in the `ai` package and is looked up
+        // reflectively by its fully-qualified name, exactly as `root_preferences.xml` already names
+        // `AssistantPreferencesFragment`. A string there is not an import, so deleting the package degrades
+        // to "no assistant category" rather than a broken build.
+        val navigation = source("SettingsScreen")
+        assertTrue(
+            "the assistant category must be loaded by class name",
+            navigation.contains("OptionalSettingsSections.load("),
+        )
+
+        val section = sources().entries
+            .firstOrNull { it.key.nameWithoutExtension == "AssistantSettingsSection" }
+            ?.value
+            ?: error("AssistantSettingsSection not found")
+        assertTrue(
+            "the assistant section must live in the ai package, so it is deleted with it",
+            section.contains("class AssistantSettingsSection"),
+        )
+    }
+
+    @Test
     fun `settings with no consumer stay removed`() {
         // Line spacing, ligatures and dynamic colour had no reader in the renderer or anywhere else. They
         // were removed rather than wired to nothing; a reappearance means a switch that lies.

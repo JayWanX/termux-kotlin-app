@@ -40,6 +40,31 @@ class SettingsScreenRenderTest {
     }
 
     @Test
+    fun `the assistant section is reachable by class name`() {
+        // The settings screen reaches the assistant by reflection because importing it would break the
+        // layering invariant. That indirection has a failure mode that no other test catches: if the
+        // class name or its constructor changes, the load quietly returns null and the assistant category
+        // simply vanishes from the settings screen — a silent regression, not a build error.
+        val section = OptionalSettingsSections.load(
+            OptionalSettingsSections.ASSISTANT,
+            RuntimeEnvironment.getApplication(),
+        )
+        assertNotNull("the assistant section must be loadable by its declared class name", section)
+    }
+
+    @Test
+    fun `a missing optional section degrades rather than throwing`() {
+        // The other half of the invariant: with the assistant package gone, the lookup must fail quietly and
+        // the settings screen must still open. A thrown ClassNotFoundException here would make the whole
+        // settings screen unusable without the assistant installed.
+        val missing = OptionalSettingsSections.load(
+            "com.termux.app.ai.NotARealSection",
+            RuntimeEnvironment.getApplication(),
+        )
+        assertNull("a missing optional section must resolve to null, not throw", missing)
+    }
+
+    @Test
     fun `the catalogues are non-empty, so no category renders an empty list`() {
         // Appearance draws a swatch per palette and the font dialog a row per font. An empty catalogue is
         // not a crash but it is a blank section, and it is what a missing asset or a bad path produces.
