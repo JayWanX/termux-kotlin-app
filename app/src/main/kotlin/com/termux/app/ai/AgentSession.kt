@@ -160,6 +160,13 @@ data class SessionState(
     val pendingConfirmation: String? = null,
     /** Whether reasoning is enabled, so the panel can show it as a collapsible section. */
     val reasoningEnabled: Boolean = false,
+    /**
+     * Whether a streaming reply is rendered as Markdown as it arrives.
+     *
+     * False falls back to plain text until the turn ends. Carried in the state so the panel stays a plain
+     * function of it and a render test can exercise both paths without touching preferences.
+     */
+    val streamMarkdown: Boolean = true,
 )
 
 /**
@@ -180,7 +187,7 @@ class AgentSession(
     }
 
     private val _state = MutableStateFlow(
-        SessionState(reasoningEnabled = config.reasoning),
+        SessionState(reasoningEnabled = config.reasoning, streamMarkdown = config.streamMarkdown),
     )
     val state: StateFlow<SessionState> = _state.asStateFlow()
 
@@ -200,7 +207,10 @@ class AgentSession(
     /** Clears the conversation. */
     fun reset() {
         history.clear()
-        _state.value = SessionState(reasoningEnabled = config.reasoning)
+        _state.value = SessionState(
+            reasoningEnabled = config.reasoning,
+            streamMarkdown = config.streamMarkdown,
+        )
     }
 
     /**
@@ -209,7 +219,10 @@ class AgentSession(
      * Only the next turn is affected: messages already in the transcript keep whatever they recorded.
      */
     fun refreshReasoningSetting() {
-        _state.value = _state.value.copy(reasoningEnabled = config.reasoning)
+        _state.value = _state.value.copy(
+            reasoningEnabled = config.reasoning,
+            streamMarkdown = config.streamMarkdown,
+        )
     }
 
     /** Answers a pending confirmation. No-op when nothing is pending. */

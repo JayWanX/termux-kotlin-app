@@ -77,6 +77,16 @@
             app:dialogTitle="@string/assistant_reasoning_effort_title"
             app:useSimpleSummaryProvider="false" />
 
+        <!--
+          On by default. Off falls back to plain text until the reply finishes, which avoids re-parsing a
+          growing reply on a slow device but brings back the end-of-turn re-layout.
+        -->
+        <SwitchPreferenceCompat
+            app:key="assistant_stream_markdown"
+            app:title="@string/assistant_stream_markdown_title"
+            app:summary="@string/assistant_stream_markdown_summary"
+            app:defaultValue="true" />
+
     </PreferenceCategory>
 
 </PreferenceScreen>

@@ -135,6 +135,14 @@ private const val BUBBLE_MAX_WIDTH_FRACTION = 0.86f
 private const val COPY_CONFIRM_MS = 1400L
 
 /**
+ * How often a streaming reply is re-parsed while it is still arriving.
+ *
+ * Fast enough that the text never looks a whole word behind the model, slow enough that re-measuring a
+ * `TextView` does not compete with the terminal for frames. A little over 8 renders a second.
+ */
+private const val STREAM_MARKDOWN_THROTTLE_MS = 120L
+
+/**
  * The assistant panel.
  *
  * A plain function of [SessionState]: the panel owns no conversation of its own, so the same state can
@@ -285,6 +293,7 @@ fun AiPanel(
                             MessageBubble(
                                 message = message,
                                 isStreaming = state.isRunning && index == 0 && message.role == ChatMsg.ROLE_ASSISTANT,
+                                streamMarkdown = state.streamMarkdown,
                             )
                         }
                     }
@@ -512,6 +521,7 @@ private fun HeaderIconButton(icon: @Composable () -> Unit, onClick: () -> Unit) 
 private fun MessageBubble(
     message: TurnMessage,
     isStreaming: Boolean = false,
+    streamMarkdown: Boolean = true,
 ) {
     val isUser = message.role == ChatMsg.ROLE_USER
     val alignment = if (isUser) Alignment.End else Alignment.Start
@@ -553,7 +563,8 @@ private fun MessageBubble(
                         is TurnBlock.Step -> ToolStepRow(step = block.step)
                         is TurnBlock.Text -> AssistantText(
                             text = block.text,
-                            plain = isStreaming,
+                            streaming = isStreaming,
+                            streamMarkdown = streamMarkdown,
                         )
                     }
                 }
@@ -562,7 +573,11 @@ private fun MessageBubble(
                 // no recorded order to honour, so the steps go above the text.
                 message.steps.forEach { step -> ToolStepRow(step = step) }
                 if (message.text.isNotBlank()) {
-                    AssistantText(text = message.text, plain = isStreaming)
+                    AssistantText(
+                        text = message.text,
+                        streaming = isStreaming,
+                        streamMarkdown = streamMarkdown,
+                    )
                 }
             }
         }
@@ -570,20 +585,56 @@ private fun MessageBubble(
 }
 
 /**
- * Renders one chunk of assistant output as plain text, with no bubble or background.
+ * Renders one chunk of assistant output.
+ *
+ * Markdown is rendered whether or not the turn is still running. It used to fall back to plain text while
+ * streaming, on the theory that re-parsing per token was too expensive — but the visible cost of that
+ * fallback was a single re-layout at the end of every turn, which moves the text the user is reading.
+ * Rendering incrementally instead removes that jump; the parse cost is contained by
+ * [throttledMarkdown] and by [AssistantMarkdown] caching per block.
+ *
+ * With [streamMarkdown] off the old fallback is exactly what comes back: plain text until the turn ends,
+ * then one reformat. That is the escape hatch for a device that cannot afford the incremental parse.
  */
 @Composable
-private fun AssistantText(text: String, plain: Boolean) {
+private fun AssistantText(text: String, streaming: Boolean, streamMarkdown: Boolean) {
     if (text.isBlank()) return
-    if (plain) {
-        Text(
+    when {
+        streaming && streamMarkdown -> AssistantMarkdown(throttledMarkdown(text))
+        streaming -> Text(
             text = text,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
-    } else {
-        AssistantMarkdown(text)
+
+        else -> AssistantMarkdown(text)
     }
+}
+
+/**
+ * The reply text, re-sampled at a fixed interval while it is still growing.
+ *
+ * The throttling is what makes incremental rendering affordable: a reply can arrive at hundreds of tokens
+ * per second, and re-measuring a `TextView` that often competes with the terminal for frames.
+ *
+ * Deliberately a fixed-rate poll rather than `debounce`. `debounce` waits for a quiet gap, and a model that
+ * streams steadily never leaves one — the reply would then not appear at all until the turn ended, which is
+ * the behaviour being removed here.
+ *
+ * The poll stops when the turn does: the caller renders [text] directly once [streaming] is false, so the
+ * final render is always the complete reply rather than whatever the last tick happened to catch.
+ */
+@Composable
+private fun throttledMarkdown(text: String): String {
+    var shown by remember { mutableStateOf(text) }
+    val latest by rememberUpdatedState(text)
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(STREAM_MARKDOWN_THROTTLE_MS)
+            shown = latest
+        }
+    }
+    return shown
 }
 
 /**

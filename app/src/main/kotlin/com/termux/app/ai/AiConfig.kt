@@ -28,6 +28,7 @@ class AiConfig private constructor(private val context: Context) {
         private const val KEY_CONFIRM_FILE_EDITS = "confirm_file_edits"
         private const val KEY_REASONING = "reasoning"
         private const val KEY_REASONING_EFFORT = "reasoning_effort"
+        private const val KEY_STREAM_MARKDOWN = "stream_markdown"
 
         /** Presets. All of them speak the OpenAI chat-completions protocol. */
         val PRESETS: List<Preset> = listOf(
@@ -129,6 +130,20 @@ class AiConfig private constructor(private val context: Context) {
     var reasoningEffort: String
         get() = prefs.getString(KEY_REASONING_EFFORT, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_REASONING_EFFORT, value.trim()).apply()
+
+    /**
+     * Whether a reply is rendered as Markdown while it streams, rather than as raw text until it ends.
+     *
+     * On by default, because the end-of-turn re-layout is the thing users notice: the whole reply is
+     * re-parsed and re-measured at once, which moves the text they were reading. Rendering incrementally
+     * removes that jump at the cost of re-parsing the tail of the reply a few times per second.
+     *
+     * Kept switchable because the cost is real on a slow device, and a toggle is a cheaper remedy than
+     * shipping a release that some phones cannot keep up with.
+     */
+    var streamMarkdown: Boolean
+        get() = prefs.getBoolean(KEY_STREAM_MARKDOWN, true)
+        set(value) = prefs.edit().putBoolean(KEY_STREAM_MARKDOWN, value).apply()
 
     /** True when the assistant both is enabled and has enough configuration to run. */
     fun isUsable(): Boolean = enabled && apiUrl.isNotBlank() && model.isNotBlank()

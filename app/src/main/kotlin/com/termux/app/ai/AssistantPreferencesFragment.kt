@@ -159,6 +159,13 @@ class AssistantPreferencesFragment : PreferenceFragmentCompat() {
                 true
             }
         }
+        findPreference<SwitchPreferenceCompat>("assistant_stream_markdown")?.apply {
+            isChecked = config.streamMarkdown
+            setOnPreferenceChangeListener { _, value ->
+                config.streamMarkdown = value as Boolean
+                true
+            }
+        }
     }
 
     /**
