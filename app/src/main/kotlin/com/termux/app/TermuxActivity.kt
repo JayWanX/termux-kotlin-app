@@ -249,6 +249,16 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
 
         setContentView(R.layout.activity_termux)
 
+        // Paint the band behind the translucent status bar with the terminal's own background.
+        //
+        // Every activity here declares `windowTranslucentStatus`, under which the framework ignores
+        // `window.statusBarColor` and shows whatever is painted behind the bar. `Theme.TermuxActivity`
+        // sets that to `@android:color/transparent`, so the strip fell back to the framework's default,
+        // which is black — the dark bar over a light terminal reported as "the light theme's status bar
+        // is still too dark". Setting the window background to the palette's background is what makes
+        // the strip follow the terminal instead of the theme's fallback.
+        syncStatusBarWithTerminalBackground()
+
         // Load termux shared preferences
         mPreferences = TermuxAppSharedPreferences.build(this, true)
         if (mPreferences == null) {
@@ -457,6 +467,25 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     override fun onServiceDisconnected(name: ComponentName) {
         Logger.logDebug(LOG_TAG, "onServiceDisconnected")
         finishActivityIfNotFinishing()
+    }
+
+    /**
+     * Paints the window background with the terminal's own background colour.
+     *
+     * The status bar in this app is translucent, so the strip behind the clock shows the *window*
+     * background. `Theme.TermuxActivity` declares that as transparent, which leaves the framework's
+     * default showing through — black — so a light terminal still had a dark bar above it. This sets
+     * the window background to the colour the terminal actually paints, resolved from the same
+     * `colors.properties` that [TermuxTerminalSessionActivityClient.checkForFontAndColors] later loads
+     * into the emulator, and falling back to the built-in scheme.
+     *
+     * [TermuxTerminalSessionActivityClient.updateBackgroundColor] does the same thing for the decor
+     * view, but only once a session exists and the activity is visible, which is too late for the first
+     * frame. This runs before the terminal exists, so the bar is right from the start.
+     */
+    private fun syncStatusBarWithTerminalBackground() {
+        val background = TermuxTerminalSessionActivityClient.preferredTerminalBackgroundColor(this)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(background))
     }
 
     private fun reloadProperties() {

@@ -19,8 +19,8 @@ import com.termux.app.ui.settings.OptionalSettingsSection
 import com.termux.app.ui.settings.components.SettingsCategory
 import com.termux.app.ui.settings.components.SettingsClickableItem
 import com.termux.app.ui.settings.components.SettingsDivider
+import com.termux.app.ui.settings.components.SettingsEditTextItem
 import com.termux.app.ui.settings.components.SettingsSwitchItem
-import com.termux.app.ui.settings.components.SettingsTextItem
 
 /**
  * The assistant's category on the settings screen.
@@ -113,24 +113,30 @@ class AssistantSettingsSection : OptionalSettingsSection {
                 },
             )
 
-            SettingsTextItem(
+            SettingsEditTextItem(
                 title = stringResource(R.string.assistant_api_url_title),
-                value = current.apiUrl.ifBlank { stringResource(R.string.assistant_api_url_empty) },
+                value = current.apiUrl,
+                onValueChange = { value -> write { it.apiUrl = value } },
+                description = current.apiUrl.ifBlank { stringResource(R.string.assistant_api_url_empty) },
             )
 
-            SettingsTextItem(
+            SettingsEditTextItem(
                 title = stringResource(R.string.assistant_api_key_title),
-                value = if (current.apiKey.isBlank()) {
+                value = current.apiKey,
+                onValueChange = { value -> write { it.apiKey = value } },
+                description = if (current.apiKey.isBlank()) {
                     stringResource(R.string.assistant_api_key_empty)
                 } else {
-                    MASKED_SECRET
+                    maskKey(current.apiKey)
                 },
                 secure = true,
             )
 
-            SettingsTextItem(
+            SettingsEditTextItem(
                 title = stringResource(R.string.assistant_model_title),
-                value = current.model.ifBlank { stringResource(R.string.assistant_model_empty) },
+                value = current.model,
+                onValueChange = { value -> write { it.model = value } },
+                description = current.model.ifBlank { stringResource(R.string.assistant_model_empty) },
             )
 
             Text(
@@ -163,9 +169,11 @@ class AssistantSettingsSection : OptionalSettingsSection {
                 onCheckedChange = { enabled -> write { it.reasoning = enabled } },
             )
 
-            SettingsTextItem(
+            SettingsEditTextItem(
                 title = stringResource(R.string.assistant_reasoning_effort_title),
-                value = current.reasoningEffort.ifBlank {
+                value = current.reasoningEffort,
+                onValueChange = { value -> write { it.reasoningEffort = value } },
+                description = current.reasoningEffort.ifBlank {
                     stringResource(R.string.assistant_reasoning_effort_unset)
                 },
             )
@@ -180,8 +188,12 @@ class AssistantSettingsSection : OptionalSettingsSection {
     }
 }
 
-/** What a stored key looks like once it has been entered, so it is visible that one exists and not what. */
-private const val MASKED_SECRET = "••••••••"
+/** Shows only the first and last few characters of a key, as the 606ffde preference screen did. */
+private fun maskKey(key: String): String = when {
+    key.isBlank() -> ""
+    key.length <= 8 -> "••••••••"
+    else -> key.take(4) + "…" + key.takeLast(4)
+}
 
 /**
  * The preset the stored endpoint belongs to.

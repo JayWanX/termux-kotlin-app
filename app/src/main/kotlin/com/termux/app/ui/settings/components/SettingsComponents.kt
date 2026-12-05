@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -34,10 +35,12 @@ fun SettingsCategory(
     modifier: Modifier = Modifier,
     isVisible: Boolean = true,
     initiallyExpanded: Boolean = true,
+    /** When false the header is a plain label: every group is one topic and stays flat. */
+    expandable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var isExpanded by remember { mutableStateOf(initiallyExpanded) }
-    
+
     AnimatedVisibility(
         visible = isVisible,
         enter = fadeIn() + expandVertically(),
@@ -56,10 +59,14 @@ fun SettingsCategory(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(
-                            role = Role.Button,
-                            onClickLabel = if (isExpanded) "Collapse" else "Expand"
-                        ) { isExpanded = !isExpanded }
+                        .then(
+                            if (expandable) {
+                                Modifier.clickable(
+                                    role = Role.Button,
+                                    onClickLabel = if (isExpanded) "Collapse" else "Expand",
+                                ) { isExpanded = !isExpanded }
+                            } else Modifier,
+                        )
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -75,11 +82,13 @@ fun SettingsCategory(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
-                    Icon(
-                        imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (isExpanded) "Collapse $title" else "Expand $title",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (expandable) {
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = if (isExpanded) "Collapse $title" else "Expand $title",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 
                 // Content (animated show/hide)
@@ -256,6 +265,67 @@ fun SettingsTextItem(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1.2f),
             textAlign = TextAlign.End
+        )
+    }
+}
+
+/**
+ * An editable text preference, restored from the 606ffde assistant settings.
+ *
+ * Tapping the row opens a dialog with an editable field. The old screen used `EditTextPreference`, whose
+ * whole point was that a value could be typed; replacing those rows with read-only text made every
+ * endpoint/model field unclickable. This is the same interaction, in Compose.
+ */
+@Composable
+fun SettingsEditTextItem(
+    title: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    dialogTitle: String = title,
+    secure: Boolean = false,
+    singleLine: Boolean = true,
+) {
+    var editing by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf(value) }
+
+    SettingsClickableItem(
+        title = title,
+        description = description ?: value.ifBlank { null },
+        onClick = {
+            draft = value
+            editing = true
+        },
+        modifier = modifier,
+    )
+
+    if (editing) {
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text(dialogTitle) },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = singleLine,
+                    visualTransformation = if (secure) {
+                        androidx.compose.ui.text.input.PasswordVisualTransformation()
+                    } else {
+                        androidx.compose.ui.text.input.VisualTransformation.None
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onValueChange(draft)
+                    editing = false
+                }) { Text(stringResource(android.R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editing = false }) { Text(stringResource(android.R.string.cancel)) }
+            },
         )
     }
 }

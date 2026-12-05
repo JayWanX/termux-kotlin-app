@@ -489,6 +489,32 @@
       preview label and the cursor controls' text, so that screen reads exactly as it did
       when it was a standalone screen.
     -->
+    <!-- Entry point on the settings page for the standalone styling screen. -->
+    <string name="styling_preferences_title">Style</string>
+    <string name="styling_preferences_summary">Terminal colors, fonts and appearance</string>
+    <!-- Plugin settings titles, restored with the plugin settings entries. -->
+    <string name="termux_api_preferences_title">Termux:API</string>
+    <string name="termux_float_preferences_title">Termux:Float</string>
+    <string name="termux_tasker_preferences_title">Termux:Tasker</string>
+    <string name="termux_widget_preferences_title">Termux:Widget</string>
+
+    <!-- The plugins hub and the app section restored with the 606ffde settings structure. -->
+    <string name="settings_category_plugins">Plugins</string>
+    <string name="settings_category_plugins_description">Settings for each Termux plugin</string>
+    <string name="termux_preferences_title">Termux</string>
+    <string name="termux_preferences_summary">Preferences for the Termux app</string>
+    <string name="termux_debugging_preferences_summary">Preferences for debugging</string>
+    <string name="termux_terminal_io_preferences_title">Terminal I/O</string>
+    <string name="termux_terminal_io_preferences_summary">Preferences for terminal I/O</string>
+    <string name="termux_terminal_view_preferences_title">Terminal View</string>
+    <string name="termux_terminal_view_preferences_summary">Preferences for the terminal view</string>
+    <string name="termux_soft_keyboard_enabled_title">Soft Keyboard Enabled</string>
+    <string name="termux_soft_keyboard_enabled_on">Soft keyboard will be enabled. (Default)</string>
+    <string name="termux_soft_keyboard_enabled_off">Soft keyboard will be disabled.</string>
+    <string name="termux_api_preferences_summary">Preferences for the Termux:API app</string>
+    <string name="termux_float_preferences_summary">Preferences for the Termux:Float app</string>
+    <string name="termux_tasker_preferences_summary">Preferences for the Termux:Tasker app</string>
+    <string name="termux_widget_preferences_summary">Preferences for the Termux:Widget app</string>
     <string name="styling_title">Terminal Styling</string>
     <string name="styling_tab_colors">Colors</string>
     <string name="styling_tab_fonts">Fonts</string>

@@ -476,6 +476,30 @@
     <string name="settings_category_debugging_description">日志与通知</string>
     <string name="settings_category_about_description">版本与诊断</string>
     <!-- 外观界面文案，按之前独立样式页的原样恢复。 -->
+    <string name="styling_preferences_title">样式</string>
+    <string name="styling_preferences_summary">终端颜色、字体与外观</string>
+    <string name="termux_api_preferences_title">Termux:API</string>
+    <string name="termux_float_preferences_title">Termux:Float</string>
+    <string name="termux_tasker_preferences_title">Termux:Tasker</string>
+    <string name="termux_widget_preferences_title">Termux:Widget</string>
+
+    <!-- 插件设置入口与应用区块，随 606ffde 的设置结构一并恢复。 -->
+    <string name="settings_category_plugins">插件</string>
+    <string name="settings_category_plugins_description">各个 Termux 插件的设置</string>
+    <string name="termux_preferences_title">Termux</string>
+    <string name="termux_preferences_summary">Termux 应用的偏好设置</string>
+    <string name="termux_debugging_preferences_summary">调试相关的偏好设置</string>
+    <string name="termux_terminal_io_preferences_title">终端输入输出</string>
+    <string name="termux_terminal_io_preferences_summary">终端输入输出的偏好设置</string>
+    <string name="termux_terminal_view_preferences_title">终端视图</string>
+    <string name="termux_terminal_view_preferences_summary">终端视图的偏好设置</string>
+    <string name="termux_soft_keyboard_enabled_title">启用软键盘</string>
+    <string name="termux_soft_keyboard_enabled_on">将启用软键盘。（默认）</string>
+    <string name="termux_soft_keyboard_enabled_off">将禁用软键盘。</string>
+    <string name="termux_api_preferences_summary">Termux:API 应用的偏好设置</string>
+    <string name="termux_float_preferences_summary">Termux:Float 应用的偏好设置</string>
+    <string name="termux_tasker_preferences_summary">Termux:Tasker 应用的偏好设置</string>
+    <string name="termux_widget_preferences_summary">Termux:Widget 应用的偏好设置</string>
     <string name="styling_title">终端样式</string>
     <string name="styling_tab_colors">颜色</string>
     <string name="styling_tab_fonts">字体</string>

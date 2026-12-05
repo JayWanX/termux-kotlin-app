@@ -980,6 +980,34 @@ class TermuxTerminalSessionActivityClient(private val mActivity: TermuxActivity)
             true
         }
 
+        /**
+         * The colour the terminal will paint behind its text, resolved before any session exists.
+         *
+         * Same source and same fallback as [preferredPaletteIsDark], which only needs the light/dark
+         * answer. The window background behind the translucent status bar needs the actual colour, or a
+         * light terminal keeps a black strip above it.
+         */
+        @JvmStatic
+        fun preferredTerminalBackgroundColor(context: android.content.Context): Int = try {
+            val props = java.util.Properties()
+            val file = TermuxConstants.TERMUX_COLOR_PROPERTIES_FILE
+            if (file.isFile) {
+                java.io.FileInputStream(file).use { props.load(it) }
+            }
+            if (file.isFile && props.getProperty("background") != null) {
+                TerminalColors.parse(props.getProperty("background")).takeIf { it != 0 }
+            } else {
+                null
+            } ?: com.termux.terminal.TerminalColors.COLOR_SCHEME.mDefaultColors[
+                com.termux.terminal.TextStyle.COLOR_INDEX_BACKGROUND
+            ]
+        } catch (e: Exception) {
+            Logger.logStackTraceWithMessage(LOG_TAG, "Failed to resolve the terminal background", e)
+            com.termux.terminal.TerminalColors.COLOR_SCHEME.mDefaultColors[
+                com.termux.terminal.TextStyle.COLOR_INDEX_BACKGROUND
+            ]
+        }
+
         /** How long to wait for a new shell before typing a template's initial command. */
         private const val TEMPLATE_START_DELAY_MS: Long = 350L
 

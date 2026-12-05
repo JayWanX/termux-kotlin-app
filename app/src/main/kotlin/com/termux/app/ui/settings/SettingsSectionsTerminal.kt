@@ -49,6 +49,9 @@ internal fun TerminalSection(
         icon = Icons.Default.Terminal,
         modifier = modifier,
         isVisible = isVisible,
+        // Flat like every other settings group: all these switches are one topic, so there is
+        // nothing to gain from hiding half of them behind a chevron.
+        expandable = false,
     ) {
         SettingsSwitchItem(
             title = stringResource(R.string.settings_show_toolbar),
