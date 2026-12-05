@@ -515,6 +515,30 @@
 
     <!-- In-app language setting -->
     <string name="settings_category_language">Language</string>
+    <string name="settings_category_language_description">App display language</string>
+    <string name="settings_category_appearance_description">Colours, font and cursor</string>
+    <string name="settings_category_terminal_description">Toolbar, keyboard, keys and bell</string>
+    <string name="settings_category_assistant_description">Optional AI helper</string>
+    <string name="settings_category_debugging_description">Logging and notifications</string>
+    <string name="settings_category_about_description">Version and diagnostics</string>
+    <!--
+      The styling strings, restored to the wording the appearance screen used before it was
+      inlined into the settings page. The appearance screen keeps its own tab labels, its
+      preview label and the cursor controls' text, so that screen reads exactly as it did
+      when it was a standalone screen.
+    -->
+    <string name="styling_title">Terminal Styling</string>
+    <string name="styling_tab_colors">Colors</string>
+    <string name="styling_tab_fonts">Fonts</string>
+    <string name="styling_tab_settings">Settings</string>
+    <string name="styling_terminal_preview">Terminal Preview</string>
+    <string name="styling_font_builtin">Built-in</string>
+    <string name="styling_font_custom">Custom</string>
+    <string name="styling_bell">Bell</string>
+    <string name="styling_bell_enabled_title">Bell Enabled</string>
+    <string name="styling_bell_enabled_description">Play sound on terminal bell</string>
+    <string name="styling_vibrate_on_bell_title">Vibrate on Bell</string>
+    <string name="styling_vibrate_on_bell_description">Vibrate device on terminal bell</string>
     <string name="settings_language_title">App language</string>
     <string name="settings_language_summary">Choose the language the app interface uses</string>
     <string name="settings_language_system">Follow system</string>

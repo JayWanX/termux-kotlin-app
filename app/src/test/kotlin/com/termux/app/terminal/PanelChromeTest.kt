@@ -99,26 +99,26 @@ class PanelChromeTest {
     }
 
     @Test
-    fun `the header controls match the shared touch target`() {
+    fun `the header settings control matches the shared touch target`() {
         val panel = panel()
         val header = panel.getChildAt(0) as LinearLayout
         val expected = (PanelChrome.CLOSE_BUTTON_DP * density(panel)).toInt()
 
-        // The settings control is at index 1 and the collapse arrow at index 2; the title is at 0. Both
-        // controls are the same size on purpose — they sit next to each other in one row, and a pair of
-        // different sizes reads as two controls from different screens.
+        // One control at index 1: the title is at 0 and the settings button follows. The header carries no
+        // collapse arrow — the panel is one swipe away from returning, so a close glyph was the wrong
+        // affordance for it.
         val settings = header.getChildAt(1) as ImageButton
-        val collapse = header.getChildAt(2) as ImageButton
 
         assertEquals("Settings", settings.contentDescription)
-        assertEquals("Collapse panel", collapse.contentDescription)
-
-        listOf(settings to "settings", collapse to "collapse").forEach { (button, label) ->
-            assertTrue(
-                "$label button was ${button.layoutParams.width}px, expected ${expected}px",
-                kotlin.math.abs(button.layoutParams.width - expected) <= 1,
-            )
-        }
+        assertEquals(
+            "the header must carry exactly the title and the settings control",
+            2,
+            header.childCount,
+        )
+        assertTrue(
+            "settings button was ${settings.layoutParams.width}px, expected ${expected}px",
+            kotlin.math.abs(settings.layoutParams.width - expected) <= 1,
+        )
     }
 
     @Test

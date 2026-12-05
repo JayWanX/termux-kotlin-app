@@ -159,20 +159,32 @@ class SettingsWiringTest {
     }
 
     @Test
-    fun `coming back from a styling screen reloads both halves`() {
-        // The reload is split across two clients: the session client owns `checkForFontAndColors` (which
-        // reloads `colors.properties` and the font file) and the view client owns the keyboard, cursor and
-        // text size. Only the view client was called on return, so a colour scheme or a font chosen on the
-        // styling screen did nothing until the session was restarted.
+    fun `coming back from a styling screen reloads everything`() {
+        // The return path used to call the two clients' reload hooks by hand and nothing else. Those cover
+        // colours, font, cursor and text size, but **not** the toolbar's visibility, the margins, the
+        // toolbar height or the extra-keys caps — those live only inside `reloadActivityStyling`. So a
+        // switch for any of them appeared to do nothing until the app restarted.
         val onStart = source("TermuxActivity").substringAfter("override fun onStart()")
             .substringBefore("override fun onResume()")
         assertTrue(
-            "onStart must reload the session client too, or colours and fonts stay stale",
-            onStart.contains("mTermuxTerminalSessionActivityClient?.onReloadActivityStyling()"),
+            "onStart must run the full reload, or toolbar/margins/height stay stale",
+            onStart.contains("reloadActivityStyling(recreateActivity = false)"),
+        )
+
+        // And the full reload must still cover what the hand-written version covered, so the fix cannot
+        // be "call the big one" while the big one silently lost a hook.
+        val reload = source("TermuxActivity").substringAfter("private fun reloadActivityStyling(")
+        assertTrue(
+            "reloadActivityStyling must reload the session client, or colours and fonts stay stale",
+            reload.contains("mTermuxTerminalSessionActivityClient?.onReloadActivityStyling()"),
         )
         assertTrue(
-            "onStart must reload the view client, or the cursor and text size stay stale",
-            onStart.contains("mTermuxTerminalViewClient?.onReloadActivityStyling()"),
+            "reloadActivityStyling must reload the view client, or the cursor and text size stay stale",
+            reload.contains("mTermuxTerminalViewClient?.onReloadActivityStyling()"),
+        )
+        assertTrue(
+            "reloadActivityStyling must re-apply the toolbar's visibility",
+            reload.contains("applyTerminalToolbarVisibility()"),
         )
     }
 
@@ -283,8 +295,9 @@ class SettingsWiringTest {
 
     @Test
     fun `the font size has one range`() {
-        // Two screens once offered this setting with different ranges and different step counts. Named
-        // constants mean a second copy shows up in review instead of quietly diverging.
+        // Two screens once offered this setting with different ranges and different step counts — 8–32 with
+        // 23 steps on one and 6–42 with 35 on the other. The appearance screen is now the only place that
+        // defines it, so the rule is simply "exactly one definition in the whole tree".
         val offenders = sources().filter { (file, text) ->
             // A *literal* range, i.e. a number on the left of `..`. Passing a parameter through to the
             // slider is not a second definition of the range, and neither is the named object itself.
@@ -292,7 +305,11 @@ class SettingsWiringTest {
                 .containsMatchIn(text) &&
                 file.nameWithoutExtension != "SettingsWiringTest"
         }.keys.map { it.name }
-        assertTrue("font size range duplicated in $offenders", offenders.isEmpty())
+        assertEquals(
+            "the font-size range must be defined exactly once, found in: $offenders",
+            listOf("AppearanceScreen.kt"),
+            offenders,
+        )
     }
 
     @Test
@@ -322,7 +339,7 @@ class SettingsWiringTest {
         // reflectively by its fully-qualified name, exactly as `root_preferences.xml` already names
         // `AssistantPreferencesFragment`. A string there is not an import, so deleting the package degrades
         // to "no assistant category" rather than a broken build.
-        val navigation = source("SettingsScreen")
+        val navigation = source("SettingsScreens")
         assertTrue(
             "the assistant category must be loaded by class name",
             navigation.contains("OptionalSettingsSections.load("),

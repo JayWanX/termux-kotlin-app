@@ -206,11 +206,14 @@ class SessionListPanelView(
         // The toolbar's MORE key was the only touch route into settings, and the toolbar can be switched
         // off — which left a phone with no way in at all. This panel is opened by a left-edge swipe that
         // has nothing to do with the toolbar, so hanging the entry here makes it independent of that
-        // switch. It also sits where a user already expects chrome controls, next to the collapse arrow.
+        // switch. It also sits where a user already expects chrome controls.
         //
         // Added unconditionally and hidden when there is no target: the header is built in the constructor,
         // before the activity has had a chance to wire anything, so a button that only exists when the
         // target is already set could never exist.
+        //
+        // The collapse control is deliberately absent: the panel is one swipe away from coming back, and
+        // a header X said "this will be destroyed" about a panel that is not.
         settingsButton = headerButton(
             iconRes = R.drawable.ic_settings,
             description = context.getString(R.string.action_open_settings),
@@ -219,14 +222,6 @@ class SessionListPanelView(
             it.visibility = if (onOpenSettings == null) View.GONE else View.VISIBLE
             addView(it)
         }
-
-        addView(
-            headerButton(
-                iconRes = R.drawable.ic_collapse_panel,
-                description = context.getString(R.string.action_collapse_panel),
-                onClick = { onDismissRequest?.invoke() },
-            ),
-        )
     }
 
     /**

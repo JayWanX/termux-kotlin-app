@@ -56,6 +56,9 @@ class PanelSymmetryTest {
                 ),
             )
             setTitle("Sessions  ·  1")
+                // Wired so the settings control is visible. It is hidden when nothing is listening,
+                // which is the correct behaviour but would leave this test measuring an empty corner.
+                onOpenSettings = {}
             measure(
                 View.MeasureSpec.makeMeasureSpec(PANEL_W, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(PANEL_H, View.MeasureSpec.EXACTLY),
@@ -149,16 +152,16 @@ class PanelSymmetryTest {
     }
 
     @Test
-    fun `both panels draw their close glyph in the same colour`() {
+    fun `both panels draw their header glyph in the same colour`() {
         // Both buttons are the same size and the same vector; the only way they can differ is the tint,
         // and they did: the assistant's icon inherited `onSurface` while the session list's was tinted
         // `onSurfaceMuted`, which put a bright X beside a dim one.
         val expected = TermuxUiColorScheme.DARK.onSurfaceMuted and 0xFFFFFF
         listOf("session" to sessionPanel(), "assistant" to assistantPanel()).forEach { (name, bitmap) ->
             val found = collectInkColours(bitmap, PANEL_W - 40, 10, PANEL_W - 4, 46)
-            assertTrue("$name close glyph drew nothing", found.isNotEmpty())
+            assertTrue("$name header glyph drew nothing", found.isNotEmpty())
             assertTrue(
-                "$name close glyph colour $found must include the muted role " +
+                "$name header glyph colour $found must include the muted role " +
                     "(#${Integer.toHexString(expected)})",
                 found.any { (colour, _) ->
                     // Antialiased edges are blends; the core stroke must be the role itself.

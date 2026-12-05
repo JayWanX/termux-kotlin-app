@@ -193,6 +193,75 @@ class TerminalSettingsStore @Inject constructor(
         )
     }
 
+    // ------------------------------------------------------------ debugging
+
+    /**
+     * The debugging switches.
+     *
+     * They live in `TermuxAppSharedPreferences` alongside the terminal settings, so they are read and
+     * written here for the same reason the others are: one place to read, one place to write, and the
+     * screen never touches storage directly. None of them affects the terminal, so they do not drive the
+     * reload the others do — the broadcast is still sent because the cost is one and a stale log-level
+     * switch is worse than a redundant notification.
+     */
+    fun logLevel(): Int = runCatching { prefs?.getLogLevel() ?: 1 }.getOrDefault(1)
+
+    suspend fun setLogLevel(level: Int) = write { prefs?.setLogLevel(context, level) }
+
+    fun terminalViewKeyLogging(): Boolean =
+        runCatching { prefs?.isTerminalViewKeyLoggingEnabled() ?: false }.getOrDefault(false)
+
+    suspend fun setTerminalViewKeyLogging(enabled: Boolean) =
+        write { prefs?.setTerminalViewKeyLoggingEnabled(enabled) }
+
+    fun pluginErrorNotifications(): Boolean =
+        runCatching { prefs?.arePluginErrorNotificationsEnabled(true) ?: true }.getOrDefault(true)
+
+    suspend fun setPluginErrorNotifications(enabled: Boolean) =
+        write { prefs?.setPluginErrorNotificationsEnabled(enabled) }
+
+    fun crashReportNotifications(): Boolean =
+        runCatching { prefs?.areCrashReportNotificationsEnabled(true) ?: true }.getOrDefault(true)
+
+    suspend fun setCrashReportNotifications(enabled: Boolean) =
+        write { prefs?.setCrashReportNotificationsEnabled(enabled) }
+
+    // ------------------------------------------------- layout: margins, height, caps
+
+    /**
+     * The layout properties the terminal reads from `termux.properties`.
+     *
+     * These were reachable only from the inherited XML preference screen, which is being deleted, so
+     * they are exposed here for the same reason as the rest: one place to read, one place to write.
+     */
+    fun terminalMarginHorizontal(): Int =
+        readProperties().int(PropertyConstants.KEY_TERMINAL_MARGIN_HORIZONTAL)
+
+    fun terminalMarginVertical(): Int =
+        readProperties().int(PropertyConstants.KEY_TERMINAL_MARGIN_VERTICAL)
+
+    fun toolbarHeightScaleFactor(): Float =
+        readProperties()[PropertyConstants.KEY_TERMINAL_TOOLBAR_HEIGHT_SCALE_FACTOR]
+            ?.toFloatOrNull() ?: 1f
+
+    suspend fun setToolbarHeightScaleFactor(factor: Float) = write {
+        writeProperty(
+            PropertyConstants.KEY_TERMINAL_TOOLBAR_HEIGHT_SCALE_FACTOR,
+            factor.coerceIn(0.5f, 3f).toString(),
+        )
+    }
+
+    fun extraKeysTextAllCaps(): Boolean =
+        readProperties()[PropertyConstants.KEY_EXTRA_KEYS_TEXT_ALL_CAPS]
+            ?.toBooleanStrictOrNull() ?: false
+
+    suspend fun setExtraKeysTextAllCaps(enabled: Boolean) = write {
+        writeProperty(
+            PropertyConstants.KEY_EXTRA_KEYS_TEXT_ALL_CAPS,
+            enabled.toString(),
+        )
+    }
+
     suspend fun setBackKeyBehavior(behaviour: BackKeyBehavior) = write {
         writeProperty(
             PropertyConstants.KEY_BACK_KEY_BEHAVIOUR,

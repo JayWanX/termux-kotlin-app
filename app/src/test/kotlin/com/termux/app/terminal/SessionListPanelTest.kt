@@ -127,15 +127,13 @@ class SessionListPanelTest {
         val title = header.getChildAt(0) as TextView
         assertEquals("Sessions  ·  1", title.text.toString())
 
-        // The collapse control is what actually puts the sheet away. Hiding used to depend entirely on a
-        // swipe that a user has no way to discover — and its glyph was an X, which said "destroy" about a
-        // panel that is one swipe away from coming back.
-        val collapse = header.getChildAt(2)
-        assertEquals("Collapse panel", collapse.contentDescription)
-        var collapsed = false
-        panel.onDismissRequest = { collapsed = true }
-        collapse.performClick()
-        assertTrue("the collapse control must hide the panel", collapsed)
+        // No collapse control. The sheet is put away by swiping it back to its edge, which is the gesture
+        // that opened it; the header carries the settings entry and nothing else.
+        assertEquals(
+            "the header must carry exactly the title and the settings control",
+            2,
+            header.childCount,
+        )
     }
 
     @Test

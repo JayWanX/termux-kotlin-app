@@ -169,6 +169,48 @@ class SettingsViewModel @Inject constructor(
         settingsStore.setMargins(horizontal, vertical)
     }
 
+    // ========== Layout Actions ==========
+
+    fun terminalMarginHorizontal(): Int = settingsStore.terminalMarginHorizontal()
+
+    fun terminalMarginVertical(): Int = settingsStore.terminalMarginVertical()
+
+    fun toolbarHeightScaleFactor(): Float = settingsStore.toolbarHeightScaleFactor()
+
+    fun setToolbarHeightScaleFactor(factor: Float) = launchWrite {
+        settingsStore.setToolbarHeightScaleFactor(factor)
+    }
+
+    fun extraKeysTextAllCaps(): Boolean = settingsStore.extraKeysTextAllCaps()
+
+    fun setExtraKeysTextAllCaps(enabled: Boolean) = launchWrite {
+        settingsStore.setExtraKeysTextAllCaps(enabled)
+    }
+
+    // ========== Debugging Actions ==========
+
+    fun logLevel(): Int = settingsStore.logLevel()
+
+    fun setLogLevel(level: Int) = launchWrite { settingsStore.setLogLevel(level) }
+
+    fun terminalViewKeyLogging(): Boolean = settingsStore.terminalViewKeyLogging()
+
+    fun setTerminalViewKeyLogging(enabled: Boolean) = launchWrite {
+        settingsStore.setTerminalViewKeyLogging(enabled)
+    }
+
+    fun pluginErrorNotifications(): Boolean = settingsStore.pluginErrorNotifications()
+
+    fun setPluginErrorNotifications(enabled: Boolean) = launchWrite {
+        settingsStore.setPluginErrorNotifications(enabled)
+    }
+
+    fun crashReportNotifications(): Boolean = settingsStore.crashReportNotifications()
+
+    fun setCrashReportNotifications(enabled: Boolean) = launchWrite {
+        settingsStore.setCrashReportNotifications(enabled)
+    }
+
     // ========== Profile Actions ==========
 
     fun activateProfile(profileId: String) {

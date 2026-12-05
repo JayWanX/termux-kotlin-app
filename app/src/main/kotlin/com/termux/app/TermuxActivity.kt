@@ -326,20 +326,16 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
 
         registerTermuxActivityBroadcastReceiver()
 
-        // Styles may have been changed while another activity (e.g. the built-in
-        // styling screen) was in front, in which case the broadcast we send was
-        // lost because this activity had stopped. Re-apply styling on return so
-        // changes such as the cursor shape take effect.
+        // Styles may have been changed while another activity (the settings screen) was in front, in which
+        // case the broadcast we send was lost because this activity had stopped. Re-apply *all* of it on
+        // return.
         //
-        // Both clients, not just the view client. `checkForFontAndColors()` — the one thing that reloads
-        // `colors.properties` into the emulator, reloads the font file and repaints the window background —
-        // lives on the *session* client's hook, and only the view client's was called here. That is why a
-        // colour scheme or font chosen on the styling screen appeared nowhere until the session was
-        // restarted: the screen was in front, so the broadcast was dropped, and coming back ran half of
-        // the reload.
-        reloadProperties()
-        mTermuxTerminalViewClient?.onReloadActivityStyling()
-        mTermuxTerminalSessionActivityClient?.onReloadActivityStyling()
+        // One call, not the pieces. `reloadProperties()` plus the two clients' reload hooks covered only
+        // part of it: the toolbar's visibility, the margins, the toolbar height and the extra-keys caps are
+        // applied by `reloadActivityStyling` and nowhere else, so a switch for any of them appeared to do
+        // nothing until the app restarted. `reloadActivityStyling(false)` runs every one of those and the
+        // two hooks as well — there is no reason for the return path to know a subset.
+        reloadActivityStyling(recreateActivity = false)
 
         // A palette that flipped between dark and light needs the window rebuilt: the activity theme, the
         // extra-keys bar, the composer and the popup menus are all inflated from XML attributes resolved

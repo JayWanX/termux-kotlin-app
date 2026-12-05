@@ -126,26 +126,37 @@ fun SettingsNavigation(
         composable(SettingsDestination.Main.route) {
             SettingsScreen(
                 onNavigateBack = onNavigateBack,
-                onNavigateToAppSettings = {
-                    ActivityUtils.startActivity(context, Intent(context, SettingsActivity::class.java))
-                },
-                onNavigateToProfiles = {
-                    navController.navigate(SettingsDestination.Profiles.route)
-                },
-                // A palette that changes the light/dark family has to rebuild the window: the activity
-                // theme, the system bar icon colours and the window background are all decided outside
-                // the composition. A family change is rare — picking a different dark palette reuses the
-                // same chrome and must not flash the screen.
-                onPaletteFamilyChanged = {
-                    (context as? android.app.Activity)?.recreate()
-                },
+                onNavigateToLanguage = { navController.navigate(SettingsDestination.Language.route) },
+                onNavigateToAppearance = { navController.navigate(SettingsDestination.Appearance.route) },
+                onNavigateToTerminal = { navController.navigate(SettingsDestination.Terminal.route) },
+                onNavigateToAssistant = { navController.navigate(SettingsDestination.Assistant.route) },
+                onNavigateToDebugging = { navController.navigate(SettingsDestination.Debugging.route) },
+                onNavigateToAbout = { navController.navigate(SettingsDestination.About.route) },
             )
         }
 
-        composable(SettingsDestination.Profiles.route) {
-            ProfilesScreen(
-                onNavigateBack = { navController.popBackStack() }
-            )
+        composable(SettingsDestination.Language.route) {
+            LanguageScreen(onNavigateBack = { navController.popBackStack() })
+        }
+
+        composable(SettingsDestination.Appearance.route) {
+            AppearanceScreen(onNavigateBack = { navController.popBackStack() })
+        }
+
+        composable(SettingsDestination.Terminal.route) {
+            TerminalScreen(onNavigateBack = { navController.popBackStack() })
+        }
+
+        composable(SettingsDestination.Assistant.route) {
+            AssistantScreen(onNavigateBack = { navController.popBackStack() })
+        }
+
+        composable(SettingsDestination.Debugging.route) {
+            DebuggingScreen(onNavigateBack = { navController.popBackStack() })
+        }
+
+        composable(SettingsDestination.About.route) {
+            AboutScreen(onNavigateBack = { navController.popBackStack() })
         }
     }
 }
@@ -153,5 +164,10 @@ fun SettingsNavigation(
 /** Settings navigation destinations. */
 sealed class SettingsDestination(val route: String) {
     data object Main : SettingsDestination("settings_main")
-    data object Profiles : SettingsDestination("settings_profiles")
+    data object Language : SettingsDestination("settings_language")
+    data object Appearance : SettingsDestination("settings_appearance")
+    data object Terminal : SettingsDestination("settings_terminal")
+    data object Assistant : SettingsDestination("settings_assistant")
+    data object Debugging : SettingsDestination("settings_debugging")
+    data object About : SettingsDestination("settings_about")
 }
