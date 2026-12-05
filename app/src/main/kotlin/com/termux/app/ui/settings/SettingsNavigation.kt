@@ -1,6 +1,5 @@
 package com.termux.app.ui.settings
 
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -8,19 +7,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.termux.app.activities.SettingsActivity
 import com.termux.app.styling.BuiltInColorSchemes
 import com.termux.app.styling.StylingManager
 import com.termux.app.terminal.TerminalPalette
 import com.termux.app.ui.compose.theme.TermuxTheme
 import com.termux.app.ui.settings.data.TerminalSettingsStore
 import com.termux.app.ui.settings.data.TermuxSettings
-import com.termux.shared.activity.ActivityUtils
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -117,7 +113,6 @@ fun SettingsNavigation(
     onNavigateBack: () -> Unit
 ) {
     val navController = rememberNavController()
-    val context = LocalContext.current
 
     NavHost(
         navController = navController,

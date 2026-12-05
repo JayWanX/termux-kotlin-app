@@ -24,7 +24,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.termux.R
-import com.termux.app.ui.settings.data.CursorStyle
 import com.termux.app.ui.settings.data.TermuxSettings
 import androidx.hilt.navigation.compose.hiltViewModel
 

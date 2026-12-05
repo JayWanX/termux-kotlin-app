@@ -22,7 +22,6 @@ import javax.inject.Inject
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settingsStore: TerminalSettingsStore,
-    private val profileRepository: ProfileRepository,
     private val stylingManager: com.termux.app.styling.StylingManager,
 ) : ViewModel() {
 
@@ -48,22 +47,6 @@ class SettingsViewModel @Inject constructor(
     fun typefaceOf(name: String): android.graphics.Typeface? =
         runCatching { stylingManager.typefaceOf(name) }.getOrNull()
 
-    // ========== Profile State ==========
-
-    val profiles: StateFlow<List<Profile>> = profileRepository.getAllProfiles()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    /**
-     * Currently active profile.
-     *
-     * There is no "active profile id" stored anywhere any more: the profile list records which one is
-     * default, and an activated profile *is* the saved settings. Keeping an id as well meant a second
-     * source of truth that could disagree with the settings themselves.
-     */
-    val activeProfile: StateFlow<Profile?> = profiles
-        .map { list -> list.firstOrNull { it.isDefault } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
     // ========== Search State ==========
 
     private val _searchQuery = MutableStateFlow("")
@@ -88,9 +71,6 @@ class SettingsViewModel @Inject constructor(
             }
         }
 
-        // The list used to open empty on every fresh install because nothing ever created the starter
-        // profiles; the method that would have done it had no callers.
-        viewModelScope.launch { runCatching { profileRepository.ensureDefaultProfiles() } }
     }
 
     // ========== Search Actions ==========
@@ -209,55 +189,6 @@ class SettingsViewModel @Inject constructor(
 
     fun setCrashReportNotifications(enabled: Boolean) = launchWrite {
         settingsStore.setCrashReportNotifications(enabled)
-    }
-
-    // ========== Profile Actions ==========
-
-    fun activateProfile(profileId: String) {
-        viewModelScope.launch {
-            val profile = profileRepository.getProfile(profileId) ?: return@launch
-            // Applying a profile means writing every setting it holds, through the same store the
-            // individual switches use. It used to write a DataStore a second time, which is why an
-            // activated profile changed the settings screen and nothing else.
-            settingsStore.setFont(profile.fontName)
-            settingsStore.setFontSize(profile.fontSize)
-            settingsStore.setSoftKeyboardEnabled(profile.softKeyboardEnabled)
-            settingsStore.setKeepScreenOn(profile.keepScreenOn)
-            settingsStore.setBell(profile.bellEnabled, profile.vibrationEnabled)
-            profileRepository.setDefaultProfile(profileId)
-        }
-    }
-
-    fun createProfile(name: String, description: String? = null, copyFromId: String? = null) {
-        viewModelScope.launch {
-            val copyFrom = copyFromId?.let { profileRepository.getProfile(it) }
-            profileRepository.createProfile(name, description, copyFrom)
-        }
-    }
-
-    fun updateProfile(profile: Profile) {
-        viewModelScope.launch { profileRepository.updateProfile(profile) }
-    }
-
-    fun deleteProfile(profileId: String) {
-        viewModelScope.launch {
-            profileRepository.getProfile(profileId)?.let { profileRepository.deleteProfile(it) }
-        }
-    }
-
-    fun setDefaultProfile(profileId: String) {
-        viewModelScope.launch { profileRepository.setDefaultProfile(profileId) }
-    }
-
-    fun exportProfile(profileId: String): Flow<String> = flow {
-        val profile = profileRepository.getProfile(profileId)
-        if (profile != null) emit(profileRepository.exportProfile(profile))
-    }
-
-    fun importProfile(json: String) {
-        viewModelScope.launch {
-            runCatching { profileRepository.importProfile(json) }
-        }
     }
 
     // ========== Reset Actions ==========

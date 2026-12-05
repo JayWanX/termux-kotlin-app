@@ -25,6 +25,12 @@ data class TermuxSettings(
     val volumeKeysBehavior: VolumeKeysBehavior,
     val marginHorizontal: Int,
     val marginVertical: Int,
+    val toolbarHeightScaleFactor: Float,
+    val extraKeysTextAllCaps: Boolean,
+    val logLevel: Int,
+    val terminalViewKeyLogging: Boolean,
+    val pluginErrorNotifications: Boolean,
+    val crashReportNotifications: Boolean,
     val colorSchemeName: String,
     val fontName: String,
 ) {
@@ -49,6 +55,21 @@ data class TermuxSettings(
         const val VIBRATION_ENABLED = VIBRATE_ON_BELL
         const val MARGIN = 0
         const val COLOR_SCHEME = "Default"
+
+        /** 1: the level `TermuxAppSharedPreferences` defaults to when no level is stored. */
+        const val LOG_LEVEL = 1
+
+        /** The page height multiplier `termux.properties` defaults to. */
+        const val TOOLBAR_HEIGHT_SCALE_FACTOR = 1f
+
+        /** Extra-keys labels keep their authored case unless the user asks otherwise. */
+        const val EXTRA_KEYS_TEXT_ALL_CAPS = false
+
+        /** Notifications about a plugin misbehaving are on: silence is the thing that hides defects. */
+        const val PLUGIN_ERROR_NOTIFICATIONS = true
+
+        /** Crash-report notifications are on, for the same reason. */
+        const val CRASH_REPORT_NOTIFICATIONS = true
 
         /**
          * The bundled font, which is what the terminal renders when `~/.termux/font.ttf` is absent.

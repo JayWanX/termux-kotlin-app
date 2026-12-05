@@ -15,8 +15,8 @@ import androidx.compose.runtime.Composable
  *
  * So the rows stay inside the `ai` package and this side knows only a class name. Nothing neutral imports
  * the assistant; when the package is deleted the lookup fails and the category is not built, which is the
- * behaviour the rule asks for. This mirrors what the project already does in `root_preferences.xml`, which
- * names `com.termux.app.ai.AssistantPreferencesFragment` as a string and has never counted as a leak.
+ * behaviour the rule asks for. This mirrors how the old preference screen named
+ * `com.termux.app.ai.AssistantPreferencesFragment` as a string, which never counted as a leak.
  *
  * Resolution happens once per settings screen, not per recomposition — see [rememberOptionalSettingsSection].
  */

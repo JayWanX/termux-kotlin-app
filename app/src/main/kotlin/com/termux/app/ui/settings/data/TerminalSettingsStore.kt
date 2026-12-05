@@ -145,6 +145,24 @@ class TerminalSettingsStore @Inject constructor(
                     PropertyConstants.IVALUE_TERMINAL_MARGIN_VERTICAL_MIN,
                     PropertyConstants.IVALUE_TERMINAL_MARGIN_VERTICAL_MAX,
                 ),
+            toolbarHeightScaleFactor = runCatching {
+                properties[PropertyConstants.KEY_TERMINAL_TOOLBAR_HEIGHT_SCALE_FACTOR]
+                    ?.toFloatOrNull()
+            }.getOrNull() ?: TermuxSettings.Defaults.TOOLBAR_HEIGHT_SCALE_FACTOR,
+            extraKeysTextAllCaps = runCatching {
+                properties[PropertyConstants.KEY_EXTRA_KEYS_TEXT_ALL_CAPS]
+                    ?.toBooleanStrictOrNull()
+            }.getOrNull() ?: TermuxSettings.Defaults.EXTRA_KEYS_TEXT_ALL_CAPS,
+            logLevel = runCatching { app?.getLogLevel() }.getOrNull()
+                ?: TermuxSettings.Defaults.LOG_LEVEL,
+            terminalViewKeyLogging = runCatching { app?.isTerminalViewKeyLoggingEnabled() }
+                .getOrNull() ?: false,
+            pluginErrorNotifications = runCatching {
+                app?.arePluginErrorNotificationsEnabled(true)
+            }.getOrNull() ?: TermuxSettings.Defaults.PLUGIN_ERROR_NOTIFICATIONS,
+            crashReportNotifications = runCatching {
+                app?.areCrashReportNotificationsEnabled(true)
+            }.getOrNull() ?: TermuxSettings.Defaults.CRASH_REPORT_NOTIFICATIONS,
             colorSchemeName = lastSchemeName ?: TermuxSettings.Defaults.COLOR_SCHEME,
             fontName = fonts.readCurrentName(),
         )

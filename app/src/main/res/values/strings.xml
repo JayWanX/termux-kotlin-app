@@ -153,13 +153,8 @@
     <!-- Termux Settings -->
     <string name="title_activity_termux_settings">&TERMUX_APP_NAME; Settings</string>
 
-    <!-- Termux App Preferences -->
-    <string name="termux_preferences_title">&TERMUX_APP_NAME;</string>
-    <string name="termux_preferences_summary">Preferences for &TERMUX_APP_NAME; app</string>
-
-        <!-- Debugging Preferences -->
+    <!-- Debugging Preferences -->
         <string name="termux_debugging_preferences_title">Debugging</string>
-        <string name="termux_debugging_preferences_summary">Preferences for debugging</string>
 
             <!-- Logging Category -->
             <string name="termux_logging_header">Logging</string>
@@ -185,9 +180,6 @@
 
 
         <!-- Terminal IO Preferences -->
-        <string name="termux_terminal_io_preferences_title">Terminal I/O</string>
-        <string name="termux_terminal_io_preferences_summary">Preferences for terminal I/O</string>
-
             <!-- Keyboard Category -->
             <string name="termux_keyboard_header">Keyboard</string>
 
@@ -202,13 +194,6 @@
 
 
         <!-- Terminal View Preferences -->
-        <string name="termux_terminal_view_preferences_title">Terminal View</string>
-        <string name="termux_terminal_view_preferences_summary">Preferences for terminal view</string>
-
-        <!-- Styling Preferences -->
-        <string name="styling_preferences_title">Style</string>
-        <string name="styling_preferences_summary">Terminal colors, fonts and appearance</string>
-
             <!-- View Category -->
             <string name="termux_terminal_view_view_header">View</string>
 
@@ -218,30 +203,6 @@
                 <string name="termux_terminal_view_terminal_margin_adjustment_on">Terminal margin adjustment will be enabled.
                     It should be enabled to try to fix the issue where soft keyboard covers part of extra keys/terminal view.
                     If it causes screen flickering on your devices, then disable it. (Default)</string>
-
-
-
-    <!-- Termux:API App Preferences -->
-    <string name="termux_api_preferences_title">&TERMUX_API_APP_NAME;</string>
-    <string name="termux_api_preferences_summary">Preferences for &TERMUX_API_APP_NAME; app</string>
-
-
-
-    <!-- Termux:Float App Preferences -->
-    <string name="termux_float_preferences_title">&TERMUX_FLOAT_APP_NAME;</string>
-    <string name="termux_float_preferences_summary">Preferences for &TERMUX_FLOAT_APP_NAME; app</string>
-
-
-
-    <!-- Termux:Tasker App Preferences -->
-    <string name="termux_tasker_preferences_title">&TERMUX_TASKER_APP_NAME;</string>
-    <string name="termux_tasker_preferences_summary">Preferences for &TERMUX_TASKER_APP_NAME; app</string>
-
-
-
-    <!-- Termux:Widget App Preferences -->
-    <string name="termux_widget_preferences_title">&TERMUX_WIDGET_APP_NAME;</string>
-    <string name="termux_widget_preferences_summary">Preferences for &TERMUX_WIDGET_APP_NAME; app</string>
 
 
 
@@ -384,7 +345,6 @@
     <!-- Settings screen -->
     <string name="settings_title">Settings</string>
     <string name="settings_search_hint">Search settings…</string>
-    <string name="settings_active_profile">Active Profile</string>
     <string name="settings_default">Default</string>
     <string name="settings_reset_title">Reset Settings?</string>
     <string name="settings_reset_message">This will restore all settings to their default values. This action cannot be undone.</string>
@@ -393,8 +353,6 @@
     <string name="settings_category_terminal">Terminal</string>
     <string name="settings_category_app">App</string>
     <string name="settings_theme_select">Terminal colours and font</string>
-    <string name="settings_open_app_settings">App settings</string>
-    <string name="settings_open_app_settings_description">Language, assistant, debugging and about</string>
     <string name="settings_font_size">Font Size</string>
     <string name="settings_soft_keyboard">Soft Keyboard</string>
     <string name="settings_soft_keyboard_description">Show on-screen keyboard when terminal is focused</string>
@@ -412,12 +370,16 @@
     <string name="settings_back_key_escape">Send Escape</string>
     <string name="settings_volume_keys_behavior">Volume Keys Behavior</string>
     <string name="settings_volume_keys_behavior_description">Action when pressing volume keys</string>
+    <string name="settings_margin_horizontal">Margin (horizontal)</string>
+    <string name="settings_margin_vertical">Margin (vertical)</string>
+    <string name="settings_toolbar_height">Toolbar height</string>
+    <string name="settings_extra_keys_caps">Uppercase extra-key labels</string>
+    <string name="settings_extra_keys_caps_description">Render the extra-key labels in uppercase</string>
     <string name="settings_volume_adjust">Adjust Volume</string>
     <string name="settings_volume_font_size">Adjust Font Size</string>
     <string name="settings_version">Version</string>
     <string name="settings_reset_to_defaults">Reset to Defaults</string>
     <string name="settings_reset_to_defaults_description">Restore all settings to their default values</string>
-    <string name="settings_view_profiles">View profiles</string>
     <string name="settings_back">Back</string>
     <string name="settings_search">Search settings</string>
     <string name="settings_close_search">Close search</string>

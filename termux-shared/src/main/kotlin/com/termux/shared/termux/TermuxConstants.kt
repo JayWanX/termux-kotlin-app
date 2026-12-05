@@ -379,7 +379,7 @@ object TermuxConstants {
             @JvmField val ACTION_REQUEST_PERMISSIONS = "$TERMUX_PACKAGE_NAME.app.request_storage_permissions"
         }
 
-        @JvmField val TERMUX_SETTINGS_ACTIVITY_NAME = "$TERMUX_PACKAGE_NAME.app.activities.SettingsActivity"
+        @JvmField val TERMUX_SETTINGS_ACTIVITY_NAME = "$TERMUX_PACKAGE_NAME.app.ui.settings.ComposeSettingsActivity"
         @JvmField val TERMUX_SERVICE_NAME = "$TERMUX_PACKAGE_NAME.app.TermuxService"
 
         /**

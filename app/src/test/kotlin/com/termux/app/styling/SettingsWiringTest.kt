@@ -297,11 +297,10 @@ class SettingsWiringTest {
     fun `the font size has one range`() {
         // Two screens once offered this setting with different ranges and different step counts — 8–32 with
         // 23 steps on one and 6–42 with 35 on the other. The appearance screen is now the only place that
-        // defines it, so the rule is simply "exactly one definition in the whole tree".
+        // defines it, so the rule is "exactly one 8f..32f definition in the whole tree". Other sliders
+        // (margins, toolbar height) have their own legitimate ranges and must not count as duplicates.
         val offenders = sources().filter { (file, text) ->
-            // A *literal* range, i.e. a number on the left of `..`. Passing a parameter through to the
-            // slider is not a second definition of the range, and neither is the named object itself.
-            Regex("""valueRange\s*=\s*[\d.]+\s*f?\s*\.\.""")
+            Regex("""valueRange\s*=\s*8f?\s*\.\.\s*32f?""")
                 .containsMatchIn(text) &&
                 file.nameWithoutExtension != "SettingsWiringTest"
         }.keys.map { it.name }
@@ -336,7 +335,7 @@ class SettingsWiringTest {
     @Test
     fun `the assistant category is reached by class name, not import`() {
         // The mechanism that keeps the invariant: the section lives in the `ai` package and is looked up
-        // reflectively by its fully-qualified name, exactly as `root_preferences.xml` already names
+        // reflectively by its fully-qualified name, exactly as the old `root_preferences.xml` named
         // `AssistantPreferencesFragment`. A string there is not an import, so deleting the package degrades
         // to "no assistant category" rather than a broken build.
         val navigation = source("SettingsScreens")

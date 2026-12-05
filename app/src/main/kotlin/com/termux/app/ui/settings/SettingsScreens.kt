@@ -1,5 +1,6 @@
 package com.termux.app.ui.settings
 
+import android.app.Activity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -15,19 +16,16 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.termux.R
 import com.termux.app.ui.settings.components.SettingsCategory
 import com.termux.app.ui.settings.components.SettingsClickableItem
-import com.termux.app.ui.settings.components.SettingsDivider
 import com.termux.app.ui.settings.components.SettingsDropdownItem
 import com.termux.app.ui.settings.components.SettingsSwitchItem
-import com.termux.app.ui.settings.data.BackKeyBehavior
-import com.termux.app.ui.settings.data.CursorStyle
-import com.termux.app.ui.settings.data.TermuxSettings
-import com.termux.app.ui.settings.data.VolumeKeysBehavior
 
 /**
  * The focused settings screens behind the six top-level entries.
  *
- * Each is one topic, one screen, with its own back arrow. There is no collapsible category and no
- * second settings screen.
+ * Each is one topic, one screen, with its own back arrow. Every value these screens show comes from
+ * [SettingsViewModel.settings] — the one flow the whole app reads settings through — rather than from a
+ * `remember { viewModel.someGetter() }`. A cached read is a switch that never moves after the first tap,
+ * and the debugging screen shipped exactly that bug for one commit.
  */
 
 /** Terminal behaviour: the switches that change how the terminal itself responds. */
@@ -38,7 +36,6 @@ fun TerminalScreen(
     onNavigateBack: () -> Unit,
 ) {
     val settings by viewModel.settings.collectAsState()
-    
 
     Scaffold(
         topBar = {
@@ -71,6 +68,10 @@ fun TerminalScreen(
                 onVibrationChange = viewModel::updateVibration,
                 onBackKeyBehaviorChange = viewModel::updateBackKeyBehavior,
                 onVolumeKeysBehaviorChange = viewModel::updateVolumeKeysBehavior,
+                onMarginsChanged = { h, v -> viewModel.updateTerminalMargins(h, v) },
+                onToolbarHeightChanged = { viewModel.setToolbarHeightScaleFactor(it) },
+                onExtraKeysCapsChanged = { viewModel.setExtraKeysTextAllCaps(it) },
+                modifier = Modifier.padding(padding),
             )
         }
     }
@@ -83,10 +84,7 @@ fun DebuggingScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     onNavigateBack: () -> Unit,
 ) {
-    val logLevel = remember { viewModel.logLevel() }
-    val keyLogging = remember { viewModel.terminalViewKeyLogging() }
-    val pluginErrors = remember { viewModel.pluginErrorNotifications() }
-    val crashReports = remember { viewModel.crashReportNotifications() }
+    val settings by viewModel.settings.collectAsState()
 
     Scaffold(
         topBar = {
@@ -103,51 +101,76 @@ fun DebuggingScreen(
             )
         },
     ) { padding ->
-        SettingsCategory(
-            title = stringResource(R.string.termux_logging_header),
-            icon = Icons.Default.BugReport,
-        ) {
-            SettingsDropdownItem(
-                title = stringResource(R.string.termux_log_level_title),
-                selectedValue = logLevel,
-                options = (0..6).toList(),
-                onValueChange = { viewModel.setLogLevel(it) },
-                optionLabel = { "Level $it" },
-            )
-        }
-        SettingsCategory(
-            title = stringResource(R.string.termux_debugging_preferences_title),
-            icon = Icons.Default.Notifications,
-        ) {
-            SettingsSwitchItem(
-                title = stringResource(R.string.termux_terminal_view_key_logging_enabled_title),
-                description = stringResource(R.string.termux_terminal_view_key_logging_enabled_on),
-                checked = keyLogging,
-                onCheckedChange = { viewModel.setTerminalViewKeyLogging(it) },
-            )
-            SettingsSwitchItem(
-                title = stringResource(R.string.termux_plugin_error_notifications_enabled_title),
-                description = stringResource(R.string.termux_plugin_error_notifications_enabled_on),
-                checked = pluginErrors,
-                onCheckedChange = { viewModel.setPluginErrorNotifications(it) },
-            )
-            SettingsSwitchItem(
-                title = stringResource(R.string.termux_crash_report_notifications_enabled_title),
-                description = stringResource(R.string.termux_crash_report_notifications_enabled_on),
-                checked = crashReports,
-                onCheckedChange = { viewModel.setCrashReportNotifications(it) },
-            )
+        val current = settings
+        if (current == null) {
+            Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    SettingsCategory(
+                        title = stringResource(R.string.termux_logging_header),
+                        icon = Icons.Default.BugReport,
+                    ) {
+                        SettingsDropdownItem(
+                            title = stringResource(R.string.termux_log_level_title),
+                            selectedValue = current.logLevel,
+                            options = (0..6).toList(),
+                            onValueChange = { viewModel.setLogLevel(it) },
+                            optionLabel = { "Level $it" },
+                        )
+                    }
+                }
+                item {
+                    SettingsCategory(
+                        title = stringResource(R.string.termux_debugging_preferences_title),
+                        icon = Icons.Default.Notifications,
+                    ) {
+                        SettingsSwitchItem(
+                            title = stringResource(R.string.termux_terminal_view_key_logging_enabled_title),
+                            description = stringResource(R.string.termux_terminal_view_key_logging_enabled_on),
+                            checked = current.terminalViewKeyLogging,
+                            onCheckedChange = { viewModel.setTerminalViewKeyLogging(it) },
+                        )
+                        SettingsSwitchItem(
+                            title = stringResource(R.string.termux_plugin_error_notifications_enabled_title),
+                            description = stringResource(R.string.termux_plugin_error_notifications_enabled_on),
+                            checked = current.pluginErrorNotifications,
+                            onCheckedChange = { viewModel.setPluginErrorNotifications(it) },
+                        )
+                        SettingsSwitchItem(
+                            title = stringResource(R.string.termux_crash_report_notifications_enabled_title),
+                            description = stringResource(R.string.termux_crash_report_notifications_enabled_on),
+                            checked = current.crashReportNotifications,
+                            onCheckedChange = { viewModel.setCrashReportNotifications(it) },
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
-/** About: version and the diagnostics report. */
+/**
+ * About: the version and where the app lives.
+ *
+ * This used to fire a bare Intent at `ReportActivity`, which reads a serialized `ReportInfo` from its
+ * extras and calls `finish()` immediately when there is none — so the row opened and closed a window.
+ * Building that object needs the whole markdown report machinery; showing the identity inline is what
+ * this screen actually needs, and it cannot silently do nothing.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(
     onNavigateBack: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -163,32 +186,40 @@ fun AboutScreen(
             )
         },
     ) { padding ->
-        SettingsCategory(
-            title = stringResource(R.string.about_preference_title),
-            icon = Icons.Default.Info,
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SettingsClickableItem(
-                title = stringResource(R.string.settings_version),
-                value = "1.0.0",
-                onClick = {},
-            )
-            SettingsDivider()
-            SettingsClickableItem(
-                title = stringResource(R.string.settings_open_app_settings),
-                description = stringResource(R.string.settings_open_app_settings_description),
-                onClick = {
-                    com.termux.shared.activity.ActivityUtils.startActivity(
-                        context,
-                        android.content.Intent(context, com.termux.shared.activities.ReportActivity::class.java),
+            item {
+                SettingsCategory(
+                    title = stringResource(R.string.about_preference_title),
+                    icon = Icons.Default.Info,
+                ) {
+                    SettingsClickableItem(
+                        title = stringResource(R.string.settings_version),
+                        value = "1.0.0",
+                        onClick = {},
                     )
-                },
-                icon = Icons.Default.ReportProblem,
-            )
+                    SettingsClickableItem(
+                        title = stringResource(R.string.settings_category_app),
+                        value = context.packageName,
+                        onClick = {},
+                    )
+                }
+            }
         }
     }
 }
 
-/** Language: the in-app language picker. */
+/**
+ * Language: the in-app picker.
+ *
+ * Writing the preference is not enough. This activity resolved its resources in `attachBaseContext`, so the
+ * strings already on screen stay in the old language; only a fresh instance reads the new configuration.
+ * The old preference screen recreated the activity for exactly this reason, and this one did not — a change
+ * that looked applied and was not.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LanguageScreen(
@@ -201,10 +232,8 @@ fun LanguageScreen(
     val values = remember {
         context.resources.getStringArray(R.array.app_language_values).toList()
     }
-    var selected by remember {
-        mutableStateOf(
-            com.termux.app.locale.AppLocaleManager.getSelectedTag(context),
-        )
+    val selected = remember {
+        mutableStateOf(com.termux.app.locale.AppLocaleManager.getSelectedTag(context))
     }
 
     Scaffold(
@@ -222,19 +251,26 @@ fun LanguageScreen(
             )
         },
     ) { padding ->
-        LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
-            entries.indices.forEach { index ->
-                item {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            entries.forEachIndexed { index, label ->
+                item(key = values[index]) {
                     SettingsClickableItem(
-                        title = entries[index],
-                        value = if (values[index] == selected) {
+                        title = label,
+                        value = if (values[index] == selected.value) {
                             stringResource(R.string.action_selected)
                         } else {
                             ""
                         },
                         onClick = {
-                            selected = values[index]
+                            selected.value = values[index]
                             com.termux.app.locale.AppLocaleManager.setSelectedTag(context, values[index])
+                            // Deferred by a frame, as the preference screen did: recreating underneath the
+                            // composition that requested it tears the window down mid-tap.
+                            (context as? Activity)?.window?.decorView?.post { (context as? Activity)?.recreate() }
                         },
                         icon = Icons.Default.CheckCircle,
                     )

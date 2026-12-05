@@ -164,9 +164,10 @@
           The status bar stays translucent, like the terminal screen: an opaque bar on one screen and
           a see-through one on the next is a visible jump, and it is not what fixes the overlap.
 
-          What fixes the overlap is that the toolbar is inset by the status bar's measured height —
-          see SettingsActivity.applyStatusBarInset. Turning the bar opaque only hid the symptom, and
-          only for as long as the bar happened to be the same colour as the toolbar behind it.
+          What fixes the overlap is the window background painted from the applied palette, seen
+          through the translucent bar, and the toolbar being inset by the status bar's measured height.
+          Turning the bar opaque only hid the symptom, and only for as long as the bar happened to be
+          the same colour as the toolbar behind it.
         -->
     </style>
 

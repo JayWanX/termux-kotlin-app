@@ -91,22 +91,16 @@
             </intent-filter>
         </activity-alias>
 
-        <activity
-            android:name=".app.activities.SettingsActivity"
-            android:exported="true"
-            android:label="@string/title_activity_termux_settings"
-            android:theme="@style/Theme.TermuxApp.Settings" />
-
         <!--
-          The settings screen. One screen with four categories: appearance, terminal, assistant, app.
+          The settings screen. One top-level page with six entries, each opening its own focused screen.
 
           `exported="false"` because nothing outside the app has any reason to launch it, and
           `Theme.TermuxApp.Settings` is only the *initial* theme — the activity re-picks between it and its
           light sibling from the applied palette before `super.onCreate`.
 
-          The standalone styling activity that used to sit below this entry is gone: colours and fonts are
-          part of this screen, and a second screen with its own copies of the same controls is how the two
-          ended up disagreeing about the font-size range.
+          The XML preference screen that used to sit above this entry is gone with its entry point. It was a
+          second settings UI over the same preferences, and its debug and layout switches have moved into the
+          Terminal screen so nothing became unreachable.
         -->
         <activity
             android:name=".app.ui.settings.ComposeSettingsActivity"

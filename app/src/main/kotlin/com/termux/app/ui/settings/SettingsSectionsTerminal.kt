@@ -1,9 +1,6 @@
 package com.termux.app.ui.settings
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,6 +27,10 @@ internal fun TerminalSection(
     onVibrationChange: (Boolean) -> Unit,
     onBackKeyBehaviorChange: (BackKeyBehavior) -> Unit,
     onVolumeKeysBehaviorChange: (VolumeKeysBehavior) -> Unit,
+    onMarginsChanged: (Int, Int) -> Unit,
+    onToolbarHeightChanged: (Float) -> Unit,
+    onExtraKeysCapsChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val isVisible = searchQuery.isEmpty() ||
         listOf(
@@ -40,12 +41,13 @@ internal fun TerminalSection(
             stringResource(R.string.settings_terminal_bell),
             stringResource(R.string.settings_vibration),
             "terminal", "behavior", "keyboard", "screen", "toolbar",
-            "bell", "vibration", "back", "volume", "key",
+            "bell", "vibration", "back", "volume", "key", "margin", "height",
         ).any { it.contains(searchQuery, ignoreCase = true) }
 
     SettingsCategory(
         title = stringResource(R.string.settings_category_terminal),
         icon = Icons.Default.Terminal,
+        modifier = modifier,
         isVisible = isVisible,
     ) {
         SettingsSwitchItem(
@@ -118,86 +120,59 @@ internal fun TerminalSection(
                 )
             },
         )
-    }
-}
-
-/**
- * The app-level category: everything that is not about the terminal.
- *
- * This is what used to be a row inside About that opened a second, separate settings screen. Keeping the
- * two screens meant the app had two settings entry points and a hierarchy that told the user "about" was
- * a grouping of settings. What is genuinely app-level — language, debugging, about, the inherited
- * upstream preference screens — is reached from here instead.
- */
-@Composable
-internal fun AppSection(
-    searchQuery: String,
-    onResetToDefaults: () -> Unit,
-    onOpenAppSettings: () -> Unit,
-) {
-    var showResetDialog by remember { mutableStateOf(false) }
-
-    val isVisible = searchQuery.isEmpty() ||
-        listOf(
-            stringResource(R.string.settings_category_app),
-            stringResource(R.string.settings_version),
-            stringResource(R.string.settings_open_app_settings),
-            "app", "about", "reset", "default", "version", "language", "debug",
-        ).any { it.contains(searchQuery, ignoreCase = true) }
-
-    SettingsCategory(
-        title = stringResource(R.string.settings_category_app),
-        icon = Icons.Default.Info,
-        isVisible = isVisible,
-    ) {
-        SettingsClickableItem(
-            title = stringResource(R.string.settings_open_app_settings),
-            description = stringResource(R.string.settings_open_app_settings_description),
-            onClick = onOpenAppSettings,
-            icon = Icons.Default.Settings,
-        )
 
         SettingsDivider()
 
-        SettingsClickableItem(
-            title = stringResource(R.string.settings_version),
-            value = "1.0.0", // TODO: Read from BuildConfig once the version is exposed there.
-            onClick = {},
+        // The three layout settings that used to live only in the XML preference screen. They were one
+        // step away from becoming unreachable when that screen lost its entry point, so they are here.
+        //
+        // Local state while the thumb is down, one write on release: a write broadcasts a reload, and a
+        // reload per frame of a drag is the defect the font-size slider already had.
+        var marginH by remember(settings.marginHorizontal) {
+            mutableFloatStateOf(settings.marginHorizontal.toFloat())
+        }
+        var marginV by remember(settings.marginVertical) {
+            mutableFloatStateOf(settings.marginVertical.toFloat())
+        }
+        var toolbarHeight by remember(settings.toolbarHeightScaleFactor) {
+            mutableFloatStateOf(settings.toolbarHeightScaleFactor)
+        }
+
+        SettingsSliderItem(
+            title = stringResource(R.string.settings_margin_horizontal),
+            value = marginH,
+            onValueChange = { marginH = it },
+            onValueChangeFinished = { onMarginsChanged(marginH.toInt(), settings.marginVertical) },
+            valueRange = 0f..40f,
+            steps = 39,
+            valueLabel = "${marginH.toInt()} dp",
         )
 
-        SettingsDivider()
-
-        SettingsClickableItem(
-            title = stringResource(R.string.settings_reset_to_defaults),
-            description = stringResource(R.string.settings_reset_to_defaults_description),
-            onClick = { showResetDialog = true },
-            icon = Icons.Default.RestartAlt,
+        SettingsSliderItem(
+            title = stringResource(R.string.settings_margin_vertical),
+            value = marginV,
+            onValueChange = { marginV = it },
+            onValueChangeFinished = { onMarginsChanged(settings.marginHorizontal, marginV.toInt()) },
+            valueRange = 0f..40f,
+            steps = 39,
+            valueLabel = "${marginV.toInt()} dp",
         )
-    }
 
-    if (showResetDialog) {
-        AlertDialog(
-            onDismissRequest = { showResetDialog = false },
-            title = { Text(stringResource(R.string.settings_reset_title)) },
-            text = { Text(stringResource(R.string.settings_reset_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onResetToDefaults()
-                        showResetDialog = false
-                    }
-                ) {
-                    Text(
-                        stringResource(R.string.action_reset),
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) {
-                    Text(stringResource(R.string.action_cancel_generic))
-                }
-            }
+        SettingsSliderItem(
+            title = stringResource(R.string.settings_toolbar_height),
+            value = toolbarHeight,
+            onValueChange = { toolbarHeight = it },
+            onValueChangeFinished = { onToolbarHeightChanged(toolbarHeight) },
+            valueRange = 0.5f..2.0f,
+            steps = 14,
+            valueLabel = "${"%.1f".format(toolbarHeight)}x",
+        )
+
+        SettingsSwitchItem(
+            title = stringResource(R.string.settings_extra_keys_caps),
+            description = stringResource(R.string.settings_extra_keys_caps_description),
+            checked = settings.extraKeysTextAllCaps,
+            onCheckedChange = onExtraKeysCapsChanged,
         )
     }
 }

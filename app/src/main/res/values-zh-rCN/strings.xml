@@ -152,13 +152,8 @@
     <!-- Termux Settings -->
     <string name="title_activity_termux_settings">&TERMUX_APP_NAME; 设置</string>
 
-    <!-- Termux App Preferences -->
-    <string name="termux_preferences_title">&TERMUX_APP_NAME;</string>
-    <string name="termux_preferences_summary">&TERMUX_APP_NAME; 应用的偏好设置</string>
-
-        <!-- Debugging Preferences -->
+    <!-- Debugging Preferences -->
         <string name="termux_debugging_preferences_title">调试</string>
-        <string name="termux_debugging_preferences_summary">调试相关的偏好设置</string>
 
             <!-- Logging Category -->
             <string name="termux_logging_header">日志</string>
@@ -184,9 +179,6 @@
 
 
         <!-- Terminal IO Preferences -->
-        <string name="termux_terminal_io_preferences_title">终端 I/O</string>
-        <string name="termux_terminal_io_preferences_summary">终端 I/O 相关的偏好设置</string>
-
             <!-- Keyboard Category -->
             <string name="termux_keyboard_header">键盘</string>
 
@@ -201,13 +193,6 @@
 
 
         <!-- Terminal View Preferences -->
-        <string name="termux_terminal_view_preferences_title">终端视图</string>
-        <string name="termux_terminal_view_preferences_summary">终端视图相关的偏好设置</string>
-
-        <!-- Styling Preferences -->
-        <string name="styling_preferences_title">样式</string>
-        <string name="styling_preferences_summary">终端颜色、字体和外观</string>
-
             <!-- View Category -->
             <string name="termux_terminal_view_view_header">视图</string>
 
@@ -217,30 +202,6 @@
                 <string name="termux_terminal_view_terminal_margin_adjustment_on">终端边距调整将被启用。
                     启用后可尝试修复软键盘遮挡部分额外按键或终端视图的问题。
                     如果这导致你的设备屏幕闪烁，请将其禁用。（默认）</string>
-
-
-
-    <!-- Termux:API App Preferences -->
-    <string name="termux_api_preferences_title">&TERMUX_API_APP_NAME;</string>
-    <string name="termux_api_preferences_summary">&TERMUX_API_APP_NAME; 应用的偏好设置</string>
-
-
-
-    <!-- Termux:Float App Preferences -->
-    <string name="termux_float_preferences_title">&TERMUX_FLOAT_APP_NAME;</string>
-    <string name="termux_float_preferences_summary">&TERMUX_FLOAT_APP_NAME; 应用的偏好设置</string>
-
-
-
-    <!-- Termux:Tasker App Preferences -->
-    <string name="termux_tasker_preferences_title">&TERMUX_TASKER_APP_NAME;</string>
-    <string name="termux_tasker_preferences_summary">&TERMUX_TASKER_APP_NAME; 应用的偏好设置</string>
-
-
-
-    <!-- Termux:Widget App Preferences -->
-    <string name="termux_widget_preferences_title">&TERMUX_WIDGET_APP_NAME;</string>
-    <string name="termux_widget_preferences_summary">&TERMUX_WIDGET_APP_NAME; 应用的偏好设置</string>
 
 
 
@@ -375,7 +336,6 @@
     <!-- 设置界面 -->
     <string name="settings_title">设置</string>
     <string name="settings_search_hint">搜索设置…</string>
-    <string name="settings_active_profile">当前配置</string>
     <string name="settings_default">默认</string>
     <string name="settings_reset_title">重置设置？</string>
     <string name="settings_reset_message">这将把所有设置恢复为默认值。此操作无法撤销。</string>
@@ -384,8 +344,6 @@
     <string name="settings_category_terminal">终端</string>
     <string name="settings_category_app">应用</string>
     <string name="settings_theme_select">终端配色与字体</string>
-    <string name="settings_open_app_settings">应用设置</string>
-    <string name="settings_open_app_settings_description">语言、助手、调试与关于</string>
     <string name="settings_font_size">字体大小</string>
     <string name="settings_soft_keyboard">软键盘</string>
     <string name="settings_soft_keyboard_description">终端获得焦点时显示屏幕键盘</string>
@@ -403,12 +361,16 @@
     <string name="settings_back_key_escape">发送 Escape</string>
     <string name="settings_volume_keys_behavior">音量键行为</string>
     <string name="settings_volume_keys_behavior_description">按下音量键时的操作</string>
+    <string name="settings_margin_horizontal">水平边距</string>
+    <string name="settings_margin_vertical">垂直边距</string>
+    <string name="settings_toolbar_height">工具栏高度</string>
+    <string name="settings_extra_keys_caps">额外按键标签大写</string>
+    <string name="settings_extra_keys_caps_description">将额外按键的标签显示为大写</string>
     <string name="settings_volume_adjust">调节音量</string>
     <string name="settings_volume_font_size">调节字体大小</string>
     <string name="settings_version">版本</string>
     <string name="settings_reset_to_defaults">恢复默认设置</string>
     <string name="settings_reset_to_defaults_description">将所有设置恢复为默认值</string>
-    <string name="settings_view_profiles">查看配置</string>
     <string name="settings_back">返回</string>
     <string name="settings_search">搜索设置</string>
     <string name="settings_close_search">关闭搜索</string>

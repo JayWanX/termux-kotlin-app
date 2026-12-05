@@ -7,15 +7,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.termux.R
 import com.termux.app.ui.settings.components.SettingsClickableItem
 import com.termux.app.ui.settings.components.SettingsDivider
-import com.termux.app.ui.settings.data.TermuxSettings
 
 /**
  * The main settings screen.
@@ -30,7 +27,6 @@ import com.termux.app.ui.settings.data.TermuxSettings
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    viewModel: SettingsViewModel = hiltViewModel(),
     onNavigateBack: () -> Unit,
     onNavigateToLanguage: () -> Unit = {},
     onNavigateToAppearance: () -> Unit = {},
@@ -39,8 +35,6 @@ fun SettingsScreen(
     onNavigateToDebugging: () -> Unit = {},
     onNavigateToAbout: () -> Unit = {},
 ) {
-    val settings by viewModel.settings.collectAsState()
-
     Scaffold(
         topBar = {
             TopAppBar(
