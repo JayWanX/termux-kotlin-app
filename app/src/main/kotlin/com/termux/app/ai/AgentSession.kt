@@ -2,6 +2,7 @@ package com.termux.app.ai
 
 import com.termux.shared.terminal.TerminalControl
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -238,6 +239,17 @@ class AgentSession(
     fun conversationId(): String? = conversationId
 
     /**
+     * Releases this session's storage scope.
+     *
+     * Streaming flushes may still be queued when the panel is disposed; cancelling them here keeps a
+     * disposed session from writing to (or reopening) the database after the UI is gone. Finished writes
+     * are unaffected — they have already been dispatched to Room.
+     */
+    fun close() {
+        scope.cancel()
+    }
+
+    /**
      * Clears the conversation.
      *
      * Starts a new stored conversation rather than deleting the old one: "new conversation" means the
@@ -288,8 +300,14 @@ class AgentSession(
         if (restored) return
         val store = store ?: return
         restored = true
-        val latest = io { store.load(store.latestId() ?: return@io emptyList()) }
+        // Load the id together with the messages: without setting conversationId, the next send would
+        // create a new stored conversation and leave the restored transcript attached to nothing.
+        val (latestId, latest) = io {
+            val id = store.latestId() ?: return@io null to emptyList()
+            id to store.load(id)
+        }
         if (latest.isEmpty()) return
+        conversationId = latestId
         latest.forEach { message ->
             when (message.role) {
                 ChatMsg.ROLE_USER -> history += ChatMsg.user(message.text)

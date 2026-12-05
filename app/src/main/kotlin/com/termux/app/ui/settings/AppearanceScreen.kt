@@ -265,13 +265,18 @@ private fun FontsTab(
                 stringResource(R.string.styling_font_size),
                 style = MaterialTheme.typography.titleMedium,
             )
+            // Local state while the thumb is down: onValueChange fires once per frame and each write
+            // broadcasts a settings reload, so committing on every frame would rebuild the terminal
+            // throughout the drag. Re-key on the stored size so an external change resets the local value.
+            var size by remember(currentSize) { mutableFloatStateOf(currentSize.toFloat()) }
             androidx.compose.material3.Slider(
-                value = currentSize.toFloat(),
-                onValueChange = { onSizeSelected(it.toInt()) },
+                value = size,
+                onValueChange = { size = it },
+                onValueChangeFinished = { onSizeSelected(size.toInt()) },
                 valueRange = 8f..32f,
                 steps = 23,
             )
-            Text("$currentSize sp", style = MaterialTheme.typography.bodySmall)
+            Text("${size.toInt()} sp", style = MaterialTheme.typography.bodySmall)
         }
         items(fonts, key = { it.name }) { font ->
             OutlinedCard(

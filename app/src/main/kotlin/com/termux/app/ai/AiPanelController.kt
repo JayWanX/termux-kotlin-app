@@ -228,6 +228,7 @@ class AiPanelController(
         stop()
         composeView?.let { container.removeView(it) }
         composeView = null
+        session?.close()
         session = null
         // Releases the picker's registry entry. The launcher was registered against the activity, not
         // the compose tree, so it outlives this controller unless it is told otherwise.

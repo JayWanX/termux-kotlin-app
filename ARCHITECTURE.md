@@ -203,8 +203,8 @@ The app sets these environment variables automatically for proper terminal opera
 
 | Variable | Value | Purpose |
 |----------|-------|---------|
-| `HOME` | `/data/data/com.termux.kotlin/files/home` | User home directory |
-| `PREFIX` | `/data/data/com.termux.kotlin/files/usr` | Termux prefix directory |
+| `HOME` | `/data/data/com.termux/files/home` | User home directory |
+| `PREFIX` | `/data/data/com.termux/files/usr` | Termux prefix directory |
 | `PATH` | `$PREFIX/bin` | Executable search path |
 | `LD_LIBRARY_PATH` | `$PREFIX/lib` | Library search path (overrides RUNPATH) |
 | `TMPDIR` | `$PREFIX/tmp` | Temporary files directory |
@@ -219,14 +219,6 @@ The app sets these environment variables automatically for proper terminal opera
 |----------|-------|---------|
 | `DPKG_ADMINDIR` | `$PREFIX/var/lib/dpkg` | dpkg database location |
 | `DPKG_DATADIR` | `$PREFIX/share/dpkg` | dpkg data files |
-
-### Compatibility Layer Variables
-
-| Variable | Value | Purpose |
-|----------|-------|---------|
-| `LD_PRELOAD` | `$PREFIX/lib/libtermux_compat.so` | Runtime path interception shim |
-
-The LD_PRELOAD shim is auto-compiled when clang is installed and loaded automatically on shell startup.
 
 ### SSL/TLS Variables
 
@@ -350,7 +342,7 @@ Supports multiple backup types for different use cases:
 
 ## 📱 Integrated Device API
 
-The Termux:API functionality is integrated directly into the app, eliminating the need for a separate APK.
+The Termux:API architecture is integrated directly into the app, eliminating the need for a separate APK. The framework is in place, but currently only the battery API is implemented; the other actions in the diagrams below are planned and report "not implemented" when invoked.
 
 ### Architecture
 
@@ -391,20 +383,14 @@ The Termux:API functionality is integrated directly into the app, eliminating th
 app/src/main/kotlin/com/termux/app/
 ├── core/
 │   └── deviceapi/
-│       ├── DeviceApiError.kt         # Error types for device APIs
 │       ├── actions/
 │       │   ├── DeviceApiActionBase.kt # Base class for all actions
-│       │   ├── BatteryAction.kt       # Battery status API
-│       │   ├── ClipboardAction.kt     # Clipboard get/set
-│       │   ├── LocationAction.kt      # GPS location
-│       │   ├── SensorAction.kt        # Device sensors
-│       │   └── ...
+│       │   └── BatteryAction.kt       # Battery status API (the only implemented action)
 │       ├── models/
 │       │   ├── BatteryInfo.kt         # Battery data model
-│       │   ├── DeviceApiMessage.kt    # IPC message types
-│       │   └── ...
+│       │   └── DeviceApiMessage.kt    # IPC message types
 │       └── service/
-│           └── DeviceApiService.kt    # Background service
+│           └── DeviceApiService.kt    # Background service (not yet wired up)
 ├── di/
 │   └── DeviceApiModule.kt             # Hilt DI module
 └── pkg/cli/commands/device/

@@ -69,7 +69,7 @@ No more separate plugin APKs! These features are now built-in:
 | **Termux:Boot** | ✅ Built-in | Auto-run scripts on device boot |
 | **Termux:Styling** | ✅ Built-in | 11 color schemes, custom fonts, Compose UI |
 | **Termux:Widget** | ✅ Built-in | 3 widget sizes, shortcut execution |
-| **Termux:API** | ✅ Built-in | 20+ hardware APIs (battery, sensors, camera, etc.) |
+| **Termux:API** | 🔄 Partial | Battery API implemented; other device APIs planned |
 | Termux:Tasker | 📋 Planned | Tasker integration |
 
 ### 📦 APK Size Explanation
@@ -84,12 +84,12 @@ No more separate plugin APKs! These features are now built-in:
 
 **Why is it larger than original Termux?**
 
-The APK includes **66 packages rebuilt from source** with native `com.termux.kotlin` paths. These packages have the correct paths compiled directly into the ELF binaries, ensuring:
-- ✅ SSL/TLS works immediately (libgnutls uses correct cert path)
-- ✅ Package management works out-of-box (apt/dpkg)
-- ✅ No runtime path-patching needed
+The APK bundles the official Termux bootstrap for each supported ABI so the environment works out of the box without a separate download. The bootstrap is fetched at build time from the official `termux-packages` release and its SHA-256 is pinned in `app/build.gradle`.
 
-The original Termux downloads these packages from their repository, while we bundle them for immediate functionality.
+Because this fork uses the `com.termux` package name, the bundled binaries use upstream paths (`/data/data/com.termux/files/usr`) unchanged:
+- ✅ Package management works out-of-box (apt/dpkg)
+- ✅ Upstream packages install without path rewriting
+- ✅ No runtime path-patching or `LD_PRELOAD` shim is used
 
 ### 🌍 Proper Environment Configuration
 
@@ -165,28 +165,25 @@ New features only available in the Kotlin version:
 
 ### 📱 Integrated Device API (No Separate APK!)
 
-Unlike standard Termux which requires installing the separate **Termux:API** APK, the Kotlin version has device APIs **built directly into the main app**:
+Unlike standard Termux, which requires the separate **Termux:API** APK, the Kotlin version builds device APIs directly into the main app. The architecture is in place for many APIs, but only **battery status** is implemented today:
 
 ```bash
-# Battery status
+# Battery status (implemented)
 termuxctl device battery
 termuxctl device battery --json --extended
 
-# List available APIs
+# List available APIs and their implementation status
 termuxctl device list
-
-# Coming soon: location, sensors, clipboard, camera, wifi, and more
-termuxctl device location --provider gps
-termuxctl device sensor --name accelerometer
 ```
 
-**Features:**
-- ✅ **Zero Setup** - APIs work immediately after install
-- ✅ **Coroutine-Based** - Efficient async operations
-- ✅ **Type-Safe** - Sealed Result types and error handling
-- ✅ **Unified Permissions** - Integrated permission manager
+Location, sensors, clipboard, camera, Wi-Fi and the others are planned and currently report "not implemented" when invoked.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md#-integrated-device-api) for the full API list and implementation details.
+**Features of the implemented API:**
+- ✅ **Zero Setup** - works immediately after install
+- ✅ **Coroutine-Based** - efficient async operations
+- ✅ **Type-Safe** - sealed Result types and error handling
+
+See [ARCHITECTURE.md](ARCHITECTURE.md#-integrated-device-api) for the API list and implementation status.
 
 ### 🏗️ Modern Architecture
 
@@ -313,22 +310,11 @@ cd termux-kotlin-app
 | `debug` | Development build with debugging enabled |
 | `release` | Production build (requires signing) |
 
-### 🔧 Custom Bootstrap
+### 🔧 Bootstrap
 
-The app includes custom-built bootstraps with native `com.termux.kotlin` paths. To rebuild them:
+The app uses the **official Termux bootstrap** unchanged. `app/build.gradle` downloads the pinned release archives for each ABI and verifies their SHA-256 checksums before packaging; no custom path rewriting is involved.
 
-```bash
-# See full documentation
-cat docs/CUSTOM_BOOTSTRAP_BUILD.md
-
-# Quick overview:
-# 1. Use Docker with termux/package-builder
-# 2. Set TERMUX_APP__PACKAGE_NAME="com.termux.kotlin" in properties.sh
-# 3. Build apt, dpkg, termux-exec, termux-tools, termux-core
-# 4. Integrate into bootstrap zips
-```
-
-Pre-built packages are available in the `repo/` directory.
+The build-time tooling for custom/bootstrapped packages lives in `docs/CUSTOM_BOOTSTRAP_BUILD.md` and the `repo/` directory. Those packages are not part of the default build, which targets full upstream compatibility under the `com.termux` package name.
 
 ## 🔗 Related Repositories
 

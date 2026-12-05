@@ -9,6 +9,7 @@ import com.termux.app.data.model.SshProfile
 import com.termux.app.di.IoDispatcher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -82,12 +83,8 @@ class SshProfileRepository @Inject constructor(
      */
     suspend fun getProfile(profileId: String): SshProfile? {
         return withContext(ioDispatcher) {
-            dataStore.data.map { preferences ->
+            dataStore.data.first().let { preferences ->
                 getCurrentProfiles(preferences).find { it.id == profileId }
-            }.let { flow ->
-                var result: SshProfile? = null
-                flow.collect { result = it }
-                result
             }
         }
     }
@@ -166,14 +163,8 @@ class SshProfileRepository @Inject constructor(
      */
     suspend fun exportProfiles(): String {
         return withContext(ioDispatcher) {
-            dataStore.data.map { preferences ->
-                val profiles = getCurrentProfiles(preferences)
-                json.encodeToString(profiles.map { it.toDto() })
-            }.let { flow ->
-                var result = "[]"
-                flow.collect { result = it }
-                result
-            }
+            val profiles = getCurrentProfiles(dataStore.data.first())
+            json.encodeToString(profiles.map { it.toDto() })
         }
     }
 

@@ -11,6 +11,10 @@ import com.termux.R
 import com.termux.app.TermuxActivity
 import com.termux.shared.logger.Logger
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
 
@@ -27,6 +31,9 @@ class TermuxWidgetProvider : AppWidgetProvider() {
     
     companion object {
         private const val LOG_TAG = "TermuxWidgetProvider"
+
+        /** Fire-and-forget scope for the short DataStore write in [onDeleted]. */
+        private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         
         // Intent actions
         const val ACTION_EXECUTE_SHORTCUT = "com.termux.widget.ACTION_EXECUTE_SHORTCUT"
@@ -100,7 +107,15 @@ class TermuxWidgetProvider : AppWidgetProvider() {
     
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         Logger.logDebug(LOG_TAG, "Deleted ${appWidgetIds.size} widgets")
-        // Clean up widget preferences if needed
+        // Remove the configs of widgets the launcher has removed, so getAllWidgetIds() stops
+        // returning ids that no longer exist. Broadcast receivers are short-lived, so the
+        // DataStore writes run on an application-scoped coroutine rather than blocking this call.
+        cleanupScope.launch {
+            appWidgetIds.forEach { widgetId ->
+                runCatching { widgetPreferences.deleteWidgetConfig(widgetId) }
+                    .onFailure { Logger.logError(LOG_TAG, "could not delete config for widget $widgetId: ${it.message}") }
+            }
+        }
     }
     
     override fun onEnabled(context: Context) {
