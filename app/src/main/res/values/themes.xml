@@ -199,4 +199,34 @@
         <item name="android:windowBackground">@color/surface_light</item>
     </style>
 
+    <!--
+      Any screen that is opened FROM the settings screen.
+
+      Two things make a plain `Theme.TermuxApp` flash white on the way in and out of the report:
+
+      1. Its window background is `@color/black`, while the settings window is repainted to the
+         palette's own surface by `SyncWindowBackground`. Two activities with different backgrounds
+         means the transition shows both, and the seam reads as a white flash.
+
+      2. `windowAllowEnterTransitionOverlap` / `windowAllowReturnTransitionOverlap` (inherited from
+         `Theme.TermuxApp`) let the outgoing and incoming windows animate at the same time. With
+         different backgrounds that overlap is drawn as a mix of the two, which on a dark palette
+         comes out as a light band — the white the user sees.
+
+      So this style turns the overlap off and paints the window with the surface colour that matches
+      the settings screen. The black-background variant is kept for the crash-report path, which is
+      not reached from settings.
+    -->
+    <style name="Theme.TermuxApp.Report" parent="Theme.TermuxApp">
+        <item name="android:windowBackground">@color/surface_dark</item>
+        <item name="android:windowAllowEnterTransitionOverlap">false</item>
+        <item name="android:windowAllowReturnTransitionOverlap">false</item>
+    </style>
+
+    <style name="Theme.TermuxApp.Report.Light" parent="Theme.TermuxApp.Light">
+        <item name="android:windowBackground">@color/surface_light</item>
+        <item name="android:windowAllowEnterTransitionOverlap">false</item>
+        <item name="android:windowAllowReturnTransitionOverlap">false</item>
+    </style>
+
 </resources>

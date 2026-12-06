@@ -14,18 +14,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.termux.R
-import com.termux.app.ui.compose.theme.TermuxTheme
 import com.termux.shared.theme.TermuxUiColorScheme
 
 /**
@@ -42,46 +40,61 @@ data class TerminalMenuItem(
 )
 
 /**
- * The terminal's overflow menu, as a floating card anchored to the bottom-right corner.
+ * The terminal's overflow menu, as a floating card.
  *
- * This replaces a platform `ContextMenu` (`TermuxActivity.onCreateContextMenu`). That surface could not
- * do any of what is asked of it: a `MenuItem` renders its icon only if the underlying menu builder has
- * optional icons enabled, which `Activity.onCreateContextMenu` offers no supported way to turn on; the
- * framework owns the panel's shape, corner radius and position; and a checkable item draws a check mark
- * instead of an icon. So the menu is a Compose `Popup` instead, laid out the way the app's other panels
- * already are.
+ * This replaces a platform `ContextMenu`. That surface could not do any of what is asked of it: a
+ * `MenuItem` renders its icon only if the underlying menu builder has optional icons enabled, which
+ * `Activity.onCreateContextMenu` offers no supported way to turn on; the framework owns the panel's
+ * shape, corner radius and position; and a checkable item draws a check mark instead of an icon.
  *
- * Ordering is deliberate: a destructive action (重置) is not adjacent to another one, 设置 — which leaves
- * the terminal — is last, and 会话/助手 sit together because they are the two panels.
+ * **The floating window is supplied by the caller**, which hosts this composable in a `PopupWindow`.
+ * This function must therefore draw only card content and open no window of its own: an inner
+ * `androidx.compose.ui.window.Popup` here would be a second window nested inside the first, and the
+ * theme's window-level inset call would then be addressing an activity window the content is not
+ * attached to.
+ *
+ * For the same reason this uses a plain [MaterialTheme] rather than the app's `TermuxTheme`, which
+ * sets status-bar icon appearance through `WindowCompat`: that is correct for a screen, wrong for a
+ * popup that lives in its own window.
+ *
+ * Ordering is deliberate: the destructive action (结束) sits second rather than first, 设置 — which
+ * leaves the terminal — is last, and 会话/助手 sit together because they are the two panels.
  */
 @Composable
 fun TerminalMoreMenu(
     items: List<TerminalMenuItem>,
     palette: TermuxUiColorScheme.Scheme,
-    onDismiss: () -> Unit,
 ) {
-    TermuxTheme(palette = palette) {
-        Popup(
-            onDismissRequest = onDismiss,
-            // Not focusable: focus breaks the terminal's input connection while the menu is showing,
-            // and the terminal has to stay typeable behind it.
-            properties = PopupProperties(focusable = false),
-            alignment = Alignment.BottomEnd,
-        ) {
+    val base = if (palette.isDark) darkColorScheme() else lightColorScheme()
+    val colorScheme = base.copy(
+        primary = Color(palette.primary),
+        onPrimary = Color(palette.onPrimary),
+        background = Color(palette.surface),
+        onBackground = Color(palette.onSurface),
+        surface = Color(palette.surface),
+        onSurface = Color(palette.onSurface),
+        surfaceVariant = Color(palette.surfaceVariant),
+        onSurfaceVariant = Color(palette.onSurfaceVariant),
+        outline = Color(palette.outline),
+        error = Color(palette.error),
+        onError = Color(palette.onError),
+    )
+
+    MaterialTheme(colorScheme = colorScheme) {
+        // Padding inside the window is what lifts the card off the screen edge; the window itself is
+        // wrapped to content, so the shadow has room to draw.
+        Box(modifier = Modifier.padding(12.dp)) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = Color(palette.surface),
                 contentColor = Color(palette.onSurface),
                 tonalElevation = 3.dp,
                 shadowElevation = 8.dp,
-                modifier = Modifier
-                    .widthIn(min = 180.dp)
-                    // Kept off the very edge so the card reads as floating rather than docked.
-                    .padding(12.dp),
+                modifier = Modifier.widthIn(min = 180.dp),
             ) {
                 Column(modifier = Modifier.padding(vertical = 6.dp)) {
                     items.forEach { item ->
-                        MenuRow(item = item, palette = palette, onDismiss = onDismiss)
+                        MenuRow(item = item, palette = palette)
                     }
                 }
             }
@@ -93,19 +106,17 @@ fun TerminalMoreMenu(
 private fun MenuRow(
     item: TerminalMenuItem,
     palette: TermuxUiColorScheme.Scheme,
-    onDismiss: () -> Unit,
 ) {
-    val tint = when {
-        !item.enabled -> Color(palette.onSurfaceMuted).copy(alpha = 0.45f)
-        else -> Color(palette.onSurface)
+    val tint = if (item.enabled) {
+        Color(palette.onSurface)
+    } else {
+        Color(palette.onSurfaceMuted).copy(alpha = 0.45f)
     }
-    androidx.compose.foundation.layout.Row(
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = item.enabled) {
-                onDismiss()
-                item.onClick()
-            }
+            .clickable(enabled = item.enabled) { item.onClick() }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -125,7 +136,7 @@ private fun MenuRow(
 }
 
 /**
- * The labels and icons for the six rows, so the activity only has to supply the actions.
+ * The labels and icons for the rows, so the activity only has to supply the actions.
  *
  * Kept as a function rather than inline in the activity because the labels have to resolve against the
  * activity's locale-wrapped context, and the ordering is the part that gets reviewed.

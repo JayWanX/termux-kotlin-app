@@ -172,8 +172,8 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     private var assistantGestureStartX: Float = 0f
     private var assistantGestureStartY: Float = 0f
 
-    /** The overflow card while it is showing; null when it is closed. */
-    private var terminalMoreMenu: android.widget.PopupWindow? = null
+    /** The overflow card's overlay while it is showing; null when it is closed. */
+    private var terminalMoreMenu: FrameLayout? = null
 
     /** True once the current edge gesture has moved enough to be a drag rather than a tap. */
     private var assistantGestureMoved: Boolean = false
@@ -771,27 +771,49 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
      * The popup is attached to the root relative layout rather than to the window, so it is positioned
      * relative to the terminal and disappears with the activity.
      */
+    /**
+     * Shows the terminal's overflow card.
+     *
+     * Every route into the old context menu comes here: the extra-keys MORE key, Ctrl+Alt+M, the
+     * mouse's secondary button and `onCreateOptionsMenu`. The platform menu could not carry icons or a
+     * card shape (see [com.termux.app.terminal.TerminalMoreMenu]).
+     *
+     * **The card is an overlay in the activity's own view tree, not a second window.** A `PopupWindow`
+     * hosting a `ComposeView` was the first attempt and it crashed on the tap: the popup creates its own
+     * window, the Compose view inside it has to resolve a lifecycle owner and a window context it does
+     * not inherit the way an attached child does, and `WindowCompat` calls made by the theme then
+     * address the wrong window. The two side panels solved the same problem already — they are
+     * `FrameLayout` overlays added to `activity_termux_root_relative_layout` — so the menu follows them
+     * instead of inventing a third approach.
+     */
     fun showTerminalMoreMenu() {
         val session = currentSession ?: return
         hideTerminalMoreMenu()
 
-        val root = findViewById<android.view.ViewGroup>(R.id.activity_termux_root_relative_layout)
+        val parent = findViewById<android.view.ViewGroup>(R.id.activity_termux_root_relative_layout)
             ?: return
 
-        val popup = android.widget.PopupWindow(
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply {
-            // Focusable, so a tap outside dismisses it. The popup exists only while the menu is open,
-            // so the terminal's input connection is not affected for longer than that.
-            isFocusable = true
-            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-            elevation = 0f
-            isOutsideTouchable = true
+        val palette = currentPalette()
+
+        // Full-size transparent host: it is the scrim as well as the card's container, so a tap beside
+        // the card dismisses it. Clickable for exactly that reason — otherwise the tap reaches the
+        // terminal behind.
+        val overlay = FrameLayout(this).apply {
+            layoutParams = android.widget.RelativeLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            isClickable = true
+            setOnClickListener { hideTerminalMoreMenu() }
         }
 
-        val palette = currentPalette()
         val composeView = androidx.compose.ui.platform.ComposeView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                // The card hangs from the bottom-end corner, clear of the edge by its own padding.
+                Gravity.BOTTOM or Gravity.END,
+            )
             setViewTreeLifecycleOwner(this@TermuxActivity)
             setViewTreeSavedStateRegistryOwner(this@TermuxActivity)
             setViewTreeViewModelStoreOwner(this@TermuxActivity)
@@ -800,12 +822,28 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
                     items = com.termux.app.terminal.terminalMenuItems(
                         assistantAvailable = assistantUsableCache,
                         canKill = session.isRunning,
-                        onReset = { onResetTerminalSession(session) },
-                        onKill = { showKillSessionDialog(session) },
-                        onWakeLock = { toggleKeepScreenOn() },
-                        onSessions = { toggleSessionListPanel() },
-                        onAssistant = { toggleAssistantPanel() },
+                        onReset = {
+                            hideTerminalMoreMenu()
+                            onResetTerminalSession(session)
+                        },
+                        onKill = {
+                            hideTerminalMoreMenu()
+                            showKillSessionDialog(session)
+                        },
+                        onWakeLock = {
+                            hideTerminalMoreMenu()
+                            toggleKeepScreenOn()
+                        },
+                        onSessions = {
+                            hideTerminalMoreMenu()
+                            toggleSessionListPanel()
+                        },
+                        onAssistant = {
+                            hideTerminalMoreMenu()
+                            toggleAssistantPanel()
+                        },
                         onSettings = {
+                            hideTerminalMoreMenu()
                             ActivityUtils.startActivity(
                                 this@TermuxActivity,
                                 Intent(
@@ -816,22 +854,21 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
                         },
                     ),
                     palette = palette,
-                    onDismiss = { hideTerminalMoreMenu() },
                 )
             }
         }
 
-        popup.contentView = composeView
-        popup.setOnDismissListener { terminalMoreMenu = null }
-        popup.showAtLocation(root, Gravity.BOTTOM or Gravity.END, 0, 0)
-        terminalMoreMenu = popup
+        overlay.addView(composeView)
+        parent.addView(overlay)
+        // Above the terminal and above both side panels, so it is never opened underneath one.
+        overlay.bringToFront()
+        terminalMoreMenu = overlay
     }
 
     /** Dismisses the overflow card if it is showing. */
     fun hideTerminalMoreMenu() {
-        terminalMoreMenu?.let {
-            it.setOnDismissListener(null)
-            it.dismiss()
+        terminalMoreMenu?.let { overlay ->
+            (overlay.parent as? android.view.ViewGroup)?.removeView(overlay)
         }
         terminalMoreMenu = null
     }

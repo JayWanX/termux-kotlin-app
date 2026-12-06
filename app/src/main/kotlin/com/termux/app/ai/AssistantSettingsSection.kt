@@ -97,20 +97,23 @@ class AssistantSettingsSection : OptionalSettingsSection {
 
             // A radio list, not a "tap to rotate through the presets" row.
             //
-            // Rotating had two defects: with only one usable preset it wrote nothing at all (`Custom`
-            // has an empty URL, and the old code skipped empty presets), so the row looked dead; and a
-            // row that silently changes two other fields — URL and model — when tapped once is not
-            // something a user can predict. Choosing explicitly also leaves the fields editable
-            // afterwards, which is the point of a preset: a starting point, not a lock.
+            // Two defects were fixed here. The rotate version wrote nothing when the next preset was
+            // `Custom`, whose endpoint is empty — the row looked dead. And the selection could not even
+            // be *shown* correctly: it was inferred from the endpoint, so choosing a preset with an
+            // empty endpoint left the dialog reopening on the previous one. The chosen id is stored now
+            // (see `AiConfig.presetId`), which is the only way an empty-endpoint preset can be recorded.
             SettingsChoiceItem(
                 title = stringResource(R.string.assistant_preset_title),
                 description = stringResource(R.string.assistant_preset_summary),
-                selectedValue = current.presetLabel(),
-                options = AiConfig.PRESETS.map { it.label },
+                selectedValue = current.presetId.ifEmpty { current.presetLabel() },
+                options = AiConfig.PRESETS.map { it.id },
                 dialogTitle = stringResource(R.string.assistant_preset_title),
-                onValueChange = { label ->
+                optionLabel = { id ->
+                    AiConfig.PRESETS.firstOrNull { it.id == id }?.label ?: id
+                },
+                onValueChange = { id ->
                     write { cfg ->
-                        AiConfig.PRESETS.firstOrNull { it.label == label }?.let { preset ->
+                        AiConfig.PRESETS.firstOrNull { it.id == id }?.let { preset ->
                             cfg.applyPreset(preset)
                         }
                     }

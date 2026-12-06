@@ -434,6 +434,88 @@ class SettingsWiringTest {
     }
 
     @Test
+    fun `the chosen preset is stored, not inferred from the endpoint`() {
+        // Inferring it from `apiUrl` is why "tapping Custom does nothing" was true. `Custom` carries an
+        // empty URL by design, so choosing it wrote nothing, the endpoint stayed on DeepSeek's, and the
+        // next read matched DeepSeek again — the dialog reopened with the old choice selected.
+        val config = source("AiConfig")
+        assertTrue(
+            "the preset id must be persisted",
+            config.contains("var presetId: String"),
+        )
+        assertTrue(
+            "applying a preset must record which one was chosen, even with an empty endpoint",
+            Regex("""fun applyPreset[\s\S]{0,220}presetId\s*=""").containsMatchIn(config),
+        )
+
+        // And the row must be driven by that id, not by the endpoint label.
+        val section = sources().entries
+            .first { it.key.nameWithoutExtension == "AssistantSettingsSection" }
+            .value
+        assertTrue(
+            "the row must select on the stored preset id",
+            section.contains("selectedValue = current.presetId"),
+        )
+    }
+
+    @Test
+    fun `the overflow menu opens no window of its own`() {
+        // Two failure modes, both of which crashed on the tap when the menu shipped:
+        //
+        // 1. an inner `androidx.compose.ui.window.Popup` nested inside the host window; and
+        // 2. a `PopupWindow` host at all, because the Compose view inside it resolves a lifecycle owner
+        //    and window context it does not inherit, and the theme's `WindowCompat` calls then address
+        //    the wrong window.
+        //
+        // The card is an overlay in the activity's own view tree, the way both side panels already are.
+        val menu = source("TerminalMoreMenu")
+        assertTrue(
+            "TerminalMoreMenu must not create its own Popup",
+            !menu.contains("androidx.compose.ui.window.Popup(") &&
+                !Regex("""^\s*Popup\(""", RegexOption.MULTILINE).containsMatchIn(menu),
+        )
+        assertTrue(
+            "TerminalMoreMenu must not apply the screen theme; it builds a plain MaterialTheme",
+            !menu.contains("TermuxTheme("),
+        )
+
+        val activity = source("TermuxActivity")
+        assertTrue(
+            "the menu must not be hosted in a PopupWindow",
+            !activity.contains("PopupWindow("),
+        )
+        assertTrue(
+            "the menu must be added to the activity's own view group as an overlay",
+            activity.contains("parent.addView(overlay)"),
+        )
+    }
+
+    @Test
+    fun `the report does not overlap its window transition`() {
+        // Two activities with different window backgrounds, animating at the same time, drew the mix as
+        // a white flash on the way in and out of the report.
+        val themes = listOf(
+            java.io.File("src/main/res/values/themes.xml"),
+            java.io.File("../app/src/main/res/values/themes.xml"),
+        ).firstOrNull { it.isFile }?.readText() ?: error("themes.xml not found")
+
+        val reportStyle = themes.substringAfter("""<style name="Theme.TermuxApp.Report""")
+            .substringBefore("</style>")
+        assertTrue(
+            "the report theme must disable enter-transition overlap",
+            reportStyle.contains("windowAllowEnterTransitionOverlap\">false"),
+        )
+        assertTrue(
+            "the report theme must disable return-transition overlap",
+            reportStyle.contains("windowAllowReturnTransitionOverlap\">false"),
+        )
+        assertTrue(
+            "the report theme must share the settings screen's window background",
+            reportStyle.contains("@color/surface_dark"),
+        )
+    }
+
+    @Test
     fun `every choice setting uses the same shape as the language row`() {
         // `SettingsDropdownItem` was an editable-looking bordered field, and it was the only control on
         // any page with a box drawn around it. One shape for every choice is the consistency the report

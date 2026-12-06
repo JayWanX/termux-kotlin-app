@@ -50,6 +50,9 @@ open class ReportActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         Logger.logVerbose(LOG_TAG, "onCreate")
 
+        // The night-mode delegate is what makes dialogs and the action-bar overlay resolve. It follows
+        // the app-wide setting (which this app derives from the *terminal* palette), not the system
+        // theme, so this stays consistent with every other screen.
         AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().getName(), true)
 
         setContentView(R.layout.activity_report)

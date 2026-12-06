@@ -108,9 +108,14 @@
             android:label="@string/settings_title"
             android:theme="@style/Theme.TermuxApp.Settings" />
 
+        <!--
+          The report uses the "opened from settings" theme: same window background as the settings
+          screen and no window-transition overlap, which is what removes the white flash on the way in
+          and out. See Theme.TermuxApp.Report.
+        -->
         <activity
             android:name=".shared.activities.ReportActivity"
-            android:theme="@style/Theme.TermuxApp"
+            android:theme="@style/Theme.TermuxApp.Report"
             android:documentLaunchMode="intoExisting" />
 
         <activity

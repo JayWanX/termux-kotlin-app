@@ -28,6 +28,7 @@ class AiConfig private constructor(private val context: Context) {
         private const val KEY_CONFIRM_FILE_EDITS = "confirm_file_edits"
         private const val KEY_REASONING = "reasoning"
         private const val KEY_REASONING_EFFORT = "reasoning_effort"
+        private const val KEY_PRESET_ID = "preset_id"
 
         /** Presets. All of them speak the OpenAI chat-completions protocol. */
         val PRESETS: List<Preset> = listOf(
@@ -101,6 +102,21 @@ class AiConfig private constructor(private val context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_CONFIRM_FILE_EDITS, value).apply()
 
     /**
+     * The preset the user last chose, by id.
+     *
+     * Stored rather than inferred from [apiUrl]. Inferring was the reason the row could not be changed:
+     * the `Custom` preset carries an empty URL, so choosing it wrote nothing, the endpoint stayed on
+     * DeepSeek's, and the next read matched DeepSeek again — the dialog closed with the old choice still
+     * selected, which reads as "tapping Custom does nothing".
+     *
+     * Empty means "never chosen", in which case the stored endpoint is matched against the presets as a
+     * fallback, so a configuration written before this field existed still shows the right name.
+     */
+    var presetId: String
+        get() = prefs.getString(KEY_PRESET_ID, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_PRESET_ID, value).apply()
+
+    /**
      * Whether the model may think before answering, and whether its thinking is kept at all.
      *
      * Off by default. A reasoning model spends its first seconds producing text that is not the answer,
@@ -148,8 +164,14 @@ class AiConfig private constructor(private val context: Context) {
         val model: String,
     )
 
-    /** Applies a preset's defaults, keeping the stored API key. */
+    /**
+     * Applies a preset's defaults, keeping the stored API key.
+     *
+     * The chosen id is recorded first. A preset with an empty endpoint (`Custom`) has nothing to write
+     * to [apiUrl], and without the id that choice would leave no trace at all.
+     */
     fun applyPreset(preset: Preset) {
+        presetId = preset.id
         if (preset.apiUrl.isNotBlank()) {
             apiUrl = preset.apiUrl
         }
@@ -158,9 +180,22 @@ class AiConfig private constructor(private val context: Context) {
         }
     }
 
-    /** The preset matching the current endpoint, or the custom preset. */
-    fun currentPreset(): Preset =
-        PRESETS.firstOrNull { it.apiUrl.isNotBlank() && it.apiUrl == apiUrl } ?: PRESETS.last()
+    /**
+     * The preset the user chose, or — when none was ever recorded — the one the endpoint matches.
+     *
+     * The fallback exists for a configuration written before [presetId] did; guessing from the endpoint
+     * is a reasonable second best, but it must not be the primary answer, because a preset may have an
+     * empty endpoint by design.
+     */
+    fun currentPreset(): Preset {
+        val chosen = presetId
+        if (chosen.isNotEmpty()) {
+            PRESETS.firstOrNull { it.id == chosen }?.let { return it }
+        }
+        return PRESETS.firstOrNull {
+            it.apiUrl.isNotBlank() && it.apiUrl == apiUrl
+        } ?: PRESETS.last()
+    }
 
     /**
      * A point-in-time copy of every field, for a UI that needs to observe changes.
@@ -178,6 +213,8 @@ class AiConfig private constructor(private val context: Context) {
         val confirmFileEdits: Boolean,
         val reasoning: Boolean,
         val reasoningEffort: String,
+        /** The chosen preset's id; see [AiConfig.presetId]. */
+        val presetId: String = "",
     )
 
     fun snapshot(): Snapshot = Snapshot(
@@ -189,5 +226,6 @@ class AiConfig private constructor(private val context: Context) {
         confirmFileEdits = confirmFileEdits,
         reasoning = reasoning,
         reasoningEffort = reasoningEffort,
+        presetId = presetId,
     )
 }
