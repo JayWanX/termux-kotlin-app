@@ -50,30 +50,15 @@ class SessionListPanelController(
          */
         private const val DISMISS_ARM_DELAY_MS = 250L
 
-        /**
-         * How far from its edge a drag may start and count as reaching for the panel.
-         *
-         * Wider than the assistant's old value on purpose. The system reserves roughly the outermost
-         * 20dp for Back, so the usable part of the zone begins inside that; 56dp meant most of the
-         * reachable band was eaten and the panel was fiddly to pull out. 88dp leaves a comfortable
-         * thumb-sized strip after the system's share is taken.
-         */
-        const val EDGE_ZONE_DP = 88f
-
-        /**
-         * Horizontal travel that counts as a deliberate open.
-         *
-         * Lowered together with the wider zone. A short flick from the edge is what people actually
-         * do; 18dp required a deliberate drag, and a gesture that is hard to trigger reads as broken
-         * rather than as strict.
-         */
-        const val OPEN_THRESHOLD_DP = 10f
-
-        /** Vertical travel still tolerated during an open drag. */
-        const val MAX_DRIFT_DP = 40f
-
-        /** The vertical drift must stay below this fraction of the horizontal travel. */
-        const val MAX_VERTICAL_TO_HORIZONTAL = 0.8f
+        // The gesture tuning lives in SideEdgeGesture, shared with the assistant's panel. It used to be
+        // four constants here and four more there, with nothing tying the pairs together — so the two
+        // edges could be retuned independently, and the report "the right edge is harder to trigger
+        // than the left" was the result of exactly that. What differs between the panels is only the
+        // side the gesture starts from, and PanelGesture applies that direction rather than assuming it.
+        const val EDGE_ZONE_DP = SideEdgeGesture.EDGE_ZONE_DP
+        const val OPEN_THRESHOLD_DP = SideEdgeGesture.OPEN_THRESHOLD_DP
+        const val MAX_DRIFT_DP = SideEdgeGesture.MAX_DRIFT_DP
+        const val MAX_VERTICAL_TO_HORIZONTAL = SideEdgeGesture.MAX_VERTICAL_TO_HORIZONTAL
     }
 
     /** What the panel can ask of the session client. */

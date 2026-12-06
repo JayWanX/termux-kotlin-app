@@ -163,6 +163,12 @@ class TerminalSettingsStore @Inject constructor(
             crashReportNotifications = runCatching {
                 app?.areCrashReportNotificationsEnabled(true)
             }.getOrNull() ?: TermuxSettings.Defaults.CRASH_REPORT_NOTIFICATIONS,
+            softKeyboardEnabledOnlyIfNoHardware = runCatching {
+                app?.isSoftKeyboardEnabledOnlyIfNoHardware()
+            }.getOrNull() ?: false,
+            terminalMarginAdjustment = runCatching {
+                app?.isTerminalMarginAdjustmentEnabled()
+            }.getOrNull() ?: false,
             colorSchemeName = lastSchemeName ?: TermuxSettings.Defaults.COLOR_SCHEME,
             fontName = fonts.readCurrentName(),
         )
@@ -243,6 +249,23 @@ class TerminalSettingsStore @Inject constructor(
 
     suspend fun setCrashReportNotifications(enabled: Boolean) =
         write { prefs?.setCrashReportNotificationsEnabled(enabled) }
+
+    // ---------------------------------------------- keyboard and margin adjustment
+
+    /**
+     * The two switches the deleted Terminal I/O and Terminal View screens owned.
+     *
+     * They are on [TermuxSettings]'s flow so the Termux page's rows follow their own writes. Reading the
+     * prefs object directly from the composable, which is what the page used to do, gives a value that is
+     * only ever sampled once: the toggle writes, the file changes, and nothing re-reads it.
+     */
+    suspend fun setSoftKeyboardEnabledOnlyIfNoHardware(enabled: Boolean) = write {
+        prefs?.setSoftKeyboardEnabledOnlyIfNoHardware(enabled)
+    }
+
+    suspend fun setTerminalMarginAdjustment(enabled: Boolean) = write {
+        prefs?.setTerminalMarginAdjustment(enabled)
+    }
 
     // ------------------------------------------------- layout: margins, height, caps
 

@@ -218,6 +218,14 @@
     <!-- Optional assistant -->
     <string name="assistant_menu_entry">助手</string>
     <string name="session_list_menu_entry">会话</string>
+
+    <!-- 终端溢出菜单。每行都带图标，文字只需点出动作。 -->
+    <string name="terminal_menu_reset">重置</string>
+    <string name="terminal_menu_finish">结束</string>
+    <string name="terminal_menu_wake_lock">唤醒锁</string>
+    <string name="terminal_menu_sessions">会话</string>
+    <string name="terminal_menu_assistant">助手</string>
+    <string name="terminal_menu_settings">设置</string>
     <string name="assistant_not_configured">助手已禁用或尚未配置。请在 设置 → 终端 → 助手 中启用。</string>
     <string name="assistant_open_failed">无法打开助手。详情请查看 logcat。</string>
     <string name="assistant_preferences_title">助手</string>

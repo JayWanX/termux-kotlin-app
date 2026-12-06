@@ -116,14 +116,13 @@ fun SettingsNavigation(
         startDestination = SettingsDestination.Main.route,
     ) {
         composable(SettingsDestination.Main.route) {
-            SettingsScreen(
+            SettingsScreenContent(
                 onNavigateBack = onNavigateBack,
                 onNavigateToAppearance = { navController.navigate(SettingsDestination.Appearance.route) },
                 onNavigateToTerminal = { navController.navigate(SettingsDestination.Terminal.route) },
                 onNavigateToAssistant = { navController.navigate(SettingsDestination.Assistant.route) },
                 onNavigateToTermux = { navController.navigate(SettingsDestination.Termux.route) },
                 onNavigateToPlugins = { navController.navigate(SettingsDestination.Plugins.route) },
-                onNavigateToAbout = { navController.navigate(SettingsDestination.About.route) },
             )
         }
 
@@ -146,10 +145,6 @@ fun SettingsNavigation(
         composable(SettingsDestination.Assistant.route) {
             AssistantScreen(onNavigateBack = { navController.popBackStack() })
         }
-
-        composable(SettingsDestination.About.route) {
-            AboutScreen(onNavigateBack = { navController.popBackStack() })
-        }
     }
 }
 
@@ -161,5 +156,4 @@ sealed class SettingsDestination(val route: String) {
     data object Termux : SettingsDestination("settings_termux")
     data object Plugins : SettingsDestination("settings_plugins")
     data object Assistant : SettingsDestination("settings_assistant")
-    data object About : SettingsDestination("settings_about")
 }

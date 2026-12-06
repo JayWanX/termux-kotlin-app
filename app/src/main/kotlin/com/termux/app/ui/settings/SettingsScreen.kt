@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.termux.R
 import com.termux.app.locale.AppLocaleManager
 import com.termux.app.ui.settings.components.SettingsClickableItem
@@ -29,44 +28,16 @@ import com.termux.app.ui.settings.components.SettingsDivider
  * and turned Language into a page of its own that could not actually apply the choice.
  *
  * Seven rows, in this order: Language (inline dropdown), Appearance, Terminal, Assistant, Termux,
- * Plugins, About. Each of the six below Language opens a page, and **those pages lay their contents out
- * flat** — nothing there is folded behind a chevron.
+ * Plugins, About. Each of the six below Language opens a page — except About, which opens the report
+ * directly — and **those pages lay their contents out flat**; nothing there is folded behind a chevron.
  *
  * Termux is not a plugin. It is this app's own preference screens, which 606ffde grouped under a
  * "Termux" entry of its own; the plugins are the separate Termux:API/Float/Tasker/Widget apps, and they
  * live under the Plugins entry.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SettingsScreen(
-    onNavigateBack: () -> Unit,
-    onNavigateToAppearance: () -> Unit = {},
-    onNavigateToTerminal: () -> Unit = {},
-    onNavigateToAssistant: () -> Unit = {},
-    onNavigateToTermux: () -> Unit = {},
-    onNavigateToPlugins: () -> Unit = {},
-    onNavigateToAbout: () -> Unit = {},
-) {
-    val viewModel: SettingsViewModel = hiltViewModel()
-    val settings by viewModel.settings.collectAsState()
-
-    SettingsScreenContent(
-        onNavigateBack = onNavigateBack,
-        onNavigateToAppearance = onNavigateToAppearance,
-        onNavigateToTerminal = onNavigateToTerminal,
-        onNavigateToAssistant = onNavigateToAssistant,
-        onNavigateToTermux = onNavigateToTermux,
-        onNavigateToPlugins = onNavigateToPlugins,
-        onNavigateToAbout = onNavigateToAbout,
-        toolbarVisible = settings?.toolbarVisible,
-    )
-}
-
-/**
- * The screen's body, without the ViewModel.
  *
- * Split out so it can be composed with a fixed snapshot in a test: the row list and its margin are the
- * subject, and they need no injected store to be drawn.
+ * One composable, no ViewModel: the page's only state is the stored language tag, which the language row
+ * reads itself. It had a `hiltViewModel()` wrapper that existed solely to pass `toolbarVisible` down to
+ * a parameter nothing read.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,9 +48,6 @@ fun SettingsScreenContent(
     onNavigateToAssistant: () -> Unit = {},
     onNavigateToTermux: () -> Unit = {},
     onNavigateToPlugins: () -> Unit = {},
-    onNavigateToAbout: () -> Unit = {},
-    /** Only used to label the language row; null while the first read is still in flight. */
-    toolbarVisible: Boolean? = null,
 ) {
     val context = LocalContext.current
 
@@ -161,7 +129,9 @@ fun SettingsScreenContent(
                 SettingsClickableItem(
                     title = stringResource(R.string.about_preference_title),
                     description = stringResource(R.string.settings_category_about_description),
-                    onClick = onNavigateToAbout,
+                    // Straight to the report. There used to be a `settings_about` destination holding a
+                    // single row that opened it — a page whose entire content was one more tap.
+                    onClick = { openAboutReport(context) },
                     icon = Icons.Default.Info,
                 )
             }

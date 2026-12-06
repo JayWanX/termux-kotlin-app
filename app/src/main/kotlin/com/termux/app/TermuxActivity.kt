@@ -51,8 +51,12 @@ import com.termux.shared.view.ViewUtils
 import com.termux.terminal.TerminalSession
 import com.termux.view.TerminalView
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.launch
 import com.termux.app.terminal.PanelSide
+import com.termux.app.terminal.SideEdgeGesture
 import com.termux.app.terminal.SessionListPanelController
 import com.termux.app.terminal.SessionPanelMetrics
 import com.termux.app.terminal.TerminalControlImpl
@@ -167,6 +171,9 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     /** Where the current edge swipe began, and whether one is in progress. */
     private var assistantGestureStartX: Float = 0f
     private var assistantGestureStartY: Float = 0f
+
+    /** The overflow card while it is showing; null when it is closed. */
+    private var terminalMoreMenu: android.widget.PopupWindow? = null
 
     /** True once the current edge gesture has moved enough to be a drag rather than a tap. */
     private var assistantGestureMoved: Boolean = false
@@ -727,58 +734,19 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
         mLastToast?.show()
     }
 
+    /**
+     * Long-press and the mouse's secondary button reach the overflow card, not a framework menu.
+     *
+     * These routes arrive through `ContextMenu` because that is what `TerminalView.showContextMenu()`
+     * raises. Building rows into it would put the old framework menu back on screen next to the card,
+     * so the callback refuses to populate anything and opens the card instead. `onContextItemSelected`
+     * keeps only the two autofill entries, which nothing else offers.
+     */
     override fun onCreateContextMenu(menu: ContextMenu, v: View, menuInfo: ContextMenuInfo?) {
-        val currentSession = currentSession ?: return
-
-        val autoFillEnabled = mTerminalView.isAutoFillEnabled
-
-        // No "share selected text" entry.
-        //
-        // It was gated on `storedSelectedText`, which only the selection toolbar's "Select URL" action
-        // ever sets and which nothing clears until a context menu has been opened and closed. So it
-        // appeared at random, long after the selection that produced it was gone — exactly the
-        // "sometimes a Share entry shows up for no reason" report. The entry was redundant anyway:
-        // selecting text already offers Copy in its own toolbar, which is the way text leaves this
-        // screen.
-        if (autoFillEnabled) {
-            menu.add(Menu.NONE, CONTEXT_MENU_AUTOFILL_USERNAME, Menu.NONE, R.string.action_autofill_username)
-        }
-        if (autoFillEnabled) {
-            menu.add(Menu.NONE, CONTEXT_MENU_AUTOFILL_PASSWORD, Menu.NONE, R.string.action_autofill_password)
-        }
-        menu.add(Menu.NONE, CONTEXT_MENU_RESET_TERMINAL_ID, Menu.NONE, R.string.action_reset_terminal)
-        menu.add(
-            Menu.NONE, CONTEXT_MENU_KILL_PROCESS_ID, Menu.NONE,
-            resources.getString(R.string.action_kill_process, currentSession.getPid())
-        ).isEnabled = currentSession.isRunning
-        menu.add(Menu.NONE, CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON, Menu.NONE, R.string.action_toggle_keep_screen_on)
-            .isCheckable = true
-        menu.findItem(CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON)?.isChecked = mPreferences?.shouldKeepScreenOn() == true
-        // The assistant entry only exists when the user has enabled and configured it. This must not
-        // consult aiPanelController: that is null until the panel is first opened, so gating on it
-        // would leave the entry permanently unreachable.
-        //
-        // It is listed before Settings because the assistant is an action taken on this terminal,
-        // while Settings leaves the terminal behind; the two entries the user actually alternates
-        // between end up adjacent instead of separated by a navigation item.
-        if (com.termux.app.ai.AiConfig.get(this).isUsable()) {
-            menu.add(Menu.NONE, CONTEXT_MENU_ASSISTANT_ID, Menu.NONE, R.string.assistant_menu_entry)
-        }
-        // The session list lives in the panel now, so the menu needs an entry: the extra-keys bar is the
-        // other way in, and that can be hidden in settings.
-        menu.add(Menu.NONE, CONTEXT_MENU_SESSIONS_ID, Menu.NONE, R.string.session_list_menu_entry)
-        menu.add(Menu.NONE, CONTEXT_MENU_SETTINGS_ID, Menu.NONE, R.string.action_open_settings)
-    }
-
-    /** Hook system menu to show context menu instead. */
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        mTerminalView.showContextMenu()
-        return false
+        showTerminalMoreMenu()
     }
 
     override fun onContextItemSelected(item: MenuItem): Boolean {
-        val session = currentSession
-
         return when (item.itemId) {
             CONTEXT_MENU_AUTOFILL_USERNAME -> {
                 mTerminalView.requestAutoFillUsername()
@@ -788,38 +756,90 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
                 mTerminalView.requestAutoFillPassword()
                 true
             }
-            CONTEXT_MENU_RESET_TERMINAL_ID -> {
-                onResetTerminalSession(session)
-                true
-            }
-            CONTEXT_MENU_KILL_PROCESS_ID -> {
-                showKillSessionDialog(session)
-                true
-            }
-            CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON -> {
-                toggleKeepScreenOn()
-                true
-            }
-            CONTEXT_MENU_SETTINGS_ID -> {
-                // The Compose settings screen owns everything the terminal honours: font size, toolbar,
-                // bell, keys, margins. It was written and never registered, so this menu used to open
-                // only the app-level preference screens, where most of those switches do not exist.
-                ActivityUtils.startActivity(
-                    this,
-                    Intent(this, com.termux.app.ui.settings.ComposeSettingsActivity::class.java),
-                )
-                true
-            }
-            CONTEXT_MENU_ASSISTANT_ID -> {
-                toggleAssistantPanel()
-                true
-            }
-            CONTEXT_MENU_SESSIONS_ID -> {
-                toggleSessionListPanel()
-                true
-            }
             else -> super.onContextItemSelected(item)
         }
+    }
+
+    /**
+     * Shows the terminal's overflow card.
+     *
+     * Every route into the old context menu now comes here: the extra-keys MORE key, Ctrl+Alt+M, the
+     * mouse's secondary button and `onCreateOptionsMenu`. The platform menu could not carry icons or a
+     * card shape (see [com.termux.app.terminal.TerminalMoreMenu]), so the menu is one `PopupWindow`
+     * hosting a Compose view instead, anchored to the bottom-end of the root.
+     *
+     * The popup is attached to the root relative layout rather than to the window, so it is positioned
+     * relative to the terminal and disappears with the activity.
+     */
+    fun showTerminalMoreMenu() {
+        val session = currentSession ?: return
+        hideTerminalMoreMenu()
+
+        val root = findViewById<android.view.ViewGroup>(R.id.activity_termux_root_relative_layout)
+            ?: return
+
+        val popup = android.widget.PopupWindow(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply {
+            // Focusable, so a tap outside dismisses it. The popup exists only while the menu is open,
+            // so the terminal's input connection is not affected for longer than that.
+            isFocusable = true
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            elevation = 0f
+            isOutsideTouchable = true
+        }
+
+        val palette = currentPalette()
+        val composeView = androidx.compose.ui.platform.ComposeView(this).apply {
+            setViewTreeLifecycleOwner(this@TermuxActivity)
+            setViewTreeSavedStateRegistryOwner(this@TermuxActivity)
+            setViewTreeViewModelStoreOwner(this@TermuxActivity)
+            setContent {
+                com.termux.app.terminal.TerminalMoreMenu(
+                    items = com.termux.app.terminal.terminalMenuItems(
+                        assistantAvailable = assistantUsableCache,
+                        canKill = session.isRunning,
+                        onReset = { onResetTerminalSession(session) },
+                        onKill = { showKillSessionDialog(session) },
+                        onWakeLock = { toggleKeepScreenOn() },
+                        onSessions = { toggleSessionListPanel() },
+                        onAssistant = { toggleAssistantPanel() },
+                        onSettings = {
+                            ActivityUtils.startActivity(
+                                this@TermuxActivity,
+                                Intent(
+                                    this@TermuxActivity,
+                                    com.termux.app.ui.settings.ComposeSettingsActivity::class.java,
+                                ),
+                            )
+                        },
+                    ),
+                    palette = palette,
+                    onDismiss = { hideTerminalMoreMenu() },
+                )
+            }
+        }
+
+        popup.contentView = composeView
+        popup.setOnDismissListener { terminalMoreMenu = null }
+        popup.showAtLocation(root, Gravity.BOTTOM or Gravity.END, 0, 0)
+        terminalMoreMenu = popup
+    }
+
+    /** Dismisses the overflow card if it is showing. */
+    fun hideTerminalMoreMenu() {
+        terminalMoreMenu?.let {
+            it.setOnDismissListener(null)
+            it.dismiss()
+        }
+        terminalMoreMenu = null
+    }
+
+    /** Hook system menu to show the overflow card instead. */
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        showTerminalMoreMenu()
+        return false
     }
 
     override fun onContextMenuClosed(menu: Menu) {
@@ -1265,6 +1285,27 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     )
 
     /**
+     * Whether the assistant is configured well enough to open, cached.
+     *
+     * [com.termux.app.ai.AiConfig] reads through `EncryptedSharedPreferences`, which decrypts on each
+     * field access. Asking it from `beginEdgeGesture` meant a synchronous decrypt — on the main thread,
+     * inside `dispatchTouchEvent`, once per finger-down. That is the reason the right edge felt slower
+     * to respond than the left: both edges use the same thresholds, but only one of them paid this cost
+     * before the drag had even been scored.
+     *
+     * Refreshed when the activity resumes and whenever the assistant's settings may have changed, which
+     * covers every way the answer can move while this activity exists.
+     */
+    @Volatile
+    private var assistantUsableCache: Boolean = false
+
+    private fun refreshAssistantUsableCache() {
+        assistantUsableCache = runCatching {
+            com.termux.app.ai.AiConfig.get(this).isUsable()
+        }.getOrDefault(false)
+    }
+
+    /**
      * Offers both screen edges to their panels: left to the session list, right to the assistant.
      *
      * The observer is installed on the root view rather than the relative layout. A touch listener on a
@@ -1426,8 +1467,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
             startX = startX,
             rootWidthPx = rootWidth,
             innerWidthPx = dp(ASSISTANT_EDGE_GESTURE_INNER_DP).toFloat(),
-        ) && aiPanelController?.isVisible() != true &&
-            com.termux.app.ai.AiConfig.get(this).isUsable()
+        ) && aiPanelController?.isVisible() != true && assistantUsableCache
 
         val sessionPanel = sessionListPanel()
         val sessionWanted = sessionPanel != null &&
@@ -1463,9 +1503,19 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
      */
     private fun syncGestureExclusion() {
         val root = mTermuxActivityRootView ?: return
-        val usable = com.termux.app.ai.AiConfig.get(this).isUsable()
-        root.gestureExclusionWidth = if (usable) dp(ASSISTANT_EDGE_GESTURE_WIDTH_DP) else 0
-        root.gestureExclusionWidthLeft = dp(SESSION_LIST_EDGE_GESTURE_WIDTH_DP)
+        refreshAssistantUsableCache()
+        // Claimed whenever the assistant entry is switched on, even before it is fully configured.
+        //
+        // The exclusion used to be released entirely while the assistant was unusable, which handed the
+        // whole right edge back to the system Back gesture. The left edge has no such condition —
+        // `termuxService != null` is effectively permanent — so the two edges behaved differently for a
+        // user who had turned the assistant on and not yet filled in the form, which is precisely when
+        // they are most likely to be opening settings.
+        val enabled = runCatching {
+            com.termux.app.ai.AiConfig.get(this).enabled
+        }.getOrDefault(false)
+        root.gestureExclusionWidth = if (enabled) dp(SideEdgeGesture.EXCLUSION_WIDTH_DP) else 0
+        root.gestureExclusionWidthLeft = dp(SideEdgeGesture.EXCLUSION_WIDTH_DP)
     }
 
     /**
@@ -1729,77 +1779,24 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
     companion object {
         private const val CONTEXT_MENU_AUTOFILL_USERNAME = 11
         private const val CONTEXT_MENU_AUTOFILL_PASSWORD = 2
-        private const val CONTEXT_MENU_RESET_TERMINAL_ID = 3
-        private const val CONTEXT_MENU_KILL_PROCESS_ID = 4
-        private const val CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON = 6
-        private const val CONTEXT_MENU_SETTINGS_ID = 8
-        private const val CONTEXT_MENU_ASSISTANT_ID = 9
-        private const val CONTEXT_MENU_SESSIONS_ID = 12
 
         /**
-         * Width of the strip the app keeps for itself, in dp.
+         * The gesture tuning, shared with the session list panel.
          *
-         * Equal to [ASSISTANT_EDGE_GESTURE_INNER_DP] on purpose. The exclusion is what stops the system
-         * from turning a leftward swipe into Back, so a strip narrower than the accepted start zone
-         * leaves a band where the gesture is seen by the app but the system still claims the outermost
-         * part — which is exactly the "I swiped left to open the assistant and the app exited" report.
-         * Claiming the whole zone keeps one rule instead of two that disagree.
+         * These used to be four constants here and four independent copies in
+         * `SessionListPanelController`, with nothing tying the pairs together. They matched by luck, not
+         * by construction; a change to one side left the other behind, which is what "the right edge is
+         * harder to trigger than the left" was. Both now read [com.termux.app.terminal.SideEdgeGesture],
+         * so there is only one set of numbers to change and no second copy to forget.
          */
-        private const val ASSISTANT_EDGE_GESTURE_WIDTH_DP = 88
+        private val ASSISTANT_EDGE_GESTURE_WIDTH_DP = SideEdgeGesture.EXCLUSION_WIDTH_DP
+        private val ASSISTANT_EDGE_GESTURE_INNER_DP = SideEdgeGesture.EDGE_ZONE_DP.toInt()
+        private val ASSISTANT_EDGE_GESTURE_MIN_HORIZONTAL_RATIO =
+            SideEdgeGesture.MAX_VERTICAL_TO_HORIZONTAL
+        private val ASSISTANT_EDGE_GESTURE_THRESHOLD_DP = SideEdgeGesture.OPEN_THRESHOLD_DP.toInt()
+        private val ASSISTANT_EDGE_GESTURE_MAX_DRIFT_DP = SideEdgeGesture.MAX_DRIFT_DP.toInt()
 
-        /**
-         * How far from the right edge a drag may still start and count as an edge gesture.
-         *
-         * Wider than the system's own gesture zone on purpose. The system intercepts roughly the
-         * outermost 20dp, and an app can only reclaim part of that edge via a gesture exclusion the
-         * platform caps at 200dp of height — so a swipe starting at the top or bottom of the screen is
-         * lost as Back. Extending the accepted start zone inwards means the gesture works everywhere,
-         * without depending on an exclusion that only partially applies.
-         *
-         * 88dp rather than 56dp because the zone is also the target the user aims at: at 56dp most of
-         * the band was consumed by the system's share and the panel was fiddly to pull out. The
-         * horizontal-dominance check below is what keeps the extra width from opening the panel during
-         * a scroll, so width here costs nothing but reach.
-         */
-        private const val ASSISTANT_EDGE_GESTURE_INNER_DP = 88
-
-        /**
-         * The vertical drift must stay below this fraction of the horizontal travel.
-         *
-         * The absolute drift ceiling alone is not enough once the zone is this wide: a drag that moves
-         * 30dp across and 25dp down stays under a 40dp ceiling but is a scroll, not a reach for the
-         * edge. Requiring the horizontal component to dominate separates the two.
-         */
-        private const val ASSISTANT_EDGE_GESTURE_MIN_HORIZONTAL_RATIO = 0.8f
-
-        /**
-         * Horizontal distance that counts as a deliberate swipe.
-         *
-         * Was 40dp, which combined with a narrow strip made the gesture need a long, perfectly
-         * horizontal drag. 18dp was a flick but still asked for a measured movement; 10dp is the
-         * shortest travel that cannot be confused with a tap, so the panel comes out on the gesture the
-         * hand was already making. The vertical-drift ceiling below is what keeps it from firing during
-         * a scroll.
-         */
-        private const val ASSISTANT_EDGE_GESTURE_THRESHOLD_DP = 10
-
-        /**
-         * Vertical travel still tolerated during a horizontal edge swipe.
-         *
-         * Without this the relaxed threshold would open the panel on the diagonal opening of a scroll
-         * that happened to start near the right edge.
-         */
-        private const val ASSISTANT_EDGE_GESTURE_MAX_DRIFT_DP = 40
-
-        /**
-         * Width of the left-edge strip the session list panel claims, in dp.
-         *
-         * Matches the assistant's zone so both edges feel the same to hit. Claiming it costs the system's
-         * Back gesture on that strip, which is the trade the panel makes deliberately: the gesture is
-         * what the user is reaching for there, and Back is still available from the system bar and the
-         * panel closes on Back first.
-         */
-        private const val SESSION_LIST_EDGE_GESTURE_WIDTH_DP = 88
+        private val SESSION_LIST_EDGE_GESTURE_WIDTH_DP = SideEdgeGesture.EXCLUSION_WIDTH_DP
 
         /**
          * Width of the strip that accepts the double-tap shortcut, in dp.

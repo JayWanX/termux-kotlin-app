@@ -4,9 +4,11 @@ import android.graphics.Typeface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -26,6 +28,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.termux.R
 import com.termux.app.ui.settings.data.CursorStyle
 import com.termux.app.ui.settings.data.TermuxSettings
+import kotlin.math.roundToInt
 
 /**
  * The appearance screen: colours, fonts and cursor.
@@ -82,8 +85,10 @@ fun AppearanceScreenContent(
     onFontSizeChanged: (Int) -> Unit = {},
     onCursorBlinkChanged: (Boolean) -> Unit = {},
     onCursorStyleChanged: (CursorStyle) -> Unit = {},
+    /** Which tab to open on. Only the screenshot tests pass anything but the first. */
+    initialTab: Int = 0,
 ) {
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(initialTab) }
 
     Scaffold(
         topBar = {
@@ -143,12 +148,18 @@ fun AppearanceScreenContent(
                         fonts = fonts,
                         currentFont = currentSettings.fontName,
                         currentSize = currentSettings.fontSize,
+                        currentScheme = schemes.firstOrNull {
+                            it.name == currentSettings.colorSchemeName
+                        } ?: schemes.firstOrNull(),
                         typefaceOf = typefaceOf,
                         onFontSelected = onFontSelected,
                         onSizeChanged = onFontSizeChanged,
                     )
                     else -> CursorSettingsTab(
                         settings = currentSettings,
+                        currentScheme = schemes.firstOrNull {
+                            it.name == currentSettings.colorSchemeName
+                        } ?: schemes.firstOrNull(),
                         onCursorBlinkChanged = onCursorBlinkChanged,
                         onCursorStyleChanged = onCursorStyleChanged,
                     )
@@ -350,20 +361,46 @@ private fun FontsTab(
     fonts: List<com.termux.app.styling.TerminalFonts.Entry>,
     currentFont: String,
     currentSize: Int,
+    currentScheme: com.termux.app.styling.ColorScheme?,
     typefaceOf: (String) -> Typeface?,
     onFontSelected: (String) -> Unit,
     onSizeChanged: (Int) -> Unit,
 ) {
+    // The terminal stores a **pixel** size (`Paint.textSize` takes pixels straight from it), while the
+    // slider and its label speak in sp. Rendering the stored number as sp drew 33 as "33sp" and stored
+    // "32sp" as 32px, so the preview and the terminal disagreed with each other by the display density
+    // — the "the font looks half the size it used to" report.
+    //
+    // Converted with `density`, not `scaledDensity`: the terminal's own default is computed in dip
+    // (`TermuxAppSharedPreferences.getDefaultFontSizes`), and a user who enlarges system text settings
+    // should not get a terminal that doubles.
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    // Clamped to the slider's own bounds. A stored pixel value outside them — the terminal allows up
+    // to 256px — would otherwise be shown in the label while the thumb sat pinned at the end of the
+    // track, so the number and the control disagreed.
+    val sizeSp = (currentSize / density).roundToInt().coerceIn(8, 32)
+
+    val previewBackground = currentScheme?.background?.let {
+        androidx.compose.ui.graphics.Color(it)
+    } ?: MaterialTheme.colorScheme.surface
+    val previewForeground = currentScheme?.foreground?.let {
+        androidx.compose.ui.graphics.Color(it)
+    } ?: MaterialTheme.colorScheme.onSurface
+
+    // The size control is local while the thumb is down: onValueChange fires once per frame and every
+    // write broadcasts a settings reload, so committing per frame would rebuild the terminal throughout
+    // the drag. Keyed on the stored sp value so an external change resets the local one.
+    //
+    // Hoisted above the list because the glyph sample below has to render at the same size the slider
+    // is showing — including while the thumb is mid-drag, which is what makes the preview a preview.
+    var previewSp by remember(sizeSp) { mutableFloatStateOf(sizeSp.toFloat()) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // The size control is local while the thumb is down: onValueChange fires once per frame and
-        // every write broadcasts a settings reload, so committing per frame would rebuild the terminal
-        // throughout the drag. Keyed on the stored size so an external change resets the local value.
         item {
-            var size by remember(currentSize) { mutableFloatStateOf(currentSize.toFloat()) }
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -372,12 +409,16 @@ private fun FontsTab(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(stringResource(R.string.styling_font_size), style = MaterialTheme.typography.titleMedium)
-                        Text("${size.toInt()}sp", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                        Text("${previewSp.toInt()}sp", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                     }
                     Slider(
-                        value = size,
-                        onValueChange = { size = it },
-                        onValueChangeFinished = { onSizeChanged(size.toInt()) },
+                        value = previewSp,
+                        onValueChange = { previewSp = it },
+                        // sp -> px on the way out, so what the terminal renders is the size the label
+                        // promised.
+                        onValueChangeFinished = {
+                            onSizeChanged((previewSp * density).roundToInt())
+                        },
                         valueRange = 8f..32f,
                         steps = 23,
                         modifier = Modifier.fillMaxWidth(),
@@ -393,19 +434,30 @@ private fun FontsTab(
             }
         }
 
-        // The 606ffde glyph sample, drawn in the font that is actually selected.
+        // The glyph sample, drawn in the font that is actually selected, over the palette the terminal
+        // is using. It was hardcoded black-on-white, which read as a hole punched in a light theme.
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(androidx.compose.ui.graphics.Color.Black)
+                        .background(previewBackground)
                         .padding(16.dp),
                 ) {
                     val face = typefaceOf(currentFont)?.let { FontFamily(it) } ?: FontFamily.Monospace
-                    Text("ABCDEFGHIJKLMNOPQRSTUVWXYZ", color = androidx.compose.ui.graphics.Color.White, fontFamily = face, fontSize = currentSize.sp)
-                    Text("abcdefghijklmnopqrstuvwxyz", color = androidx.compose.ui.graphics.Color.White, fontFamily = face, fontSize = currentSize.sp)
-                    Text("0123456789 !@#$%^&*()_+-=", color = androidx.compose.ui.graphics.Color.White, fontFamily = face, fontSize = currentSize.sp)
+                    val sampleSize = previewSp.toInt().sp
+                    // Horizontal scroll, not wrapping. A wrapped monospace sample reads as broken: the
+                    // letters reflow and the line count changes with the size, so comparing two sizes
+                    // means reading two different shapes. Held on one line each, the sample is a ruler.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        Text("ABCDEFGHIJKLMNOPQRSTUVWXYZ", color = previewForeground, fontFamily = face, fontSize = sampleSize, softWrap = false)
+                        Text("abcdefghijklmnopqrstuvwxyz", color = previewForeground, fontFamily = face, fontSize = sampleSize, softWrap = false)
+                        Text("0123456789 !@#$%^&*()_+-=", color = previewForeground, fontFamily = face, fontSize = sampleSize, softWrap = false)
+                    }
                 }
             }
         }
@@ -422,18 +474,24 @@ private fun FontsTab(
             FontCard(
                 font = font,
                 isSelected = font.name == currentFont,
-                typefaceOf = typefaceOf,
                 onClick = { onFontSelected(font.name) },
             )
         }
     }
 }
 
+/**
+ * One font in the list: its name and whether it is built in. Nothing else.
+ *
+ * This used to draw a per-font glyph sample under the name. Every row in the list is the same
+ * sentence in a different face, which is more noise than help once the large sample above is already
+ * showing the selected font at its real size, and it made six rows tall enough to need scrolling for
+ * what is a one-tap choice.
+ */
 @Composable
 private fun FontCard(
     font: com.termux.app.styling.TerminalFonts.Entry,
     isSelected: Boolean,
-    typefaceOf: (String) -> Typeface?,
     onClick: () -> Unit,
 ) {
     Card(
@@ -447,27 +505,32 @@ private fun FontCard(
             ),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Text(
+                font.displayName,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+
+            if (font.isBundled) {
+                // Only the bundled face is labelled. "Custom" on every third-party font is a word that
+                // repeats down the list without telling anyone anything.
                 Text(
-                    font.displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    stringResource(
-                        if (font.isBundled) R.string.styling_font_builtin else R.string.styling_font_custom,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
+                    stringResource(R.string.styling_font_builtin),
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outline,
+                            RoundedCornerShape(4.dp),
+                        )
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
-                Text(
-                    "Ag 明明 █ 0123",
-                    fontFamily = typefaceOf(font.name)?.let { FontFamily(it) } ?: FontFamily.Monospace,
-                    fontSize = 20.sp,
-                )
+                Spacer(Modifier.width(12.dp))
             }
 
             if (isSelected) {
@@ -481,10 +544,18 @@ private fun FontCard(
     }
 }
 
-/** Cursor and bell, in the same Card layout the 606ffde styling screen used. */
+/**
+ * Cursor style, in the same Card layout the 606ffde styling screen used.
+ *
+ * The bell switch that used to sit at the bottom is gone. Bell and vibration are terminal *behaviour*,
+ * and the Terminal page already carries both switches, wired to the one property they share. Repeating
+ * one of them here meant the same setting had two controls in two places, and this copy was disabled —
+ * a control that looks like a setting and cannot change anything is worse than its absence.
+ */
 @Composable
 private fun CursorSettingsTab(
     settings: TermuxSettings,
+    currentScheme: com.termux.app.styling.ColorScheme?,
     onCursorBlinkChanged: (Boolean) -> Unit,
     onCursorStyleChanged: (CursorStyle) -> Unit,
 ) {
@@ -511,25 +582,8 @@ private fun CursorSettingsTab(
         item {
             CursorStyleSelector(
                 currentStyle = settings.cursorStyle,
+                scheme = currentScheme,
                 onStyleSelected = onCursorStyleChanged,
-            )
-        }
-        item {
-            Text(
-                stringResource(R.string.styling_bell),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-        }
-        item {
-            // Bell and vibration are two switches over one property, so both are written together by
-            // the store; the VM's setters already carry the paired value.
-            SettingsCardSwitch(
-                title = stringResource(R.string.styling_bell_enabled_title),
-                description = stringResource(R.string.styling_bell_enabled_description),
-                checked = settings.bellEnabled,
-                onCheckedChange = { /* wired through the terminal screen's bell switch */ },
-                enabled = false,
             )
         }
     }
@@ -567,8 +621,17 @@ private fun SettingsCardSwitch(
 @Composable
 private fun CursorStyleSelector(
     currentStyle: CursorStyle,
+    scheme: com.termux.app.styling.ColorScheme?,
     onStyleSelected: (CursorStyle) -> Unit,
 ) {
+    // The little cursor swatches are drawn over the palette's own background and cursor colour, not
+    // over hardcoded black and white: "block, underline, bar" is a shape question, but a black square
+    // on a light theme reads as an empty box.
+    val swatchBackground = scheme?.background?.let { androidx.compose.ui.graphics.Color(it) }
+        ?: MaterialTheme.colorScheme.surfaceVariant
+    val swatchInk = scheme?.cursor?.let { androidx.compose.ui.graphics.Color(it) }
+        ?: MaterialTheme.colorScheme.onSurface
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(stringResource(R.string.styling_cursor_style), style = MaterialTheme.typography.titleMedium)
@@ -578,6 +641,8 @@ private fun CursorStyleSelector(
                     name = stringResource(R.string.styling_cursor_block),
                     style = CursorStyle.BLOCK,
                     isSelected = currentStyle == CursorStyle.BLOCK,
+                    background = swatchBackground,
+                    ink = swatchInk,
                     onClick = { onStyleSelected(CursorStyle.BLOCK) },
                     modifier = Modifier.weight(1f),
                 )
@@ -585,6 +650,8 @@ private fun CursorStyleSelector(
                     name = stringResource(R.string.styling_cursor_underline),
                     style = CursorStyle.UNDERLINE,
                     isSelected = currentStyle == CursorStyle.UNDERLINE,
+                    background = swatchBackground,
+                    ink = swatchInk,
                     onClick = { onStyleSelected(CursorStyle.UNDERLINE) },
                     modifier = Modifier.weight(1f),
                 )
@@ -592,6 +659,8 @@ private fun CursorStyleSelector(
                     name = stringResource(R.string.styling_cursor_bar),
                     style = CursorStyle.BAR,
                     isSelected = currentStyle == CursorStyle.BAR,
+                    background = swatchBackground,
+                    ink = swatchInk,
                     onClick = { onStyleSelected(CursorStyle.BAR) },
                     modifier = Modifier.weight(1f),
                 )
@@ -605,6 +674,8 @@ private fun CursorStyleOption(
     name: String,
     style: CursorStyle,
     isSelected: Boolean,
+    background: androidx.compose.ui.graphics.Color,
+    ink: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -624,20 +695,20 @@ private fun CursorStyleOption(
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .background(androidx.compose.ui.graphics.Color.Black)
+                    .background(background)
                     .padding(4.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 when (style) {
                     CursorStyle.BLOCK ->
-                        Box(Modifier.size(16.dp).background(androidx.compose.ui.graphics.Color.White))
+                        Box(Modifier.size(16.dp).background(ink))
                     CursorStyle.UNDERLINE ->
                         Box(
                             Modifier
                                 .width(16.dp)
                                 .height(2.dp)
                                 .align(Alignment.BottomCenter)
-                                .background(androidx.compose.ui.graphics.Color.White),
+                                .background(ink),
                         )
                     CursorStyle.BAR ->
                         Box(
@@ -645,7 +716,7 @@ private fun CursorStyleOption(
                                 .width(2.dp)
                                 .height(16.dp)
                                 .align(Alignment.CenterStart)
-                                .background(androidx.compose.ui.graphics.Color.White),
+                                .background(ink),
                         )
                 }
             }

@@ -191,6 +191,14 @@ class SettingsViewModel @Inject constructor(
         settingsStore.setCrashReportNotifications(enabled)
     }
 
+    fun setSoftKeyboardEnabledOnlyIfNoHardware(enabled: Boolean) = launchWrite {
+        settingsStore.setSoftKeyboardEnabledOnlyIfNoHardware(enabled)
+    }
+
+    fun setTerminalMarginAdjustment(enabled: Boolean) = launchWrite {
+        settingsStore.setTerminalMarginAdjustment(enabled)
+    }
+
     // ========== Reset Actions ==========
 
     /** Restores the terminal's own defaults, through the same store every other write uses. */

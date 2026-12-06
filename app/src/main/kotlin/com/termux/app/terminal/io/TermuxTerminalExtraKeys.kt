@@ -100,8 +100,8 @@ class TermuxTerminalExtraKeys(
                 terminalView?.mEmulator?.toggleAutoScrollDisabled()
             }
             "MORE" -> {
-                // Show the terminal context menu (settings, styling, help, etc.)
-                mActivity.terminalView.showContextMenu()
+                // The overflow card: reset, finish, wake lock, sessions, assistant, settings.
+                mActivity.showTerminalMoreMenu()
             }
             "SESSIONS" -> {
                 // Toggle the session list panel; it stays open across a switch, so pressing the key

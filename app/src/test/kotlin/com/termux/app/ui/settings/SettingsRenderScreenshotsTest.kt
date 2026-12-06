@@ -125,7 +125,7 @@ class SettingsAppearanceScreenshotTest {
             org.robolectric.RuntimeEnvironment.getApplication(),
         )
         val manager = com.termux.app.styling.StylingManager(fonts)
-        SettingsShot.render("appearance.png") {
+        SettingsShot.render("appearance-v5.png") {
             AppearanceScreenContent(
                 settings = SettingsShot.sample,
                 schemes = manager.getAvailableSchemes(),
@@ -152,11 +152,74 @@ class SettingsPluginsScreenshotTest {
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [33])
+class SettingsAppearanceFontsScreenshotTest {
+    @Test
+    fun `the fonts tab`() {
+        val fonts = com.termux.app.styling.TerminalFonts(
+            org.robolectric.RuntimeEnvironment.getApplication(),
+        )
+        val manager = com.termux.app.styling.StylingManager(fonts)
+        SettingsShot.render("appearance-fonts.png") {
+            AppearanceScreenContent(
+                // 16sp with a 2.75x density is the case that used to render as 16dp-tall text: the
+                // store's pixel value was drawn as sp, and the slider wrote the opposite way.
+                settings = SettingsShot.sample.copy(fontSize = 44, colorSchemeName = "Default"),
+                schemes = manager.getAvailableSchemes(),
+                fonts = manager.getAvailableFonts(),
+                typefaceOf = { name -> runCatching { manager.typefaceOf(name) }.getOrNull() },
+                onNavigateBack = {},
+                initialTab = 1,
+            )
+        }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [33])
+class SettingsAppearanceFontsLightScreenshotTest {
+    @Test
+    fun `the fonts tab follows a light colour scheme`() {
+        // The preview used to be hardcoded black-on-white, so a light scheme showed a black block in
+        // the middle of a pale page. This screenshot is the check that it now takes the palette's own
+        // background and foreground.
+        val fonts = com.termux.app.styling.TerminalFonts(
+            org.robolectric.RuntimeEnvironment.getApplication(),
+        )
+        val manager = com.termux.app.styling.StylingManager(fonts)
+        val lightScheme = manager.getAvailableSchemes()
+            .firstOrNull { !com.termux.app.terminal.TerminalPalette.fromBackground(it.background.toLong()).isDark }
+            ?: manager.getAvailableSchemes().first()
+
+        SettingsShot.render("appearance-fonts-light.png") {
+            AppearanceScreenContent(
+                settings = SettingsShot.sample.copy(
+                    fontSize = 44,
+                    colorSchemeName = lightScheme.name,
+                ),
+                schemes = manager.getAvailableSchemes(),
+                fonts = manager.getAvailableFonts(),
+                typefaceOf = { name -> runCatching { manager.typefaceOf(name) }.getOrNull() },
+                onNavigateBack = {},
+                initialTab = 1,
+            )
+        }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [33])
 class SettingsTermuxScreenshotTest {
     @Test
     fun `the termux entry`() {
-        SettingsShot.render("termux.png") {
-            TermuxScreen(onNavigateBack = {})
+        // The ViewModel-free body: this page has no injectable state to supply, and Hilt is not
+        // available in a bare ComponentActivity.
+        SettingsShot.render("termux-v2.png") {
+            TermuxScreenContent(
+                settings = SettingsShot.sample.copy(softKeyboardEnabledOnlyIfNoHardware = true),
+                onNavigateBack = {},
+            )
         }
     }
 }

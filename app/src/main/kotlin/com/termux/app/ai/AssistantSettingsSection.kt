@@ -1,13 +1,11 @@
 package com.termux.app.ai
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,7 +15,7 @@ import androidx.compose.ui.res.stringResource
 import com.termux.R
 import com.termux.app.ui.settings.OptionalSettingsSection
 import com.termux.app.ui.settings.components.SettingsCategory
-import com.termux.app.ui.settings.components.SettingsClickableItem
+import com.termux.app.ui.settings.components.SettingsChoiceItem
 import com.termux.app.ui.settings.components.SettingsDivider
 import com.termux.app.ui.settings.components.SettingsEditTextItem
 import com.termux.app.ui.settings.components.SettingsSwitchItem
@@ -71,6 +69,9 @@ class AssistantSettingsSection : OptionalSettingsSection {
             title = stringResource(R.string.assistant_preferences_title),
             icon = Icons.Default.SmartToy,
             isVisible = isVisible,
+            // Every other settings group is flat; this one was the single category still folded
+            // behind a chevron, which is the inconsistency it looked like.
+            expandable = false,
         ) {
             val current = snapshot
 
@@ -94,20 +95,23 @@ class AssistantSettingsSection : OptionalSettingsSection {
 
             SettingsDivider()
 
-            SettingsClickableItem(
+            // A radio list, not a "tap to rotate through the presets" row.
+            //
+            // Rotating had two defects: with only one usable preset it wrote nothing at all (`Custom`
+            // has an empty URL, and the old code skipped empty presets), so the row looked dead; and a
+            // row that silently changes two other fields — URL and model — when tapped once is not
+            // something a user can predict. Choosing explicitly also leaves the fields editable
+            // afterwards, which is the point of a preset: a starting point, not a lock.
+            SettingsChoiceItem(
                 title = stringResource(R.string.assistant_preset_title),
                 description = stringResource(R.string.assistant_preset_summary),
-                value = current.presetLabel(),
-                onClick = {
+                selectedValue = current.presetLabel(),
+                options = AiConfig.PRESETS.map { it.label },
+                dialogTitle = stringResource(R.string.assistant_preset_title),
+                onValueChange = { label ->
                     write { cfg ->
-                        val presets = AiConfig.PRESETS
-                        val index = presets.indexOfFirst {
-                            it.apiUrl.isNotEmpty() && cfg.apiUrl.startsWith(it.apiUrl)
-                        }
-                        val next = presets[(index + 1).mod(presets.size)]
-                        if (next.apiUrl.isNotEmpty()) {
-                            cfg.apiUrl = next.apiUrl
-                            cfg.model = next.model
+                        AiConfig.PRESETS.firstOrNull { it.label == label }?.let { preset ->
+                            cfg.applyPreset(preset)
                         }
                     }
                 },
@@ -117,7 +121,14 @@ class AssistantSettingsSection : OptionalSettingsSection {
                 title = stringResource(R.string.assistant_api_url_title),
                 value = current.apiUrl,
                 onValueChange = { value -> write { it.apiUrl = value } },
-                description = current.apiUrl.ifBlank { stringResource(R.string.assistant_api_url_empty) },
+                description = if (current.apiUrl.isBlank()) {
+                    stringResource(R.string.assistant_api_url_empty)
+                } else {
+                    null
+                },
+                // The format hint belongs under the field it describes. It used to sit after the model
+                // row, so the model's row carried the API address's explanation.
+                hint = stringResource(R.string.assistant_api_url_hint),
             )
 
             SettingsEditTextItem(
@@ -127,8 +138,9 @@ class AssistantSettingsSection : OptionalSettingsSection {
                 description = if (current.apiKey.isBlank()) {
                     stringResource(R.string.assistant_api_key_empty)
                 } else {
-                    maskKey(current.apiKey)
+                    null
                 },
+                valueShown = if (current.apiKey.isBlank()) "" else maskKey(current.apiKey),
                 secure = true,
             )
 
@@ -136,14 +148,11 @@ class AssistantSettingsSection : OptionalSettingsSection {
                 title = stringResource(R.string.assistant_model_title),
                 value = current.model,
                 onValueChange = { value -> write { it.model = value } },
-                description = current.model.ifBlank { stringResource(R.string.assistant_model_empty) },
-            )
-
-            Text(
-                stringResource(R.string.assistant_api_url_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
+                description = if (current.model.isBlank()) {
+                    stringResource(R.string.assistant_model_empty)
+                } else {
+                    null
+                },
             )
 
             SettingsDivider()
@@ -173,16 +182,12 @@ class AssistantSettingsSection : OptionalSettingsSection {
                 title = stringResource(R.string.assistant_reasoning_effort_title),
                 value = current.reasoningEffort,
                 onValueChange = { value -> write { it.reasoningEffort = value } },
-                description = current.reasoningEffort.ifBlank {
+                description = if (current.reasoningEffort.isBlank()) {
                     stringResource(R.string.assistant_reasoning_effort_unset)
+                } else {
+                    null
                 },
-            )
-
-            Text(
-                stringResource(R.string.assistant_reasoning_effort_summary_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
+                hint = stringResource(R.string.assistant_reasoning_effort_summary_hint),
             )
         }
     }

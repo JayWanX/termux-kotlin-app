@@ -65,7 +65,6 @@ fun TerminalScreen(
                 onVolumeKeysBehaviorChange = viewModel::updateVolumeKeysBehavior,
                 onMarginsChanged = { h, v -> viewModel.updateTerminalMargins(h, v) },
                 onToolbarHeightChanged = { viewModel.setToolbarHeightScaleFactor(it) },
-                onExtraKeysCapsChanged = { viewModel.setExtraKeysTextAllCaps(it) },
                 modifier = Modifier.padding(padding),
             )
         }

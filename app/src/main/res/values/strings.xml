@@ -219,6 +219,15 @@
     <!-- Optional assistant -->
     <string name="assistant_menu_entry">Assistant</string>
     <string name="session_list_menu_entry">Sessions</string>
+
+    <!-- The terminal's overflow card. Short labels: each row carries an icon, so the text only has to
+         name the action. -->
+    <string name="terminal_menu_reset">Reset</string>
+    <string name="terminal_menu_finish">Finish</string>
+    <string name="terminal_menu_wake_lock">Wake lock</string>
+    <string name="terminal_menu_sessions">Sessions</string>
+    <string name="terminal_menu_assistant">Assistant</string>
+    <string name="terminal_menu_settings">Settings</string>
     <string name="assistant_not_configured">Assistant is disabled or not configured. Enable it in Settings → Terminal → Assistant.</string>
     <string name="assistant_open_failed">Could not open the assistant. See logcat for details.</string>
     <string name="assistant_preferences_title">Assistant</string>

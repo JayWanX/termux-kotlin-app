@@ -132,35 +132,71 @@ class SettingsRegressionTest {
     @Test
     fun `the Termux app screens the rewrite dropped are reachable`() {
         // Terminal I/O and Terminal View were two of the deleted screens; their switches (soft keyboard
-        // only-if-no-hardware, margin adjustment) had no other home.
-        val plugins = source("PluginSettingsScreens")
+        // only-if-no-hardware, margin adjustment) had no other home. They are on the Termux page now,
+        // and they write through the settings store so the row follows its own switch — reading the
+        // prefs object inline, as the first version did, left every control on that page inert.
+        val termuxPage = source("TermuxPreferencesScreen")
         assertTrue(
-            "Terminal IO must write the only-if-no-hardware switch",
-            plugins.contains("setSoftKeyboardEnabledOnlyIfNoHardware"),
+            "the Termux page must offer the only-if-no-hardware switch",
+            termuxPage.contains("softKeyboardEnabledOnlyIfNoHardware"),
         )
         assertTrue(
-            "Terminal View must write the margin-adjustment switch",
-            plugins.contains("setTerminalMarginAdjustment"),
+            "the Termux page must offer the margin-adjustment switch",
+            termuxPage.contains("terminalMarginAdjustment"),
+        )
+
+        val store = source("TerminalSettingsStore")
+        assertTrue(
+            "the store must write the only-if-no-hardware preference",
+            store.contains("setSoftKeyboardEnabledOnlyIfNoHardware"),
+        )
+        assertTrue(
+            "the store must write the margin-adjustment preference",
+            store.contains("setTerminalMarginAdjustment"),
         )
     }
 
     @Test
     fun `the status bar strip is painted with the terminal's background`() {
-        // `Theme.TermuxActivity` is windowTranslucentStatus with a transparent window background, so
-        // the strip behind the clock showed the framework default — black — over a light terminal.
+        // `Theme.TermuxActivity` has a transparent window background, so the strip behind the clock
+        // showed the framework default — black — over a light terminal.
         val activity = source("TermuxActivity")
         assertTrue(
             "TermuxActivity must paint the window background from the terminal palette",
             activity.contains("syncStatusBarWithTerminalBackground()"),
         )
         assertTrue(
-            "the window background, not statusBarColor, is what shows under a translucent bar",
+            "the window background, not statusBarColor, is what shows under a transparent bar",
             activity.contains("setBackgroundDrawable"),
         )
         assertTrue(
             "the background must be resolved from the terminal's own colours",
             source("TermuxTerminalSessionActivityClient")
                 .contains("fun preferredTerminalBackgroundColor("),
+        )
+    }
+
+    @Test
+    fun `the status bar is transparent rather than translucent`() {
+        // The scrim. `windowTranslucentStatus` makes the framework tint the band with black on top of
+        // the window background, which is what kept a light palette grey, and it makes the framework
+        // ignore `statusBarColor` — so recolouring could never have fixed it.
+        val themes = listOf(
+            File("src/main/res/values/themes.xml"),
+            File("../app/src/main/res/values/themes.xml"),
+        ).firstOrNull { it.isFile }?.readText() ?: error("themes.xml not found")
+
+        assertTrue(
+            "windowTranslucentStatus must be off: it adds a framework scrim over the status band",
+            !themes.contains("""<item name="android:windowTranslucentStatus">true</item>"""),
+        )
+        assertTrue(
+            "the status bar must be transparent so the window background shows through",
+            themes.contains("""<item name="android:statusBarColor">@android:color/transparent</item>"""),
+        )
+        assertTrue(
+            "windowDrawsSystemBarBackgrounds must be on for a transparent bar to be drawn",
+            themes.contains("""<item name="android:windowDrawsSystemBarBackgrounds">true</item>"""),
         )
     }
 

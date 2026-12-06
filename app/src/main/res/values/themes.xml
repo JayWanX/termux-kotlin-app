@@ -56,8 +56,28 @@
     </style>
 
     <style name="Theme.TermuxApp" parent="Theme.BaseActivity.Dark.NoActionBar">
-        <item name="android:windowTranslucentStatus">true</item>
-        <item name="android:windowTranslucentNavigation">true</item>
+        <!--
+          Transparent system bars, NOT translucent ones.
+
+          `windowTranslucentStatus` does not mean "let the background show through". The framework
+          draws a black scrim over that band on top of whatever the app paints, so a light palette
+          came out as a grey strip above a pale page no matter what the window background was set
+          to. Assigning `statusBarColor` never helped either: the framework ignores it while the bar
+          is translucent. That is why the "the light theme's status bar is still too dark" report
+          survived three attempts to recolour it.
+
+          `windowTranslucentStatus=false` + `statusBarColor=transparent` +
+          `windowDrawsSystemBarBackgrounds=true` is the combination with no scrim: the band shows the
+          window background exactly, and the icon appearance is still controlled per palette by
+          TermuxTheme. The window content still starts below the bar, which is what
+          `fitsSystemWindows` on the terminal layout and the Compose Scaffolds' own insets already
+          arrange — this flag was never what kept text out from under the clock.
+        -->
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:windowTranslucentNavigation">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowAllowReturnTransitionOverlap">true</item>
         <item name="android:windowAllowEnterTransitionOverlap">true</item>
         <item name="android:windowActionModeOverlay">true</item>
@@ -83,8 +103,13 @@
 
     <!-- Light variant; identical roles, light values. -->
     <style name="Theme.TermuxApp.Light" parent="Theme.BaseActivity.Light.NoActionBar">
-        <item name="android:windowTranslucentStatus">true</item>
-        <item name="android:windowTranslucentNavigation">true</item>
+        <!-- Transparent, not translucent; see Theme.TermuxApp for why the translucent flag was the
+             actual cause of the dark strip over a light palette. -->
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:windowTranslucentNavigation">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowAllowReturnTransitionOverlap">true</item>
         <item name="android:windowAllowEnterTransitionOverlap">true</item>
         <item name="android:windowActionModeOverlay">true</item>
@@ -161,13 +186,12 @@
     <style name="Theme.TermuxApp.Settings" parent="Theme.TermuxApp">
         <item name="android:windowBackground">@color/surface_dark</item>
         <!--
-          The status bar stays translucent, like the terminal screen: an opaque bar on one screen and
-          a see-through one on the next is a visible jump, and it is not what fixes the overlap.
+          The system bars stay transparent, like the terminal screen: an opaque bar on one screen and
+          a see-through one on the next is a visible jump.
 
-          What fixes the overlap is the window background painted from the applied palette, seen
-          through the translucent bar, and the toolbar being inset by the status bar's measured height.
-          Turning the bar opaque only hid the symptom, and only for as long as the bar happened to be
-          the same colour as the toolbar behind it.
+          What keeps the content out from under the bar is the window background painted from the
+          applied palette (seen through the transparent band) plus the Compose Scaffold's own insets.
+          See Theme.TermuxApp for why the band used to be tinted by the framework's scrim.
         -->
     </style>
 

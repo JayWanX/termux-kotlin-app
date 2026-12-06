@@ -1,8 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  `fitsSystemWindows` is what keeps the toolbar out from under the status bar.
+
+  This layout did not need it while the activity ran under a theme with an opaque status bar. The
+  manifest then switched the activity to the app's own theme, which declares a transparent status bar
+  so the band above the toolbar takes the window background rather than a framework default — and the
+  title started drawing behind the clock.
+
+  `fitsSystemWindows` rather than a hand-written inset in `ReportActivity`, because it pads by the
+  *unconsumed* insets: under the current theme the window is already laid out below the bar and it adds
+  nothing, and if the bar ever becomes translucent again it starts padding on its own. A code inset
+  would have to know which of those two states it is in.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/report_activity_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:fitsSystemWindows="true">
 
     <include
         layout="@layout/partial_primary_toolbar"

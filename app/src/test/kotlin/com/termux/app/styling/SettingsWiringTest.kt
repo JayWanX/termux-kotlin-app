@@ -368,4 +368,105 @@ class SettingsWiringTest {
             offenders.isEmpty(),
         )
     }
+
+    @Test
+    fun `both side panels read one set of gesture constants`() {
+        // The two edges kept separate copies of the same four numbers. They happened to agree, but
+        // nothing made them, so retuning one side left the other behind — and a user reading that as
+        // "the right edge is harder to trigger" was describing a real asymmetry the constants did not
+        // express.
+        val shared = source("SideEdgeGesture")
+        listOf(
+            "EDGE_ZONE_DP",
+            "OPEN_THRESHOLD_DP",
+            "MAX_DRIFT_DP",
+            "MAX_VERTICAL_TO_HORIZONTAL",
+        ).forEach { constant ->
+            assertTrue("SideEdgeGesture must define $constant", shared.contains("const val $constant"))
+        }
+
+        listOf("SessionListPanelController").forEach { name ->
+            val body = source(name)
+            assertTrue(
+                "$name must read the shared gesture constants rather than declare its own",
+                body.contains("SideEdgeGesture."),
+            )
+        }
+        assertTrue(
+            "the assistant's edge tuning must read the shared constants too",
+            source("TermuxActivity").contains("SideEdgeGesture."),
+        )
+    }
+
+    @Test
+    fun `the font size is converted between sp and the terminal's pixels`() {
+        // The terminal stores pixels (`Paint.textSize` takes them directly, and its default is
+        // `12 * dip`); the slider and its label speak in sp. Rendering the stored number as sp drew 33
+        // as "33sp", and storing the slider's number as-is wrote 16 pixels — the same setting was wrong
+        // in both directions, by the display density.
+        val appearance = source("AppearanceScreen")
+        assertTrue(
+            "the stored pixel size must be divided by the density before it is shown",
+            appearance.contains("(currentSize / density)"),
+        )
+        assertTrue(
+            "the slider's sp must be multiplied by the density before it is written",
+            appearance.contains("(previewSp * density)"),
+        )
+    }
+
+    @Test
+    fun `the assistant's preset row is a radio list, not a rotate-in-place row`() {
+        // Rotating had two defects: with a single usable preset it wrote nothing at all, because
+        // `Custom` has an empty URL and the old code skipped empty presets — so the row looked dead —
+        // and one tap silently changed two other fields.
+        val section = sources().entries
+            .first { it.key.nameWithoutExtension == "AssistantSettingsSection" }
+            .value
+        assertTrue(
+            "the preset must be chosen from a list",
+            section.contains("SettingsChoiceItem("),
+        )
+        assertTrue(
+            "choosing a preset must apply it explicitly",
+            section.contains("applyPreset("),
+        )
+    }
+
+    @Test
+    fun `every choice setting uses the same shape as the language row`() {
+        // `SettingsDropdownItem` was an editable-looking bordered field, and it was the only control on
+        // any page with a box drawn around it. One shape for every choice is the consistency the report
+        // asked for, so the old component must not come back.
+        assertTrue(
+            "SettingsDropdownItem must not reappear: it is the bordered-field shape that was replaced",
+            !sources().any { (file, text) ->
+                file.nameWithoutExtension != "SettingsWiringTest" &&
+                    Regex("""fun (<[^>]+>\s*)?SettingsDropdownItem\(""").containsMatchIn(text)
+            },
+        )
+        assertTrue(
+            "the choice component must exist",
+            source("SettingsComponents").contains("fun <T> SettingsChoiceItem("),
+        )
+    }
+
+    @Test
+    fun `the About entry opens the report directly`() {
+        // There used to be a `settings_about` destination whose whole content was one more row that
+        // opened the report, making About the only main-page entry that cost two taps.
+        val screen = source("SettingsScreen")
+        assertTrue(
+            "the About row must open the report itself",
+            screen.contains("openAboutReport(context)"),
+        )
+        assertTrue(
+            "the intermediate About destination must be gone",
+            !source("SettingsNavigation").contains("SettingsDestination.About"),
+        )
+        assertTrue(
+            "the report title must come from a resource, not a literal",
+            source("AboutReport").contains("R.string.about_preference_title"),
+        )
+    }
 }

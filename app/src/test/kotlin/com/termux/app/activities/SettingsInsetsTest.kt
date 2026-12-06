@@ -2,6 +2,8 @@ package com.termux.app.activities
 
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,11 +15,15 @@ import org.robolectric.annotation.Config
 /**
  * Tests for the settings window's status-bar treatment.
  *
- * The old settings Activity inset the status bar by padding a known root view. The Compose settings
- * activity handles the same problem differently: it keeps the status bar translucent and paints the
- * window background from the applied palette, so the strip behind the bar follows the theme without
- * rebuilding the activity. These tests guard that contract — the bar must stay translucent, and the
- * window background must be a solid colour derived from the palette rather than left transparent.
+ * The strip behind the status bar must be the palette's own colour. The first attempt at this kept the
+ * bar *translucent* and painted the window background, on the theory that the background would show
+ * through. It cannot: `windowTranslucentStatus` makes the framework draw a black scrim over that band,
+ * on top of whatever the app paints, and `statusBarColor` is ignored while it is set. So a light palette
+ * produced a grey strip over a pale page no matter what the window background was, which is why the
+ * report survived three "fixes".
+ *
+ * The contract is therefore: transparent bar (not translucent), drawn system bar backgrounds on, and a
+ * solid window background behind it.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -28,21 +34,34 @@ class SettingsInsetsTest {
             .setup().get()
 
     @Test
-    fun `the settings theme keeps the status bar translucent`() {
-        // The regression to guard against: the overlap was "fixed" by making the bar opaque
-        // (windowTranslucentStatus=false + an opaque statusBarColor). That makes this screen's chrome
-        // jump relative to the terminal's, and it only hides the overlap while the bar and the toolbar
-        // happen to resolve to the same colour.
+    fun `the settings theme uses a transparent status bar, not a translucent one`() {
+        // Translucent is the defect, not the fix: it adds a framework scrim over the band.
         val activity = activity()
         val types = activity.theme.obtainStyledAttributes(
-            intArrayOf(android.R.attr.windowTranslucentStatus, android.R.attr.windowLightStatusBar),
+            intArrayOf(
+                android.R.attr.windowTranslucentStatus,
+                android.R.attr.statusBarColor,
+                android.R.attr.windowDrawsSystemBarBackgrounds,
+            ),
         )
-        val translucent = try {
-            types.getBoolean(0, false)
-        } finally {
-            types.recycle()
-        }
-        assertTrue("the status bar must stay translucent; the inset handles the overlap", translucent)
+        val translucent = types.getBoolean(0, false)
+        val statusBarColor = types.getInt(1, Color.BLACK)
+        val drawsSystemBarBackgrounds = types.getBoolean(2, false)
+        types.recycle()
+
+        assertFalse(
+            "windowTranslucentStatus must be off; it makes the framework tint the band",
+            translucent,
+        )
+        assertEquals(
+            "the status bar must be transparent so the window background shows through",
+            Color.TRANSPARENT,
+            statusBarColor,
+        )
+        assertTrue(
+            "windowDrawsSystemBarBackgrounds must be on, or the transparent bar is not drawn at all",
+            drawsSystemBarBackgrounds,
+        )
     }
 
     @Test

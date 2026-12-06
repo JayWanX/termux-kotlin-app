@@ -45,24 +45,49 @@ class TerminalContextMenuTest {
             Regex("CONTEXT_MENU_SHARE_SELECTED_TEXT").find(source),
         )
     }
-
     @Test
     fun `the menu still offers the actions it is supposed to have`() {
         // The negative assertion above would also pass if the whole menu were gutted, so this pins the
-        // entries that must survive.
+        // actions that must survive.
+        //
+        // The menu itself moved: a platform `ContextMenu` cannot render icons or a card, so the six
+        // actions now live on the Compose overflow card and are named by string resource rather than by
+        // `CONTEXT_MENU_*` id. What this test pins is that every action is still reachable from the
+        // terminal — the ids for these four are gone on purpose, and the labels they became are below.
         val source = readSource(
-            "src/main/kotlin/com/termux/app/TermuxActivity.kt",
+            "src/main/kotlin/com/termux/app/terminal/TerminalMoreMenu.kt",
         )
 
         listOf(
-            "CONTEXT_MENU_RESET_TERMINAL_ID",
-            "CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON",
-            "CONTEXT_MENU_SETTINGS_ID",
-            "CONTEXT_MENU_SESSIONS_ID",
+            "terminal_menu_reset",
+            "terminal_menu_finish",
+            "terminal_menu_wake_lock",
+            "terminal_menu_sessions",
+            "terminal_menu_assistant",
+            "terminal_menu_settings",
         ).forEach { entry ->
             if (!source.contains(entry)) {
-                throw AssertionError("The context menu must still offer $entry")
+                throw AssertionError("The terminal menu must still offer $entry")
             }
+        }
+    }
+
+    @Test
+    fun `the overflow card is what the MORE key opens`() {
+        // The extra-keys MORE key and Ctrl+Alt+M both used to call `showContextMenu()`. Pointing them at
+        // the card is what makes the new menu the one users actually see.
+        val extraKeys = readSource(
+            "src/main/kotlin/com/termux/app/terminal/io/TermuxTerminalExtraKeys.kt",
+        )
+        if (!extraKeys.contains("showTerminalMoreMenu()")) {
+            throw AssertionError("the MORE extra key must open the overflow card")
+        }
+
+        val viewClient = readSource(
+            "src/main/kotlin/com/termux/app/terminal/TermuxTerminalViewClient.kt",
+        )
+        if (!viewClient.contains("showTerminalMoreMenu()")) {
+            throw AssertionError("Ctrl+Alt+M must open the overflow card")
         }
     }
 }

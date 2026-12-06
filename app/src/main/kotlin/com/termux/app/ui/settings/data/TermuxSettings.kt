@@ -31,6 +31,15 @@ data class TermuxSettings(
     val terminalViewKeyLogging: Boolean,
     val pluginErrorNotifications: Boolean,
     val crashReportNotifications: Boolean,
+    /**
+     * The two soft-keyboard switches beyond plain "enabled", and the margin adjustment.
+     *
+     * These lived only in the deleted XML preference screens. The Termux page renders them, and without
+     * a field here its switches had no state to read: the page wrote the preference and re-read it in
+     * the same composition, so the row never moved and every control on that page looked broken.
+     */
+    val softKeyboardEnabledOnlyIfNoHardware: Boolean = false,
+    val terminalMarginAdjustment: Boolean = false,
     val colorSchemeName: String,
     val fontName: String,
 ) {

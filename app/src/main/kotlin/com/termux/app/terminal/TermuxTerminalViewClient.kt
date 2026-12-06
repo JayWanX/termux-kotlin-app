@@ -201,7 +201,7 @@ class TermuxTerminalViewClient(
                 unicodeChar == 'k'.code ->
                     onToggleSoftKeyboardRequest()
                 unicodeChar == 'm'.code ->
-                    mActivity.terminalView.showContextMenu()
+                    mActivity.showTerminalMoreMenu()
                 unicodeChar == 'r'.code ->
                     mTermuxTerminalSessionActivityClient.renameSession(currentSession)
                 unicodeChar == 'c'.code ->

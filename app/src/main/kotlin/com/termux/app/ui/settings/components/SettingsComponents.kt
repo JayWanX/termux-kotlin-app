@@ -275,6 +275,10 @@ fun SettingsTextItem(
  * Tapping the row opens a dialog with an editable field. The old screen used `EditTextPreference`, whose
  * whole point was that a value could be typed; replacing those rows with read-only text made every
  * endpoint/model field unclickable. This is the same interaction, in Compose.
+ *
+ * @param valueShown the text drawn on the row as the current value; defaults to [value]. Callers that
+ *   hold a secret pass a masked form here while [value] stays the real one, so the row never shows the
+ *   key and the dialog still opens with it.
  */
 @Composable
 fun SettingsEditTextItem(
@@ -286,13 +290,17 @@ fun SettingsEditTextItem(
     dialogTitle: String = title,
     secure: Boolean = false,
     singleLine: Boolean = true,
+    valueShown: String? = value,
+    /** A hint under the field inside the dialog, for units or accepted formats. */
+    hint: String? = null,
 ) {
     var editing by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf(value) }
 
     SettingsClickableItem(
         title = title,
-        description = description ?: value.ifBlank { null },
+        description = description,
+        value = valueShown?.ifBlank { null },
         onClick = {
             draft = value
             editing = true
@@ -305,17 +313,38 @@ fun SettingsEditTextItem(
             onDismissRequest = { editing = false },
             title = { Text(dialogTitle) },
             text = {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    singleLine = singleLine,
-                    visualTransformation = if (secure) {
-                        androidx.compose.ui.text.input.PasswordVisualTransformation()
-                    } else {
-                        androidx.compose.ui.text.input.VisualTransformation.None
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Column {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        singleLine = singleLine,
+                        visualTransformation = if (secure) {
+                            androidx.compose.ui.text.input.PasswordVisualTransformation()
+                        } else {
+                            androidx.compose.ui.text.input.VisualTransformation.None
+                        },
+                        // Material's default outline is `outlineVariant` at some alpha, which on this
+                        // app's light palette (#E4E6E8 over #F8FAFA) is within a couple of percent of
+                        // the surface: the field had no visible border at all. The palette's
+                        // onSurfaceVariant is a legible step and is used for both states, with primary
+                        // marking focus.
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (hint != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = hint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -394,79 +423,71 @@ fun SettingsClickableItem(
 }
 
 /**
- * A dropdown preference item for selecting from predefined options.
+ * A choice from a fixed set, in the same shape as the language row.
+ *
+ * This replaces a `ExposedDropdownMenuBox` + `OutlinedTextField`. That control was the only one on any
+ * settings page with a box drawn around it, and being an editable-looking field it invited taps into a
+ * text cursor that did nothing; a dropdown also needs a second tap to see the options that are already
+ * the entire content of the list. The language row had always been the right shape — a plain row whose
+ * right-hand side is the current value, opening a radio list — and now every choice uses it.
+ *
+ * @param optionLabel a `@Composable` lambda so labels resolve against the active locale.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun <T> SettingsDropdownItem(
+fun <T> SettingsChoiceItem(
     title: String,
     selectedValue: T,
     options: List<T>,
     onValueChange: (T) -> Unit,
     modifier: Modifier = Modifier,
     description: String? = null,
-    // A @Composable lambda so callers can resolve a string resource, which is what translating the
-    // option labels requires; a plain (T) -> String could only ever read the current configuration.
+    icon: ImageVector? = null,
+    dialogTitle: String = title,
     optionLabel: @Composable (T) -> String = { it.toString() },
-    enabled: Boolean = true
+    enabled: Boolean = true,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp)
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface 
-                   else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        )
-        
-        if (description != null) {
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                    alpha = if (enabled) 1f else 0.38f
-                )
-            )
-        }
-        
-        Spacer(Modifier.height(8.dp))
-        
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = { if (enabled) expanded = it }
-        ) {
-            OutlinedTextField(
-                value = optionLabel(selectedValue),
-                onValueChange = {},
-                readOnly = true,
-                enabled = enabled,
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor()
-            )
-            
-            ExposedDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false }
-            ) {
-                options.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(optionLabel(option)) },
-                        onClick = {
-                            onValueChange(option)
-                            expanded = false
-                        },
-                        contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
-                    )
+    var picking by remember { mutableStateOf(false) }
+
+    SettingsClickableItem(
+        title = title,
+        description = description,
+        value = optionLabel(selectedValue),
+        icon = icon,
+        enabled = enabled,
+        onClick = { picking = true },
+        modifier = modifier,
+    )
+
+    if (picking) {
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            title = { Text(dialogTitle) },
+            text = {
+                Column {
+                    options.forEach { option ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    picking = false
+                                    if (option != selectedValue) onValueChange(option)
+                                }
+                                .padding(vertical = 12.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = option == selectedValue, onClick = null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(optionLabel(option), style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
                 }
-            }
-        }
+            },
+            confirmButton = {
+                TextButton(onClick = { picking = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
     }
 }
 

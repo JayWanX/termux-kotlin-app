@@ -15,6 +15,14 @@ import com.termux.app.ui.settings.data.*
  *
  * The bell and vibration rows are two switches over one property (`bell-character` is a single value), so
  * the two setters are sent together — writing either alone would clobber the other from a stale snapshot.
+ *
+ * "Extra keys text all caps" used to be the last row here, and it was removed rather than repaired. It
+ * maps to `ExtraKeysView.setButtonTextAllCaps` → `MaterialButton.isAllCaps`, and the default layout's
+ * labels are already written in upper case (`'ESC'`, `'HOME'`, `'CTRL'` … in
+ * `TermuxPropertyConstants.DEFAULT_IVALUE_EXTRA_KEYS`), so `isAllCaps` has nothing left to change: the
+ * switch stored a value that no keycap ever reflected. Only a hand-written lower-case `extra-keys`
+ * layout in `termux.properties` is affected, and that user edits the property directly. The property
+ * itself still works — this only drops a control that lied.
  */
 @Composable
 internal fun TerminalSection(
@@ -29,7 +37,6 @@ internal fun TerminalSection(
     onVolumeKeysBehaviorChange: (VolumeKeysBehavior) -> Unit,
     onMarginsChanged: (Int, Int) -> Unit,
     onToolbarHeightChanged: (Float) -> Unit,
-    onExtraKeysCapsChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isVisible = searchQuery.isEmpty() ||
@@ -92,7 +99,7 @@ internal fun TerminalSection(
 
         SettingsDivider()
 
-        SettingsDropdownItem(
+        SettingsChoiceItem(
             title = stringResource(R.string.settings_back_key_behavior),
             description = stringResource(R.string.settings_back_key_behavior_description),
             selectedValue = settings.backKeyBehavior,
@@ -108,7 +115,7 @@ internal fun TerminalSection(
             },
         )
 
-        SettingsDropdownItem(
+        SettingsChoiceItem(
             title = stringResource(R.string.settings_volume_keys_behavior),
             description = stringResource(R.string.settings_volume_keys_behavior_description),
             selectedValue = settings.volumeKeysBehavior,
@@ -169,13 +176,6 @@ internal fun TerminalSection(
             valueRange = 0.5f..2.0f,
             steps = 14,
             valueLabel = "${"%.1f".format(toolbarHeight)}x",
-        )
-
-        SettingsSwitchItem(
-            title = stringResource(R.string.settings_extra_keys_caps),
-            description = stringResource(R.string.settings_extra_keys_caps_description),
-            checked = settings.extraKeysTextAllCaps,
-            onCheckedChange = onExtraKeysCapsChanged,
         )
     }
 }
