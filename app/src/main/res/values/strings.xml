@@ -228,6 +228,9 @@
     <string name="terminal_menu_sessions">Sessions</string>
     <string name="terminal_menu_assistant">Assistant</string>
     <string name="terminal_menu_settings">Settings</string>
+    <!-- Toast after the wake-lock row is used: the menu closes, so the feedback cannot be in the row. -->
+    <string name="terminal_menu_wake_lock_on">Wake lock on</string>
+    <string name="terminal_menu_wake_lock_off">Wake lock off</string>
     <string name="assistant_not_configured">Assistant is disabled or not configured. Enable it in Settings → Terminal → Assistant.</string>
     <string name="assistant_open_failed">Could not open the assistant. See logcat for details.</string>
     <string name="assistant_preferences_title">Assistant</string>

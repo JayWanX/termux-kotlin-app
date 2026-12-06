@@ -373,10 +373,26 @@ open class ReportActivity : AppCompatActivity() {
 
             intent.putExtras(bundle)
 
-            // Note that ReportActivity should have `documentLaunchMode="intoExisting"` set in `AndroidManifest.xml`
-            // which has equivalent behaviour to FLAG_ACTIVITY_NEW_DOCUMENT.
-            // FLAG_ACTIVITY_SINGLE_TOP must also be passed for onNewIntent to be called.
-            intent.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT
+            // Opened in the caller's own task — **not** as a document task.
+            //
+            // This used to pass `FLAG_ACTIVITY_NEW_DOCUMENT` alongside a manifest
+            // `documentLaunchMode="intoExisting"`, which makes the report a task of its own. Entering and
+            // leaving it is then a cross-task switch, and the frame drawn during that switch belongs to
+            // SystemUI's task animation, not to this activity: it takes the *system* theme's background,
+            // which is why the transition flashed white under a light system theme and dark under a dark
+            // one while every window property on our side stayed the same. Nothing this activity's
+            // `android:windowBackground` says can affect that frame.
+            //
+            // `FLAG_ACTIVITY_NEW_TASK` is kept: the crash-report path reaches this activity through a
+            // `PendingIntent`, which requires it. It does not by itself create a new task here, because
+            // this activity declares no `taskAffinity` of its own and so shares the app's.
+            //
+            // `FLAG_ACTIVITY_SINGLE_TOP` is what makes `onNewIntent` run, so a second report replaces the
+            // current one instead of stacking.
+            //
+            // The trade is that the report no longer appears in the recents list. Upstream wanted document
+            // tasks so several reports could sit side by side; there is only ever one here.
+            intent.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
             return intent
         }
 

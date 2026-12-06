@@ -794,15 +794,31 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
             ?: return
 
         val palette = currentPalette()
+        val keepScreenOn = mTerminalView.keepScreenOn
 
-        // Full-size transparent host: it is the scrim as well as the card's container, so a tap beside
-        // the card dismisses it. Clickable for exactly that reason — otherwise the tap reaches the
-        // terminal behind.
+        // Half a side panel wide, so the card reads as a menu beside the terminal rather than as a sheet
+        // over it. Derived from the same rule the panels use rather than a dp constant, so it tracks
+        // screen size and density the way they do — with a floor, because half a panel on a phone is
+        // narrow enough to wrap a label to one character per line.
+        val metrics = resources.displayMetrics
+        val menuWidth = androidx.compose.ui.unit.Dp(
+            com.termux.app.terminal.TerminalMoreMenuMetrics.widthDp(metrics.widthPixels, metrics.density),
+        )
+
+        // The host is a full-size transparent frame: it positions the card and acts as the dim layer.
+        // It sits ABOVE the quick-input toolbar, so the card is never drawn over the keys — the one bar
+        // that has to stay reachable while the menu is open. When the toolbar is hidden that rule simply
+        // does not apply and the card drops to the bottom of the screen, which is the wanted behaviour.
+        val toolbar = findViewById<android.view.View>(R.id.terminal_toolbar_view_pager)
         val overlay = FrameLayout(this).apply {
             layoutParams = android.widget.RelativeLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            )
+            ).apply {
+                if (toolbar != null) {
+                    addRule(android.widget.RelativeLayout.ABOVE, R.id.terminal_toolbar_view_pager)
+                }
+            }
             isClickable = true
             setOnClickListener { hideTerminalMoreMenu() }
         }
@@ -811,9 +827,15 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
-                // The card hangs from the bottom-end corner, clear of the edge by its own padding.
+                // Bottom-end corner.
                 Gravity.BOTTOM or Gravity.END,
-            )
+            ).apply {
+                // The gap to the screen edge lives here rather than inside the card: padding inside the
+                // card's own modifier would sit outside its shape, making the visible surface narrower
+                // than the width it was given.
+                val inset = dp(12)
+                setMargins(inset, inset, inset, inset)
+            }
             setViewTreeLifecycleOwner(this@TermuxActivity)
             setViewTreeSavedStateRegistryOwner(this@TermuxActivity)
             setViewTreeViewModelStoreOwner(this@TermuxActivity)
@@ -822,6 +844,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
                     items = com.termux.app.terminal.terminalMenuItems(
                         assistantAvailable = assistantUsableCache,
                         canKill = session.isRunning,
+                        keepScreenOn = keepScreenOn,
                         onReset = {
                             hideTerminalMoreMenu()
                             onResetTerminalSession(session)
@@ -833,6 +856,18 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
                         onWakeLock = {
                             hideTerminalMoreMenu()
                             toggleKeepScreenOn()
+                            // The menu is gone by the time the state changes, so the feedback cannot
+                            // live in the row; a toast is the only place the user will see it.
+                            showToast(
+                                getString(
+                                    if (mTerminalView.keepScreenOn) {
+                                        R.string.terminal_menu_wake_lock_on
+                                    } else {
+                                        R.string.terminal_menu_wake_lock_off
+                                    },
+                                ),
+                                false,
+                            )
                         },
                         onSessions = {
                             hideTerminalMoreMenu()
@@ -854,6 +889,7 @@ class TermuxActivity : AppCompatActivity(), ServiceConnection {
                         },
                     ),
                     palette = palette,
+                    width = menuWidth,
                 )
             }
         }

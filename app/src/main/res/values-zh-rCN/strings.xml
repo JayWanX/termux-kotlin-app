@@ -226,6 +226,9 @@
     <string name="terminal_menu_sessions">会话</string>
     <string name="terminal_menu_assistant">助手</string>
     <string name="terminal_menu_settings">设置</string>
+    <!-- 唤醒锁点击后菜单即关闭，反馈只能放在 Toast 里。 -->
+    <string name="terminal_menu_wake_lock_on">唤醒锁已开启</string>
+    <string name="terminal_menu_wake_lock_off">唤醒锁已关闭</string>
     <string name="assistant_not_configured">助手已禁用或尚未配置。请在 设置 → 终端 → 助手 中启用。</string>
     <string name="assistant_open_failed">无法打开助手。详情请查看 logcat。</string>
     <string name="assistant_preferences_title">助手</string>

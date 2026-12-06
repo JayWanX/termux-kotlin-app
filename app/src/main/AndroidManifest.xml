@@ -110,13 +110,16 @@
 
         <!--
           The report uses the "opened from settings" theme: same window background as the settings
-          screen and no window-transition overlap, which is what removes the white flash on the way in
-          and out. See Theme.TermuxApp.Report.
+          screen and no window-transition overlap.
+
+          `documentLaunchMode` is deliberately absent. With `intoExisting` (plus the matching
+          FLAG_ACTIVITY_NEW_DOCUMENT) the report became a task of its own, so entering and leaving it was
+          a cross-task switch whose intermediate frame is drawn by SystemUI against the *system* theme —
+          a white flash under a light system theme. See ReportActivity.createContentIntent.
         -->
         <activity
             android:name=".shared.activities.ReportActivity"
-            android:theme="@style/Theme.TermuxApp.Report"
-            android:documentLaunchMode="intoExisting" />
+            android:theme="@style/Theme.TermuxApp.Report" />
 
         <activity
             android:name=".app.api.file.FileReceiverActivity"

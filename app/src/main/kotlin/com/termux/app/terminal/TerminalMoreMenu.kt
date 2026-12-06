@@ -4,8 +4,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SmartToy
@@ -39,6 +40,37 @@ data class TerminalMenuItem(
     val onClick: () -> Unit,
 )
 
+object TerminalMoreMenuMetrics {
+
+    /**
+     * The card's width, as half a side panel's.
+     *
+     * Half a panel reads as a menu beside the terminal rather than as a sheet over it, which is the
+     * proportion wanted. The division is of [SidePanelMetrics.widthPx], so the card tracks the same rule
+     * the panels do — screen fraction, floor, ceiling — instead of being a dp constant that stops
+     * fitting when the screen changes.
+     *
+     * @param screenWidthPx the display width in pixels.
+     * @param density the display density, used to convert between px and dp.
+     */
+    fun widthDp(screenWidthPx: Int, density: Float): Float {
+        if (density <= 0f) return MIN_WIDTH_DP
+        val panelPx = SidePanelMetrics.widthPx(screenWidthPx, density)
+        val halfDp = panelPx / 2f / density
+        return maxOf(halfDp, MIN_WIDTH_DP)
+    }
+
+    /**
+     * The narrowest the card may be, in dp.
+     *
+     * Half a panel is the right proportion on a tablet, where a panel is ~288dp and half of it holds a
+     * label comfortably. On a phone the panel is only ~140dp, so half of it is ~70dp — narrow enough
+     * that "唤醒锁" wrapped to one character per line. The floor is sized from what a row actually
+     * needs: the icon, the gap, the longest label, and both paddings.
+     */
+    const val MIN_WIDTH_DP = 176f
+}
+
 /**
  * The terminal's overflow menu, as a floating card.
  *
@@ -47,15 +79,12 @@ data class TerminalMenuItem(
  * `Activity.onCreateContextMenu` offers no supported way to turn on; the framework owns the panel's
  * shape, corner radius and position; and a checkable item draws a check mark instead of an icon.
  *
- * **The floating window is supplied by the caller**, which hosts this composable in a `PopupWindow`.
- * This function must therefore draw only card content and open no window of its own: an inner
- * `androidx.compose.ui.window.Popup` here would be a second window nested inside the first, and the
- * theme's window-level inset call would then be addressing an activity window the content is not
- * attached to.
+ * **The card is drawn into the activity's own view tree**, not into a window of its own — see
+ * `TermuxActivity.showTerminalMoreMenu`. This composable therefore draws a card and nothing else.
  *
- * For the same reason this uses a plain [MaterialTheme] rather than the app's `TermuxTheme`, which
- * sets status-bar icon appearance through `WindowCompat`: that is correct for a screen, wrong for a
- * popup that lives in its own window.
+ * **The width comes from the caller.** It is half a side panel's width, so it reads as a menu beside
+ * the terminal rather than as a sheet covering it. The width is not derived here because it depends on
+ * the screen, and the caller is what knows it.
  *
  * Ordering is deliberate: the destructive action (结束) sits second rather than first, 设置 — which
  * leaves the terminal — is last, and 会话/助手 sit together because they are the two panels.
@@ -64,6 +93,7 @@ data class TerminalMenuItem(
 fun TerminalMoreMenu(
     items: List<TerminalMenuItem>,
     palette: TermuxUiColorScheme.Scheme,
+    width: androidx.compose.ui.unit.Dp,
 ) {
     val base = if (palette.isDark) darkColorScheme() else lightColorScheme()
     val colorScheme = base.copy(
@@ -81,21 +111,20 @@ fun TerminalMoreMenu(
     )
 
     MaterialTheme(colorScheme = colorScheme) {
-        // Padding inside the window is what lifts the card off the screen edge; the window itself is
-        // wrapped to content, so the shadow has room to draw.
-        Box(modifier = Modifier.padding(12.dp)) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = Color(palette.surface),
-                contentColor = Color(palette.onSurface),
-                tonalElevation = 3.dp,
-                shadowElevation = 8.dp,
-                modifier = Modifier.widthIn(min = 180.dp),
-            ) {
-                Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                    items.forEach { item ->
-                        MenuRow(item = item, palette = palette)
-                    }
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = Color(palette.surface),
+            contentColor = Color(palette.onSurface),
+            tonalElevation = 3.dp,
+            shadowElevation = 8.dp,
+            // Fixed width, and no padding on this modifier: padding here would be *outside* the shape,
+            // so the card's visible surface would be narrower than the number says. What separates the
+            // card from the screen edge is the host's inset (`showTerminalMoreMenu`), not this.
+            modifier = Modifier.width(width),
+        ) {
+            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                items.forEach { item ->
+                    MenuRow(item = item, palette = palette)
                 }
             }
         }
@@ -140,11 +169,15 @@ private fun MenuRow(
  *
  * Kept as a function rather than inline in the activity because the labels have to resolve against the
  * activity's locale-wrapped context, and the ordering is the part that gets reviewed.
+ *
+ * @param keepScreenOn the wake lock's current state. The row's icon and its "selected" mark both come
+ *   from it, so the menu shows what the toggle is doing rather than merely naming it.
  */
 @Composable
 fun terminalMenuItems(
     assistantAvailable: Boolean,
     canKill: Boolean,
+    keepScreenOn: Boolean,
     onReset: () -> Unit,
     onKill: () -> Unit,
     onWakeLock: () -> Unit,
@@ -169,7 +202,13 @@ fun terminalMenuItems(
     )
     add(
         TerminalMenuItem(
-            icon = Icons.Outlined.Lock,
+            // A filled padlock while the lock is held, an open outline while it is not.
+            //
+            // The icon alone carries the state: no text marker, no colour accent. Both plainer options
+            // were tried and both read as "unchanged" at 20dp — two *outlined* padlocks differ by a
+            // couple of pixels of shackle, invisible in a list of six rows. Filled-versus-open is a
+            // difference the eye catches without comparing.
+            icon = if (keepScreenOn) Icons.Filled.Lock else Icons.Outlined.LockOpen,
             label = stringResource(R.string.terminal_menu_wake_lock),
             onClick = onWakeLock,
         ),

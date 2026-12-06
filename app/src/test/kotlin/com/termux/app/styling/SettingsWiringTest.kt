@@ -491,16 +491,60 @@ class SettingsWiringTest {
     }
 
     @Test
-    fun `the report does not overlap its window transition`() {
-        // Two activities with different window backgrounds, animating at the same time, drew the mix as
-        // a white flash on the way in and out of the report.
+    fun `the report is opened in the caller's task, not as a document task`() {
+        // A document task made entering and leaving the report a cross-task switch, and the frame drawn
+        // during that switch belongs to SystemUI's task animation — it takes the *system* theme's
+        // background, which is why the transition flashed white under a light system theme and dark
+        // under a dark one while every window property on our side stayed identical.
+        //
+        // `ReportActivity` lives in termux-shared, outside this module's source root, so it is read from
+        // the repository rather than through `source()`.
+        val reportFile = listOf(
+            java.io.File("../termux-shared/src/main/kotlin/com/termux/shared/activities/ReportActivity.kt"),
+            java.io.File("termux-shared/src/main/kotlin/com/termux/shared/activities/ReportActivity.kt"),
+        ).firstOrNull { it.isFile } ?: error("ReportActivity.kt not found")
+        val report = reportFile.readText()
+
+        assertTrue(
+            "FLAG_ACTIVITY_NEW_DOCUMENT must not be passed: it makes the report a separate task",
+            // The flag's name appears in the comment recording why it is gone; what matters is that no
+            // statement sets it.
+            !Regex("""^\s*[^/\s].*FLAG_ACTIVITY_NEW_DOCUMENT""", RegexOption.MULTILINE)
+                .containsMatchIn(report),
+        )
+        assertTrue(
+            "FLAG_ACTIVITY_NEW_TASK must stay: the crash-report path arrives through a PendingIntent",
+            report.contains("FLAG_ACTIVITY_NEW_TASK"),
+        )
+        assertTrue(
+            "FLAG_ACTIVITY_SINGLE_TOP must stay, so a second report replaces the first",
+            report.contains("FLAG_ACTIVITY_SINGLE_TOP"),
+        )
+
+        val manifest = java.io.File("src/main/AndroidManifest.xml")
+            .takeIf { it.isFile }
+            ?: java.io.File("../app/src/main/AndroidManifest.xml")
+        assertTrue("manifest not found", manifest.isFile)
+        val manifestText = manifest.readText()
+        assertTrue(
+            "documentLaunchMode must be gone from the report's manifest entry",
+            // Matched as an attribute, not as a word: the comment above the entry names it while
+            // explaining why it is gone.
+            !Regex("""android:documentLaunchMode""").containsMatchIn(manifestText),
+        )
+
+        // The same-task theme still has to agree with the settings screen: its window background and the
+        // disabled transition overlap are what make the in-task switch invisible.
         val themes = listOf(
             java.io.File("src/main/res/values/themes.xml"),
             java.io.File("../app/src/main/res/values/themes.xml"),
         ).firstOrNull { it.isFile }?.readText() ?: error("themes.xml not found")
-
         val reportStyle = themes.substringAfter("""<style name="Theme.TermuxApp.Report""")
             .substringBefore("</style>")
+        assertTrue(
+            "the report theme must share the settings screen's window background",
+            reportStyle.contains("@color/surface_dark"),
+        )
         assertTrue(
             "the report theme must disable enter-transition overlap",
             reportStyle.contains("windowAllowEnterTransitionOverlap\">false"),
@@ -509,9 +553,54 @@ class SettingsWiringTest {
             "the report theme must disable return-transition overlap",
             reportStyle.contains("windowAllowReturnTransitionOverlap\">false"),
         )
+    }
+
+    @Test
+    fun `the overflow card is sized by an explicit width, not by its host`() {
+        // `fillMaxWidth` in each row takes whatever the parent allows. With no width on the card itself
+        // that was the screen, so the card filled it. The card names its width; the rows then fill the
+        // card, which is also what keeps the whole row clickable.
+        val menu = source("TerminalMoreMenu")
         assertTrue(
-            "the report theme must share the settings screen's window background",
-            reportStyle.contains("@color/surface_dark"),
+            "the card must take an explicit width from the caller",
+            menu.contains("width: androidx.compose.ui.unit.Dp") && menu.contains(".width(width)"),
+        )
+        assertTrue(
+            "the width rule must be half a side panel, with a floor for narrow screens",
+            menu.contains("SidePanelMetrics.widthPx(") && menu.contains("MIN_WIDTH_DP"),
+        )
+
+        val activity = source("TermuxActivity")
+        assertTrue(
+            "the activity must take the width from that rule, not from a dp constant",
+            activity.contains("TerminalMoreMenuMetrics.widthDp("),
+        )
+    }
+
+    @Test
+    fun `the overflow card sits above the quick-input toolbar`() {
+        // The card hung off the bottom of the screen, which is where the extra-keys bar is, so it drew
+        // over the one control bar that has to stay reachable.
+        val activity = source("TermuxActivity")
+        assertTrue(
+            "the menu host must be anchored above the toolbar",
+            activity.contains("RelativeLayout.ABOVE, R.id.terminal_toolbar_view_pager"),
+        )
+    }
+
+    @Test
+    fun `the wake-lock row shows its state in its icon`() {
+        // A single icon could not say which way the toggle was pointing, and the parameter carrying the
+        // state had been deleted as "unused" — so the row looked identical either way. The state is
+        // carried by the glyph alone: filled while held, open outline while not.
+        val menu = source("TerminalMoreMenu")
+        assertTrue(
+            "the row's icon must depend on the wake-lock state",
+            menu.contains("if (keepScreenOn) Icons.Filled.Lock else Icons.Outlined.LockOpen"),
+        )
+        assertTrue(
+            "the activity must pass the live state",
+            source("TermuxActivity").contains("keepScreenOn = keepScreenOn"),
         )
     }
 

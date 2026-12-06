@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -222,5 +224,110 @@ class SettingsTermuxScreenshotTest {
             )
         }
     }
+}
+
+/**
+ * The terminal's overflow card.
+ *
+ * Drawn on its own (no page around it) because the two things under review are its width and whether
+ * the wake-lock row reads as engaged: the card is half a side panel wide, and the lock row shows an open
+ * padlock with an "On" marker while the wake lock is held.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [33])
+class TerminalMoreMenuScreenshotTest {
+
+    private fun render(fileName: String, keepScreenOn: Boolean, screenWidthPx: Int, density: Float) {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val palette = TermuxUiColorScheme.DARK
+        val menuWidth = androidx.compose.ui.unit.Dp(
+            com.termux.app.terminal.TerminalMoreMenuMetrics.widthDp(screenWidthPx, density),
+        )
+
+        activity.setContentView(
+            ComposeView(activity).apply {
+                setContent {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        androidx.compose.foundation.layout.Box(
+                            modifier = Modifier
+                                .align(androidx.compose.ui.Alignment.BottomEnd)
+                                // The same 12dp inset the activity puts on the card's host, so the
+                                // screenshot shows the card where it really appears.
+                                .padding(12.dp),
+                        ) {
+                            com.termux.app.terminal.TerminalMoreMenu(
+                                items = com.termux.app.terminal.terminalMenuItems(
+                                    assistantAvailable = true,
+                                    canKill = true,
+                                    keepScreenOn = keepScreenOn,
+                                    onReset = {},
+                                    onKill = {},
+                                    onWakeLock = {},
+                                    onSessions = {},
+                                    onAssistant = {},
+                                    onSettings = {},
+                                ),
+                                palette = palette,
+                                width = menuWidth,
+                            )
+                        }
+                    }
+                }
+            },
+        )
+
+        val width = 720
+        val height = 900
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, width, height)
+
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+
+        val out = File("build/settings").apply { mkdirs() }.resolve(fileName)
+        out.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        assertTrue(
+            "$fileName painted only ${pixels.toHashSet().size} colour(s) — nothing was laid out",
+            pixels.toHashSet().size > 5,
+        )
+    }
+
+    @Test
+    fun `the menu with the wake lock off`() = render(
+        "more-menu-off.png",
+        keepScreenOn = false,
+        // The user's device: 1600px wide at density 2.0, so an 800dp tablet. A side panel is 288dp and
+        // half of it is 144dp.
+        screenWidthPx = 1600,
+        density = 2.0f,
+    )
+
+    @Test
+    fun `the menu with the wake lock on`() = render(
+        "more-menu-on.png",
+        keepScreenOn = true,
+        screenWidthPx = 1600,
+        density = 2.0f,
+    )
+
+    @Test
+    fun `the menu stays readable on a narrow phone`() = render(
+        // 1080px at 2.75 density: a 393dp phone. Half a panel there is ~70dp, which wrapped every label
+        // to one character per line; the floor is what keeps it legible.
+        "more-menu-phone.png",
+        keepScreenOn = false,
+        screenWidthPx = 1080,
+        density = 2.75f,
+    )
 }
 
